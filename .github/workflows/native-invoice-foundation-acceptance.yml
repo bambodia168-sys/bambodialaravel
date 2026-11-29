@@ -77,6 +77,10 @@ jobs:
           python3 -B support/operator/bambodia-phase4e6-file-transaction.py --self-test
           bash -n support/operator/bambodia-phase4e6-release-preflight.sh
           php -l support/operator/bambodia-phase4e6-schema-post.php
+          python3 -B -c 'import ast,pathlib; ast.parse(pathlib.Path("support/operator/bambodia-phase4e6-deploy.py").read_text())'
+          php -l support/operator/bambodia-phase4e6-fpm-release-probe.php
+          php -l support/operator/bambodia-phase4e6-cli-expectation.php
+          php -l support/operator/bambodia-phase4e6-release-db.php
       - name: Invoice isolated tests
         run: php artisan test --filter='InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
       - uses: actions/setup-node@v4
