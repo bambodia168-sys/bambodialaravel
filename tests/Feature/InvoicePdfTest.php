@@ -84,7 +84,7 @@ final class InvoicePdfTest extends TestCase
         $this->get(route('studio.invoices.show',$i->public_id))->assertOk()->assertSee('Download invoice PDF');
         $this->actingAs($i->recipient)->get($account)->assertOk();
         $this->assertSame($bytes,$this->get($account)->getContent());
-        $this->get($studio)->assertNotFound();
+        $this->get($studio)->assertForbidden();
         $other=User::query()->create(['name'=>'Unrelated admin','email'=>Str::uuid().'@example.test','password'=>'FixtureOnly123!','role'=>'super_admin']);
         $this->actingAs($other)->get($account)->assertNotFound();
         $this->get($studio)->assertNotFound();
@@ -139,5 +139,48 @@ final class InvoicePdfTest extends TestCase
         $bytes=app(InvoicePdfStorage::class)->verified($doc,$i->public_id);
         foreach(['/JavaScript','/OpenAction','/Launch','https://example.test/','/EmbeddedFile','/URI'] as $token)
             $this->assertStringNotContainsString($token,$bytes);
+    }
+
+    public function test_file_publication_before_failed_metadata_commit_is_reused_without_overwrite(): void
+    {
+        $i=$this->issued();$this->enable();$s=app(InvoicePdfService::class);
+        $before=Fixture::protectedRecords();
+        MarketplaceInvoiceDocument::creating(fn()=>false);
+        try {$this->assertSame('retry',$s->runOne());}
+        finally {MarketplaceInvoiceDocument::flushEventListeners();}
+        $this->assertDatabaseCount('marketplace_invoice_documents',0);
+        $disk=Storage::disk(InvoicePdfStorage::DISK);
+        $keys=$disk->allFiles($i->public_id);
+        $this->assertCount(1,$keys);
+        $original=$disk->get($keys[0]);
+        $path=$disk->path($keys[0]);
+        $inode=fileinode($path);
+        $this->travel(16)->minutes();
+        $this->assertSame('completed',$s->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $this->assertSame($keys[0],$doc->storage_key);
+        $this->assertSame($original,$disk->get($keys[0]));
+        $this->assertSame($inode,fileinode($path));
+        $this->assertSame($before,Fixture::protectedRecords());
+        $this->travelBack();
+    }
+
+    public function test_storage_rejects_path_traversal_and_symlink_artifacts(): void
+    {
+        $store=app(InvoicePdfStorage::class);
+        try {$store->read('../outside.pdf',str_repeat('a',64),20);$this->fail('Traversal accepted.');}
+        catch (\RuntimeException $e){$this->assertSame('Invalid document key.',$e->getMessage());}
+        $i=$this->issued();$this->enable();
+        $this->assertSame('completed',app(InvoicePdfService::class)->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $path=Storage::disk(InvoicePdfStorage::DISK)->path($doc->storage_key);
+        $bytes=file_get_contents($path);
+        $target=tempnam(sys_get_temp_dir(),'invoice-private-test-');
+        try {
+            file_put_contents($target,$bytes);
+            unlink($path);
+            $this->assertTrue(symlink($target,$path));
+            $this->actingAs($i->recipient)->get(route('account.invoices.pdf',$i->public_id))->assertConflict();
+        } finally {if(is_link($path))unlink($path);if(is_file($target))unlink($target);}
     }
 }

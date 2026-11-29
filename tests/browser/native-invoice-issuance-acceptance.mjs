@@ -136,8 +136,8 @@ try{
   downloads.push(createHash('sha256').update(bytes).digest('hex'));
  }
  assert.equal(downloads[0],downloads[1]);
- for(const [page,path] of [[outsider,account+'/pdf'],[admin,draft+'/pdf'],[buyer,draft+'/pdf']]){
-  const r=await page.context().request.get(origin+path);assert.equal(r.status(),404);
+ for(const [page,path,expected] of [[outsider,account+'/pdf',404],[admin,draft+'/pdf',404],[buyer,draft+'/pdf',403]]){
+  const r=await page.context().request.get(origin+path);assert.equal(r.status(),expected);assert.doesNotMatch(r.headers()['content-type']??'',/application\/pdf/);
  }
  await capture(seller,'05-seller-pdf-ready');await capture(buyer,'06-buyer-pdf-ready');
  record('PDF_AUTHORIZED_DOWNLOADS_AND_INTEGRITY');
