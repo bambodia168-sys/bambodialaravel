@@ -16,6 +16,8 @@ trait BambodiaPhase4F8AHttpConcurrency
     private function startLoopbackServers():void
     {
         $this->assertSame('1',getenv('QA_PHASE4F8A_HTTP'));
+        require_once base_path('support/phase4f8a-http-diagnostics.php');
+        echo "HTTP_QA_PARENT_CONTEXT_BEGIN\n".\Phase4F8AHttpDiagnostics::format(\Phase4F8AHttpDiagnostics::environmentChecks())."HTTP_QA_PARENT_CONTEXT_END\n";
         for($n=0;$n<2;$n++){
             $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$errstr);
             $this->assertTrue(is_resource($socket),'Cannot allocate private loopback port');
@@ -70,6 +72,10 @@ trait BambodiaPhase4F8AHttpConcurrency
     {
         $this->assertSame(0,curl_errno($ch),'HTTP transport failed');
         $this->assertIsString($body);$status=curl_getinfo($ch,CURLINFO_HTTP_CODE);
+        if(!in_array($status,[200,401,403,500],true)){
+            echo 'HTTP_QA_UNEXPECTED_STATUS='.(int)$status."\n";
+            echo 'HTTP_QA_REJECTION_CLASS='.\Phase4F8AHttpDiagnostics::classify((int)$status,$body)."\n";
+        }
         $this->assertContains($status,[200,401,403,500],'Unexpected HTTP status');
         if($status!==200)return ['status'=>$status];
         $v=json_decode($body,true,512,JSON_THROW_ON_ERROR);

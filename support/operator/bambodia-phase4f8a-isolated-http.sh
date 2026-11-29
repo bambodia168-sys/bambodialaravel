@@ -18,9 +18,10 @@ HARNESS_BLOB=23354ffe46971819cf442d2bf977fe0ebeab7465
 RACE_BLOB=abdf60b655f949bb00fbe81434c08c66fcc67d19
 AUDIT_PATCH_BLOB=953dcdb83558a20889f74f33fab16b4db5aa84fd
 MYSQL_BASE=/www/server/mysql
-TRAIT_BLOB=495d5470ce8462318a7486be548ee9ee3e89074a
+TRAIT_BLOB=d499a147f1c670a90456c1aa36f6bd18207cf311
+DIAGNOSTICS_BLOB=d398a384edf331c58fb928531d1a6abc6e51cefd
 CURL_CHECK_BLOB=2b73864366b7ee30df24f617e4a9477f63fa4cdf
-ROUTER_BLOB=958824fb96a9ca3ae2109c87e7673946fda3e3ef
+ROUTER_BLOB=ba0780f9b82671c6b35f9ca5a5de49f0347fe44b
 GENERATOR_BLOB=cdc9bde1eaa4bae7b2ef0d29da510d7a11c9db4b
 APPROVED_STAGE=/var/tmp/bambodia-phase4f7a-review.oMzjSQ8L
 APPROVED_MANIFEST=5f7dd732b6ec9369a87f94ebd6a5b8fd7476d2d8f9c28aaccc2db152bfeb3af0
@@ -121,6 +122,7 @@ accept(){
   check_blob "$pkg/support/operator/BambodiaPhase4F8AHttpConcurrency.php" "$TRAIT_BLOB"
   check_blob "$pkg/support/operator/bambodia-phase4f8a-curl-check.php" "$CURL_CHECK_BLOB"
   check_blob "$pkg/support/operator/bambodia-phase4f8a-http-router.php" "$ROUTER_BLOB"
+  check_blob "$pkg/support/operator/bambodia-phase4f8a-http-diagnostics.php" "$DIAGNOSTICS_BLOB"
   check_blob "$pkg/support/operator/bambodia-phase4f8a-generate.py" "$GENERATOR_BLOB"
   evidence=$(mktemp -d /var/tmp/bambodia-phase4f8a-evidence.XXXXXXXX)
   echo "EVIDENCE=$evidence"
@@ -293,12 +295,38 @@ DBSH
   done
   install -o "$uid" -g "$uid" -m 600 "$pkg/support/operator/BambodiaPhase4F8AHttpConcurrency.php" "$run/tests/Feature/BambodiaPhase4F8AHttpConcurrency.php"
   install -o "$uid" -g "$uid" -m 600 "$pkg/support/operator/bambodia-phase4f8a-http-router.php" "$run/support/phase4f8a-http-router.php"
+  install -o "$uid" -g "$uid" -m 600 "$pkg/support/operator/bambodia-phase4f8a-http-diagnostics.php" "$run/support/phase4f8a-http-diagnostics.php"
+  [[ ! -e "$run/storage/logs/phase4f8a-http-context.log" && ! -L "$run/storage/logs/phase4f8a-http-context.log" ]] || fail DIAGNOSTIC_FILE_COLLISION
+  install -o "$uid" -g "$uid" -m 600 /dev/null "$run/storage/logs/phase4f8a-http-context.log"
   python3 "$pkg/support/operator/bambodia-phase4f8a-generate.py" "$run/tests/Feature/BambodiaPhase4F7AIsolatedOAuthTest.php" "$run/tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php"
   chown "$uid:$uid" "$run/tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php"
   chmod 600 "$run/tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php"
-  for path in "$run/tests/Feature/BambodiaPhase4F8AHttpConcurrency.php" "$run/tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php" "$run/support/phase4f8a-http-router.php"; do "$PHP" -l "$path"; done
+  for path in "$run/tests/Feature/BambodiaPhase4F8AHttpConcurrency.php" "$run/tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php" "$run/support/phase4f8a-http-router.php" "$run/support/phase4f8a-http-diagnostics.php"; do "$PHP" -l "$path"; done
   log="$evidence/http-bearer-qa.log"
-  isolated off candidate mysql vendor/bin/phpunit --colors=never tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php --filter=test_actual_concurrent_http_bearer_lifecycle >"$log" 2>&1 || { echo "PRIVATE_FAILURE_LOG=$log"; fail HTTP_BEARER_TESTS; }
+  local http_rc=0
+  isolated off candidate mysql vendor/bin/phpunit --colors=never tests/Feature/BambodiaPhase4F8AIsolatedOAuthTest.php --filter=test_actual_concurrent_http_bearer_lifecycle >"$log" 2>&1 || http_rc=$?
+  # Retain only fixed-vocabulary diagnostics from the disposable uid-owned file.
+  # No request bodies, server stderr, cookies, keys, environment values or tokens.
+  python3 - "$run/storage/logs/phase4f8a-http-context.log" "$evidence/http-context-qa.log" "$uid" <<'PYDIAG'
+import os,sys,stat,re
+src,dst,uid=sys.argv[1:]
+allowed=set("ROOT SAPI HTTP_FLAG ENV_APP ENV_SOCKET ENV_DATABASE ENV_DB_URL REMOTE HOST URI METHOD ENV_DRIVER ENV_MAIL SERVER_DRIVER SERVER_DATABASE SERVER_MAIL SUPERGLOBAL_DRIVER SUPERGLOBAL_DATABASE SUPERGLOBAL_MAIL BOOTSTRAP APP_ENV DB_DRIVER DB_SOCKET DB_DATABASE DB_URL_EMPTY MAIL_ARRAY DB_IDENTITY MCP_ENABLED MCP_WRITES_ENABLED CANONICAL_ISSUER INVOICE_FLAGS WORKERS_DISABLED MAINTENANCE_CLEAR REQUEST_SECURE REQUEST_HOST REQUEST_PATH BEARER_PRESENT KERNEL_DISPATCH".split())
+fd=os.open(src,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+with os.fdopen(fd,"rb") as f:
+    st=os.fstat(f.fileno())
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=int(uid) or st.st_nlink!=1 or st.st_size>524288:
+        raise SystemExit("UNSAFE_HTTP_CONTEXT_EVIDENCE")
+    data=f.read(524289)
+if len(data)>524288:raise SystemExit("HTTP_CONTEXT_EVIDENCE_TOO_LARGE")
+for line in data.splitlines():
+    m=re.fullmatch(rb"HTTP_QA_([A-Z_]+)=(PASS|FAIL|NOT_RUN)",line)
+    if not m or m[1].decode() not in allowed:
+        raise SystemExit("INVALID_HTTP_CONTEXT_MARKER")
+with open(dst,"xb") as f:f.write(data)
+print("HTTP_QA_CONTEXT_RECORDS="+str(len(data.splitlines())))
+print("PRIVATE_HTTP_CONTEXT_LOG="+dst)
+PYDIAG
+  if [[ "$http_rc" != 0 ]]; then echo "PRIVATE_FAILURE_LOG=$log"; fail HTTP_BEARER_TESTS; fi
   grep -E '^OK \(1 test, [0-9]+ assertions\)' "$log" || fail TEST_SUMMARY_MISSING
   for marker in HTTP_BEARER_REGISTRY_49 HTTP_BEARER_ISSUE_SAME_REQUEST HTTP_BEARER_ISSUE_DISTINCT_REQUEST HTTP_BEARER_VOID_SAME_REQUEST HTTP_BEARER_VOID_DISTINCT_REQUEST HTTP_BEARER_SCOPE_PARTICIPANT_STALE HTTP_BEARER_ATOMIC_AUDIT HTTP_BEARER_REVOKED_REPLAY_DENIED HTTP_BEARER_PROTECTED_COMMERCE; do
     [[ $(grep -Fxc "$marker=PASS" "$log") == 1 ]] || fail "MISSING_$marker"
