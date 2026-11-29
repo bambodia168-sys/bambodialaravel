@@ -43,6 +43,18 @@
       </form>
     </section>
   @endif
+  @if($studio && ($canReviewDelivery || $deliveryHistory))
+    <section class="panel invoice-panel"><h2>Invoice delivery</h2>
+      <p class="hint">Only the original verified recipient may receive a private account link. No PDF attachment or public URL is sent.</p>
+      @if($deliveryHistory)
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Document</th><th>Delivery state</th><th>Requested (UTC)</th><th>Attempts</th></tr></thead><tbody>
+      @foreach($deliveryHistory as $delivery)<tr><td>{{ $delivery['kind']==='delivery.void'?'Void':'Original' }}</td><td>{{ $delivery['state']==='completed'?'Accepted by mail transport':ucfirst($delivery['state']) }}</td><td>{{ $delivery['requested_at'] }}</td><td>{{ $delivery['attempts'] }}</td></tr>@endforeach
+      </tbody></table></div>
+      <p class="hint">Uncertain delivery requires operator review. A completed delivery can be explicitly resent after 24 hours, up to three requests per document.</p>
+      @endif
+      @if($canReviewDelivery)<div class="invoice-actions"><a class="btn subtle" href="{{ route('studio.invoices.delivery-review',$invoice['id']) }}">Review delivery</a></div>@endif
+    </section>
+  @endif
   @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
   @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
   @if($studio && $invoice['can_update'])

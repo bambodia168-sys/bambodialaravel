@@ -71,6 +71,7 @@ case 'baseline':
     }
     echo 'SYNTHETIC_LOGIN_EMAILS_QUEUED='.$new->count().PHP_EOL;
     file_put_contents($b,json_encode($after,JSON_THROW_ON_ERROR));
+    file_put_contents($b.'.notification',json_encode(['highwater'=>(int)DB::table('account_notifications')->max('id')],JSON_THROW_ON_ERROR));
     unlink($login);
     echo "ISSUANCE_POST_LOGIN_BASELINE=PASS\n";
     break;
@@ -112,6 +113,28 @@ case 'verify-void':
     $op=DB::table('mcp_invoice_operations')->where('resource_reference',$i->public_id)->where('tool','invoice.void')->sole();
     demand(DB::table('audit_events')->where('id',$op->audit_event_id)->where('event','invoice.void')->exists(),'Void audit missing.');
     echo "BROWSER_VOID_ORIGINAL_PRESERVED=PASS\nBROWSER_VOID_COMMERCE_UNCHANGED=PASS\n";
+    break;
+case 'verify-delivery':
+    $fixture=json_decode(file_get_contents($f),true,512,JSON_THROW_ON_ERROR);
+    $i=MarketplaceInvoice::query()->where('public_id',$fixture['id'])->sole();
+    $before=json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR);$after=snapshot();
+    demand(array_diff_key($before,['account_notifications'=>true])===array_diff_key($after,['account_notifications'=>true]),'Unexpected protected commerce change.');
+    $high=json_decode(file_get_contents($b.'.notification'),true,512,JSON_THROW_ON_ERROR)['highwater'];
+    demand(hash_equals($before['account_notifications'],hash('sha256',DB::table('account_notifications')->where('id','<=',$high)->orderBy('id')->get()->toJson())),'Existing notifications changed.');
+    $new=DB::table('account_notifications')->where('id','>',$high)->get();
+    demand($new->count()===1,'Unexpected notification count.');
+    $n=$new->first();
+    demand((int)$n->user_id===(int)$i->recipient_id&&$n->event==='invoice.delivery.void'&&$n->target_path==='/account/invoices/'.$i->public_id,'Invalid notification target.');
+    $row=DB::table('marketplace_invoice_outbox')->where('marketplace_invoice_id',$i->id)->where('kind','delivery.void')->sole();
+    demand($row->state==='completed'&&(int)$row->attempts===1,'Invalid delivery state.');
+    $store=app(\App\Support\Invoices\InvoicePdfStorage::class);
+    foreach(['original'=>2,'void'=>3] as $kind=>$arg){
+        $doc=\App\Models\MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$i->id)->where('kind',$kind)->sole();
+        demand(hash_equals($argv[$arg]??'',hash('sha256',$store->verified($doc,$i->public_id,$kind))),'PDF changed.');
+    }
+    demand(DB::table('mcp_invoice_operations')->where('resource_reference',$i->public_id)->where('tool','invoice.delivery.requested')->count()===1,'Delivery operation missing.');
+    demand(DB::table('audit_events')->where('event','invoice.delivery.accepted')->where('actor_id',$i->issuer_id)->count()===1,'Delivery audit missing.');
+    echo "BROWSER_DELIVERY_NOTIFICATION_ONLY=PASS\nBROWSER_DELIVERY_PROTECTED_COMMERCE=PASS\n";
     break;
 default: throw new RuntimeException('Unknown fixture operation.');
 }

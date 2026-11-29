@@ -533,6 +533,8 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/invoices/{invoice}/issue', [MarketplaceInvoiceController::class,'issue'])->whereUuid('invoice')->middleware('throttle:5,1')->name('studio.invoices.issue');
         Route::post('/invoices/{invoice}/void-review', [MarketplaceInvoiceController::class,'voidReview'])->whereUuid('invoice')->middleware('throttle:10,1')->name('studio.invoices.void-review');
         Route::post('/invoices/{invoice}/void', [MarketplaceInvoiceController::class,'voidInvoice'])->whereUuid('invoice')->middleware('throttle:5,1')->name('studio.invoices.void');
+        Route::get('/invoices/{invoice}/delivery-review', [MarketplaceInvoiceController::class,'deliveryReview'])->whereUuid('invoice')->middleware('throttle:10,1')->name('studio.invoices.delivery-review');
+        Route::post('/invoices/{invoice}/deliver', [MarketplaceInvoiceController::class,'deliverInvoice'])->whereUuid('invoice')->middleware('throttle:5,1')->name('studio.invoices.deliver');
         Route::post('/invoices/{invoice}/discard', [MarketplaceInvoiceController::class,'discard'])->whereUuid('invoice')->middleware('throttle:5,1')->name('studio.invoices.discard');
         Route::get('/analytics/data', [StudioAnalyticsController::class, 'data'])->name('studio.analytics.data');
         Route::post('/analytics/preferences', [StudioAnalyticsController::class, 'preferences'])->name('studio.analytics.preferences')->middleware('throttle:10,1');

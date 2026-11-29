@@ -197,5 +197,22 @@ try{
  for(const [page,path] of [[outsider,account+'/pdf'],[admin,draft+'/pdf']])assert.equal((await page.context().request.get(origin+path)).status(),404);
  verifyFixture('verify-void',['BROWSER_VOID_ORIGINAL_PRESERVED','BROWSER_VOID_COMMERCE_UNCHANGED'],[downloads[0]]);
  record('VOID_MULTILINGUAL_PDF_AND_PARTICIPANT_ISOLATION');
+ // Earlier strict seven-table checks have passed; delivery is the only
+ // authorized notification delta. The array transport cannot send real mail.
+ await seller.getByRole('link',{name:'Review delivery',exact:true}).click();
+ await seller.getByRole('heading',{name:'Review invoice delivery'}).waitFor();
+ const df=seller.locator('form.invoice-delivery-form'),dc=df.locator('input[name="confirm"]');
+ assert.equal(await dc.isChecked(),false);assert.equal(await dc.evaluate(e=>e.required),true);
+ await dc.check();await submit(seller,df.getByRole('button',{name:'Queue delivery',exact:true}),/\/studio\/invoices\/[a-f0-9-]{36}$/);
+ await seller.getByText('Pending',{exact:true}).waitFor();
+ assert.match(execFileSync('php',['artisan','invoices:deliver','--limit=2'],{encoding:'utf8'}),/completed=1/);
+ assert.match(execFileSync('php',['artisan','invoices:deliver','--limit=2'],{encoding:'utf8'}),/idle=1/);
+ await visit(seller,draft);await seller.getByText('Accepted by mail transport',{exact:true}).waitFor();
+ await capture(seller,'10-delivery-history');
+ await visit(buyer,account);await buyer.getByRole('heading',{name:'Void invoice document'}).waitFor();
+ assert.equal(await buyer.getByRole('link',{name:'Review delivery',exact:true}).count(),0);
+ await noLeak(outsider,draft+'/delivery-review');await noLeak(admin,draft+'/delivery-review');
+ verifyFixture('verify-delivery',['BROWSER_DELIVERY_NOTIFICATION_ONLY','BROWSER_DELIVERY_PROTECTED_COMMERCE'],[downloads[0],voidHashes[0]]);
+ record('DELIVERY_CONFIRMED_PRIVATE_LINK');
  evidence.result='PASS';
 }finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

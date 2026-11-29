@@ -276,3 +276,17 @@ Artisan::command('invoices:recover-unicode-pdf {invoice} {--confirm}', function 
         $this->error('Unicode PDF recovery rejected.');return 1;
     }
 })->purpose('Requeue one failed original Unicode PDF intent without changing the issued document');
+
+
+// Explicit invoice-only worker, never scheduled. Ambiguous handoffs are quarantined.
+Artisan::command('invoices:deliver {--limit=10}', function (): int {
+    $limit=filter_var($this->option('limit'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>50]]);
+    if($limit===false){$this->error('Limit must be 1 to 50.');return 1;}
+    $counts=[];$service=app(\App\Support\Invoices\InvoiceDeliveryService::class);
+    for($i=0;$i<$limit;$i++){
+        $state=$service->runOne();$counts[$state]=($counts[$state]??0)+1;
+        if(in_array($state,['disabled','idle'],true))break;
+    }
+    foreach($counts as $state=>$count)$this->line($state.'='.$count);
+    return array_intersect(array_keys($counts),['retry','failed','uncertain','lost_lease'])?1:0;
+})->purpose('Process explicitly confirmed invoice delivery intents only');

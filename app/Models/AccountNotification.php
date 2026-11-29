@@ -62,6 +62,8 @@ class AccountNotification extends Model
         'privacy.request.responded',
         'policy.updated',
         'security.alert.detected',
+        'invoice.delivery.original',
+        'invoice.delivery.void',
     ];
 
     protected $fillable = ['user_id','event','title','message','target_path','read_at'];
