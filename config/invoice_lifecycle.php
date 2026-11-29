@@ -2,6 +2,7 @@
 
 // Phase 4F.2B: internal service only; no routes, MCP tools or workers.
 return [
+    'native_issuance_enabled' => env('INVOICES_NATIVE_ISSUANCE_ENABLED', false),
     'issuance_enabled' => env('INVOICES_ISSUANCE_ENABLED', false),
     'billing_identity_approved' => env('INVOICES_BILLING_IDENTITY_APPROVED', false),
     'numbering_reconciled' => env('INVOICES_NUMBERING_RECONCILED', false),

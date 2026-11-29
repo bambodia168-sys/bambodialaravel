@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {chromium,firefox,webkit} from 'playwright';
+const origin='http://127.0.0.1:8098';
+assert.equal(process.env.GITHUB_ACTIONS,'true');
+assert.equal(process.env.INVOICE_BROWSER_ISOLATED,'1');
+assert.equal(process.env.BASE_URL,origin);
+const engine=process.env.INVOICE_ENGINE,device=process.env.INVOICE_VIEWPORT;
+const browsers={chromium,firefox,webkit};
+const sizes={desktop:{width:1440,height:900},tablet:{width:820,height:1180},mobile:{width:390,height:844}};
+assert.ok(browsers[engine] && sizes[device]);
+const fixture=JSON.parse(await fs.readFile('storage/framework/native-issuance-browser.json','utf8'));
+const dir='invoice-browser-evidence/issuance';
+await fs.mkdir(dir,{recursive:true});
+const evidence={commit:process.env.GITHUB_SHA,engine,device,viewport:sizes[device],checks:[],screenshots:[],blockedExternalRequests:0,result:'FAIL'};
+const record=name=>{evidence.checks.push(name);console.log('PASS '+name);};
+let browser;
+const monitored=new Map();
+async function newPage(){
+ const context=await browser.newContext({viewport:sizes[device],deviceScaleFactor:1,colorScheme:'light',hasTouch:device!=='desktop',serviceWorkers:'block',reducedMotion:'reduce'});
+ await context.addInitScript(()=>{if(!localStorage.getItem('bambodia-theme'))localStorage.setItem('bambodia-theme','light');});
+ await context.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin===origin||['data:','blob:','about:'].includes(url.protocol))return route.continue();
+  evidence.blockedExternalRequests++;return route.abort();
+ });
+ const page=await context.newPage();page.setDefaultTimeout(15000);
+ const errors=[];monitored.set(page,errors);
+ page.on('pageerror',e=>errors.push('pageerror: '+e.message));
+ page.on('console',m=>{if(m.type()==='error'&&!/^(net::ERR_FAILED|Failed to load resource|Load failed|NS_ERROR_FAILURE)/.test(m.text()))errors.push('console: '+m.text());});
+ page.on('response',r=>{if(new URL(r.url()).origin===origin&&r.status()>=400&&r.request().resourceType()!=='document')errors.push('local HTTP '+r.status()+' '+new URL(r.url()).pathname);});
+ return page;
+}
+async function visit(page,path,status=200){
+ const u=new URL(path,origin);assert.equal(u.origin,origin);
+ const r=await page.goto(u.href,{waitUntil:'load'});assert.equal(r.status(),status,path);return r;
+}
+async function login(role){
+ const page=await newPage();await visit(page,'/login');
+ const form=page.locator('form.auth-form').first();
+ await form.locator('input[name="email"]').fill('invoice-browser.'+role+'@example.test');
+ await form.locator('input[name="password"]').fill('InvoiceBrowserOnly123!');
+ await Promise.all([page.waitForURL(u=>u.pathname!=='/login'),form.locator('button[type="submit"]').click()]);
+ return page;
+}
+async function submit(page,button,path){
+ await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.click()]);
+ assert.match(new URL(page.url()).pathname,path);
+}
+async function capture(page,name){
+ const url=page.url(),panel=page.locator('.invoice-workspace').first(),palettes={};
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>localStorage.setItem('bambodia-theme',theme),theme);
+  const response=await page.reload({waitUntil:'load'});assert.equal(response.status(),200);assert.equal(page.url(),url);
+  await panel.waitFor({state:'visible'});assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+  assert.match(response.headers()['cache-control']??'',/no-store/);assert.match(response.headers()['x-robots-tag']??'',/noindex/);
+  const layout=await panel.evaluate(el=>{
+   const r=el.getBoundingClientRect(),root=document.documentElement;
+   const controls=[...el.querySelectorAll('.invoice-form input:not([type=hidden]),.invoice-form button,.invoice-actions a')].filter(n=>n.getClientRects().length).map(n=>n.getBoundingClientRect());
+   const style=getComputedStyle(el.querySelector('.panel'));
+   const empty=el.querySelector('.invoice-empty'),emptyRect=empty?.getBoundingClientRect();
+   const lineTables=[...el.querySelectorAll('.invoice-panel .table-scroll')];
+   return {width:root.clientWidth,scroll:root.scrollWidth,left:r.left,right:r.right,fit:controls.every(b=>b.width>0&&b.left>=-3&&b.right<=root.clientWidth+3),palette:[style.backgroundColor,style.color],emptyFits:!emptyRect||(emptyRect.left>=-3&&emptyRect.right<=root.clientWidth+3),lineTablesFit:lineTables.every(t=>t.scrollWidth<=t.clientWidth+2)};
+  });
+  assert.ok(layout.scroll<=layout.width+4&&layout.left>=-3&&layout.right<=layout.width+3&&layout.fit&&layout.emptyFits&&layout.lineTablesFit,JSON.stringify(layout));
+  palettes[theme]=layout.palette;
+  const file=name+'-'+theme+'.png';await page.screenshot({path:dir+'/'+file,fullPage:true,animations:'disabled',timeout:15000});evidence.screenshots.push(file);
+  const discardHeading=page.getByRole('heading',{name:'Discard private draft',exact:true});
+  if(await discardHeading.count()){
+   await discardHeading.scrollIntoViewIfNeeded();
+   const bottom=name+'-'+theme+'-discard-section.png';
+   await page.screenshot({path:dir+'/'+bottom,animations:'disabled',timeout:15000});evidence.screenshots.push(bottom);
+  }
+  assert.deepEqual(monitored.get(page),[],name+' browser errors');
+ }
+ assert.notDeepEqual(palettes.light,palettes.dark,name+' theme palette');
+ record(name+' both themes, responsive layout and private headers');
+}
+async function noLeak(page,path){
+ const response=await visit(page,path,404);assert.ok(!(await response.text()).includes('Synthetic original invoice item'));
+}
+try{
+ browser=await browsers[engine].launch({headless:true});
+ const seller=await login('seller'),buyer=await login('buyer'),outsider=await login('outsider'),admin=await login('admin');
+ const draft='/studio/invoices/'+fixture.id,review=draft+'/issue-review',account='/account/invoices/'+fixture.id;
+ await visit(buyer,'/account/invoices');await buyer.getByText('No invoices found.',{exact:true}).waitFor();
+ await noLeak(buyer,account);await noLeak(outsider,review);await noLeak(admin,review);
+ await visit(seller,draft);await seller.getByRole('link',{name:'Review issuance'}).waitFor();
+ await submit(seller,seller.getByRole('link',{name:'Review issuance'}),/\/issue-review$/);
+ await seller.getByRole('heading',{name:'Review invoice issuance',exact:true}).waitFor();
+ await seller.getByText('Total: USD 45.00',{exact:true}).waitFor();
+ await seller.getByText(fixture.buyer,{exact:true}).last().waitFor();
+ await capture(seller,'01-issue-review');
+ const form=seller.locator('form.invoice-issue-form'),checkbox=form.locator('input[name="confirm"]');
+ assert.equal(await checkbox.isChecked(),false);assert.equal(await checkbox.evaluate(e=>e.required),true);
+ await form.getByRole('button',{name:'Issue invoice',exact:true}).click();
+ assert.equal(await checkbox.evaluate(e=>e.validity.valueMissing),true);
+ assert.equal(new URL(seller.url()).pathname,review);
+ await checkbox.check();await submit(seller,form.getByRole('button',{name:'Issue invoice',exact:true}),/\/studio\/invoices\/[a-f0-9-]{36}$/);
+ const heading=seller.locator('.invoice-workspace h1');const number=await heading.innerText();
+ assert.match(number,/^inv-[1-9][0-9]{9}$/);
+ await seller.getByText('SEALED DOCUMENT — NOT A TAX INVOICE',{exact:true}).waitFor();
+ assert.equal(await seller.locator('form.invoice-form').count(),0);
+ await capture(seller,'02-issued-seller');
+ await visit(buyer,'/account/invoices');await buyer.locator('.invoice-document-number').getByText(number,{exact:true}).waitFor();
+ await capture(buyer,'03-issued-recipient-list');
+ await visit(buyer,account);await buyer.getByRole('heading',{name:number,exact:true}).waitFor();
+ await buyer.getByRole('heading',{name:'Current order payment state'}).waitFor();
+ await buyer.getByText('Total: USD 45.00',{exact:true}).waitFor();
+ assert.equal(await buyer.locator('form.invoice-form').count(),0);
+ await capture(buyer,'04-issued-recipient');
+ await noLeak(outsider,account);await noLeak(admin,draft);
+ record('Native issuance, random number, explicit confirmation and participant visibility');
+ execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php','verify'],{stdio:'inherit'});
+ record('Atomic issuance and unchanged protected commerce records');evidence.result='PASS';
+}finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

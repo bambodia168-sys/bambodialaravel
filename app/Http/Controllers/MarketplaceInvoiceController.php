@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\MarketplaceInvoice;
 use App\Policies\MarketplaceInvoicePolicy;
 use App\Support\Invoices\InvoiceDraftService;
+use App\Support\Invoices\InvoiceLifecycleService;
+use App\Support\Invoices\IssuedInvoiceDocumentReader;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 final class MarketplaceInvoiceController extends Controller
 {
-    public function __construct(private readonly InvoiceDraftService $invoices) {}
+    public function __construct(private readonly InvoiceDraftService $invoices, private readonly InvoiceLifecycleService $lifecycle,
+        private readonly IssuedInvoiceDocumentReader $documents) {}
 
     private function page(string $view,array $data): Response
     {
@@ -47,12 +51,51 @@ final class MarketplaceInvoiceController extends Controller
 
     private function show(Request $request,bool $studio,string $invoice): Response
     {
-        return $this->page('show',['studio'=>$studio,'invoice'=>$this->invoices->detail($request->user(),$studio,$invoice),
-            'updateRequest'=>(string)Str::uuid(),'clearRequest'=>(string)Str::uuid(),'discardRequest'=>(string)Str::uuid()]);
+        return DB::transaction(function()use($request,$studio,$invoice): Response {
+            $detail=$this->invoices->detail($request->user(),$studio,$invoice);
+            $document=in_array($detail['status'],['issued','void'],true)
+                ? $this->documents->read($request->user(),$studio,$invoice) : null;
+            return $this->page('show',['studio'=>$studio,'invoice'=>$detail,'document'=>$document,
+                'canReviewIssue'=>$studio && $detail['status']==='draft' && $this->nativeIssuanceEnabled()
+                    && $detail['snapshot_valid'] && $detail['payment_state']==='unpaid',
+                'updateRequest'=>(string)Str::uuid(),'clearRequest'=>(string)Str::uuid(),'discardRequest'=>(string)Str::uuid()]);
+        },3);
     }
 
     public function studioShow(Request $request,string $invoice): Response { return $this->show($request,true,$invoice); }
     public function accountShow(Request $request,string $invoice): Response { return $this->show($request,false,$invoice); }
+
+    private function nativeIssuanceEnabled(): bool
+    {
+        return MarketplaceInvoicePolicy::enabled()
+            && config('invoice_lifecycle.native_issuance_enabled')===true
+            && config('invoice_lifecycle.issuance_enabled')===true
+            && config('invoice_lifecycle.numbering_reconciled')===true
+            && config('invoice_lifecycle.billing_identity_approved')===true;
+    }
+
+    public function issueReview(Request $request,string $invoice): Response
+    {
+        abort_unless($this->nativeIssuanceEnabled(),404);
+        $preview=$this->lifecycle->preview($request->user(),$invoice);
+        return $this->page('issue-review',['preview'=>$preview,'requestId'=>(string)Str::uuid()]);
+    }
+
+    public function issue(Request $request,string $invoice): RedirectResponse
+    {
+        abort_unless($this->nativeIssuanceEnabled(),404);
+        $rules=['expected_version'=>['required','string','regex:/^[a-f0-9]{64}$/D'],
+            'request_id'=>['required','string','uuid'],'confirm'=>['required','in:1']];
+        if (array_diff(array_keys($request->all()),[...array_keys($rules),'_token'])) {
+            throw ValidationException::withMessages(['request'=>'Unsupported issuance fields.']);
+        }
+        $data=$request->validate($rules);
+        if ($data['confirm']!=='1') throw ValidationException::withMessages(['confirm'=>'Explicit confirmation is required.']);
+        $result=$this->lifecycle->issue($request->user(),$invoice,$data['expected_version'],$data['request_id'],true);
+        return redirect()->route('studio.invoices.show',$result['invoice_id'])
+            ->with('status',$result['replayed']?'Previous confirmed issuance returned.':'Invoice issued. No payment or email was sent.')
+            ->withHeaders(['Cache-Control'=>'private, no-store','X-Robots-Tag'=>'noindex, nofollow, noarchive','Referrer-Policy'=>'no-referrer']);
+    }
 
     private function execute(Request $request,string $action,?string $invoice=null): RedirectResponse
     {

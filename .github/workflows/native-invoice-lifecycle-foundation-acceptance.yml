@@ -39,11 +39,11 @@ jobs:
       - name: PHP syntax
         run: |
           set -Eeuo pipefail
-          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
+          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
             php -l "$path"
           done
       - name: Isolated lifecycle and Phase 4E regression tests
-        run: php artisan test --filter='InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
+        run: php artisan test --filter='InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -146,4 +146,4 @@ jobs:
         run: |
           set -Eeuo pipefail
           php artisan migrate:fresh --force --no-interaction
-          php artisan test --filter='InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
+          php artisan test --filter='InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
