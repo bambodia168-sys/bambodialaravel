@@ -67,5 +67,21 @@ case 'verify':
     demand(DB::table('marketplace_invoice_documents')->count()===0,'Unexpected rendering.');
     echo "BROWSER_ISSUANCE_ATOMIC=PASS\nBROWSER_COMMERCE_UNCHANGED=PASS\n";
     break;
+case 'verify-void':
+    $fixture=json_decode(file_get_contents($f),true,512,JSON_THROW_ON_ERROR);
+    $i=MarketplaceInvoice::query()->where('public_id',$fixture['id'])->sole();
+    demand($i->status==='void'&&$i->revision===3,'Void state mismatch.');
+    demand(snapshot()===json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR),'Protected commerce changed.');
+    $v=\App\Models\MarketplaceInvoiceVoid::query()->where('marketplace_invoice_id',$i->id)->sole();
+    demand($v->reason==='សេវាកម្ម 服务 บริการ Dịch vụ — Synthetic correction','Void reason mismatch.');
+    $original=\App\Models\MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$i->id)->where('kind','original')->sole();
+    $marked=\App\Models\MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$i->id)->where('kind','void')->sole();
+    $store=app(\App\Support\Invoices\InvoicePdfStorage::class);
+    demand(hash_equals($argv[2]??'',hash('sha256',$store->verified($original,$i->public_id)))&&$marked->content_sha256!==$original->content_sha256,'Original bytes changed.');
+    demand(DB::table('marketplace_invoice_outbox')->where('marketplace_invoice_id',$i->id)->where('state','completed')->count()===2,'Outbox mismatch.');
+    $op=DB::table('mcp_invoice_operations')->where('resource_reference',$i->public_id)->where('tool','invoice.void')->sole();
+    demand(DB::table('audit_events')->where('id',$op->audit_event_id)->where('event','invoice.void')->exists(),'Void audit missing.');
+    echo "BROWSER_VOID_ORIGINAL_PRESERVED=PASS\nBROWSER_VOID_COMMERCE_UNCHANGED=PASS\n";
+    break;
 default: throw new RuntimeException('Unknown fixture operation.');
 }

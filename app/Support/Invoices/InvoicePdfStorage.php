@@ -62,9 +62,9 @@ final class InvoicePdfStorage
         return $bytes;
     }
 
-    public function verified(MarketplaceInvoiceDocument $doc,string $id): string
+    public function verified(MarketplaceInvoiceDocument $doc,string $id,string $kind='original'): string
     {
-        if($doc->storage_disk!==self::DISK||$doc->kind!=='original'||!in_array($doc->template_version,['invoice-v1','invoice-v2'],true)
+        if($doc->storage_disk!==self::DISK||$doc->kind!==$kind||!in_array($doc->template_version,$kind==='void'?['invoice-void-v1']:['invoice-v1','invoice-v2'],true)
             ||($doc->template_version==='invoice-v1' && $doc->byte_size>InvoicePdfRenderer::MAX_BYTES)
             ||$doc->storage_key!==$this->key($id,$doc->content_sha256)) throw new RuntimeException('Invalid invoice artifact metadata.');
         return $this->read($doc->storage_key,$doc->content_sha256,$doc->byte_size);

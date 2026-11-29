@@ -8,6 +8,7 @@ use App\Support\Invoices\InvoiceDraftService;
 use App\Support\Invoices\InvoiceLifecycleService;
 use App\Support\Invoices\IssuedInvoiceDocumentReader;
 use App\Support\Invoices\InvoicePdfService;
+use App\Support\Invoices\InvoiceVoidService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 final class MarketplaceInvoiceController extends Controller
 {
     public function __construct(private readonly InvoiceDraftService $invoices, private readonly InvoiceLifecycleService $lifecycle,
-        private readonly IssuedInvoiceDocumentReader $documents, private readonly InvoicePdfService $pdfs) {}
+        private readonly IssuedInvoiceDocumentReader $documents, private readonly InvoicePdfService $pdfs, private readonly InvoiceVoidService $voids) {}
 
     private function page(string $view,array $data): Response
     {
@@ -56,8 +57,16 @@ final class MarketplaceInvoiceController extends Controller
             $detail=$this->invoices->detail($request->user(),$studio,$invoice);
             $document=in_array($detail['status'],['issued','void'],true)
                 ? $this->documents->read($request->user(),$studio,$invoice) : null;
+            $voidHistory=null;
+            if($document && $detail['status']==='void'){
+                $record=MarketplaceInvoice::query()->where('public_id',$invoice)->lockForUpdate()->firstOrFail();
+                $voidHistory=InvoiceVoidService::history($record);
+            }
             return $this->page('show',['studio'=>$studio,'invoice'=>$detail,'document'=>$document,
-                'pdfAvailable'=>$document && $detail['status']==='issued' && $this->pdfs->available($invoice),
+                'voidHistory'=>$voidHistory,
+                'canReviewVoid'=>$studio && $document && $detail['status']==='issued' && InvoiceVoidService::enabled()
+                    && $detail['snapshot_valid'] && $detail['payment_state']==='unpaid',
+                'pdfAvailable'=>$document && $this->pdfs->available($invoice,$detail['status']==='void'?'void':'original'),
                 'pdfEnabled'=>InvoicePdfService::enabled(),
                 'canReviewIssue'=>$studio && $detail['status']==='draft' && $this->nativeIssuanceEnabled()
                     && $detail['snapshot_valid'] && $detail['payment_state']==='unpaid',
@@ -111,6 +120,31 @@ final class MarketplaceInvoiceController extends Controller
         $result=$this->lifecycle->issue($request->user(),$invoice,$data['expected_version'],$data['request_id'],true);
         return redirect()->route('studio.invoices.show',$result['invoice_id'])
             ->with('status',$result['replayed']?'Previous confirmed issuance returned.':'Invoice issued. No payment or email was sent.')
+            ->withHeaders(['Cache-Control'=>'private, no-store','X-Robots-Tag'=>'noindex, nofollow, noarchive','Referrer-Policy'=>'no-referrer']);
+    }
+
+    public function voidReview(Request $request,string $invoice): Response
+    {
+        abort_unless(InvoiceVoidService::enabled(),404);
+        if(array_diff(array_keys($request->all()),['reason','_token']))
+            throw ValidationException::withMessages(['request'=>'Unsupported void review fields.']);
+        $data=$request->validate(['reason'=>['required','string','max:180']]);
+        return $this->page('void-review',['preview'=>$this->voids->preview($request->user(),$invoice,$data['reason']),
+            'requestId'=>(string)Str::uuid()]);
+    }
+
+    public function voidInvoice(Request $request,string $invoice): RedirectResponse
+    {
+        abort_unless(InvoiceVoidService::enabled(),404);
+        $rules=['reason'=>['required','string','max:180'],'expected_version'=>['required','string','regex:/^[a-f0-9]{64}$/D'],
+            'request_id'=>['required','string','uuid'],'confirm'=>['required','in:1']];
+        if(array_diff(array_keys($request->all()),[...array_keys($rules),'_token']))
+            throw ValidationException::withMessages(['request'=>'Unsupported void fields.']);
+        $data=$request->validate($rules);
+        if($data['confirm']!=='1')throw ValidationException::withMessages(['confirm'=>'Explicit confirmation is required.']);
+        $result=$this->voids->void($request->user(),$invoice,$data['reason'],$data['expected_version'],$data['request_id'],true);
+        return redirect()->route('studio.invoices.show',$result['invoice_id'])
+            ->with('status',$result['replayed']?'Previous confirmed void returned.':'Invoice voided. Order and payment remain unchanged.')
             ->withHeaders(['Cache-Control'=>'private, no-store','X-Robots-Tag'=>'noindex, nofollow, noarchive','Referrer-Policy'=>'no-referrer']);
     }
 

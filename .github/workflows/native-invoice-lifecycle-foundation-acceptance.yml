@@ -41,7 +41,7 @@ jobs:
       - name: PHP syntax
         run: |
           set -Eeuo pipefail
-          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoicePdfRenderer.php app/Support/Invoices/MultilingualInvoicePdfRenderer.php app/Support/Invoices/InvoicePdfRecovery.php app/Support/Invoices/InvoicePdfStorage.php app/Support/Invoices/InvoicePdfService.php tests/Feature/InvoicePdfTest.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
+          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoiceVoidService.php tests/Feature/InvoiceVoidTest.php support/bambodia-phase4f5-void-concurrency.php app/Support/Invoices/InvoicePdfRenderer.php app/Support/Invoices/MultilingualInvoicePdfRenderer.php app/Support/Invoices/InvoicePdfRecovery.php app/Support/Invoices/InvoicePdfStorage.php app/Support/Invoices/InvoicePdfService.php tests/Feature/InvoicePdfTest.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
             php -l "$path"
           done
       - name: Independent PDF parser acceptance
@@ -71,7 +71,7 @@ jobs:
           path: invoice-pdf-evidence/
           retention-days: 7
       - name: Isolated lifecycle and Phase 4E regression tests
-        run: php artisan test --filter='InvoicePdfTest|InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
+        run: php artisan test --filter='InvoiceVoidTest|InvoicePdfTest|InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -172,8 +172,15 @@ jobs:
           trap 'rm -f "$log"' EXIT
           php support/bambodia-phase4f2b-issuance-concurrency.php | tee "$log"
           for marker in ISSUE_SAME_REQUEST ISSUE_DISTINCT_REQUEST ISSUE_RANDOM_COLLISION ISSUE_PAID_SOURCE_RACE ISSUE_PROTECTED_COMMERCE; do test "$(grep -Fxc "$marker=PASS" "$log")" -eq 1; done
+      - name: Independent native void races
+        run: |
+          set -Eeuo pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          php support/bambodia-phase4f5-void-concurrency.php | tee "$log"
+          for marker in VOID_SAME_REQUEST VOID_DISTINCT_REQUEST VOID_PAID_SOURCE_RACE VOID_PROTECTED_COMMERCE; do test "$(grep -Fxc "$marker=PASS" "$log")" -eq 1; done
       - name: Isolated lifecycle and Phase 4E regression tests
         run: |
           set -Eeuo pipefail
           php artisan migrate:fresh --force --no-interaction
-          php artisan test --filter='InvoicePdfTest|InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
+          php artisan test --filter='InvoiceVoidTest|InvoicePdfTest|InvoiceNativeIssuanceInterfaceTest|InvoiceIssuanceServiceTest|InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'

@@ -55,6 +55,9 @@ def main():
         or d["subtotal"] != d["total"] or len(d["items"]) != 1
         or d["items"][0]["quantity"] != 1 or d["items"][0]["line_total"] != d["total"]):
         raise ValueError("invalid snapshot")
+    void = d.get("void")
+    if void is not None and (not isinstance(void,dict) or set(void)!={"reason","voided_at"} or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00",void["voided_at"])):
+        raise ValueError("invalid void metadata")
     def checked(value, limit=255):
         if not isinstance(value, str) or not value or len(value) > limit:
             raise ValueError("invalid text")
@@ -68,7 +71,7 @@ def main():
     surface.restrict_to_version(cairo.PDFVersion.VERSION_1_4)
     surface.set_metadata(cairo.PDFMetadata.CREATE_DATE, d["issued_at"])
     surface.set_metadata(cairo.PDFMetadata.MOD_DATE, d["issued_at"])
-    surface.set_metadata(cairo.PDFMetadata.TITLE, "Bambodia invoice " + d["invoice_number"])
+    surface.set_metadata(cairo.PDFMetadata.TITLE, ("Bambodia VOID invoice " if void else "Bambodia invoice ") + d["invoice_number"])
     cr = cairo.Context(surface)
     # Cairo shapes visual glyphs correctly, but some Khmer pre-base vowels
     # are extracted in visual rather than logical order. Delimit each
@@ -108,9 +111,9 @@ def main():
     rect(0,0,595.28,841.89,(1,1,1));rect(36,38,523,4,navy)
     text("Bambodia",36,55,250,24,True,color=navy)
     text("Digital marketplace",36,88,250,10,color=muted)
-    text("INVOICE",330,55,229,24,True,True)
+    text("VOID INVOICE" if void else "INVOICE",330,55,229,24,True,True,color=(.65,.12,.12) if void else ink)
     text(d["invoice_number"],330,88,229,12,True,True)
-    text("SEALED DOCUMENT | NOT A TAX INVOICE",36,120,523,10,True,color=muted)
+    text("VOID | NOT PAYABLE | NOT A TAX INVOICE" if void else "SEALED DOCUMENT | NOT A TAX INVOICE",36,120,523,10,True,color=(.65,.12,.12) if void else muted)
     a,ah=layout(d["issuer"]["display_name"],232,12)
     b,bh=layout(d["recipient"]["display_name"],232,12)
     h=max(ah,bh)
@@ -139,6 +142,14 @@ def main():
     rect(295,y,264,38,(.91,.94,.99))
     text("TOTAL",307,y+10,100,12,True);text("USD "+d["total"],416,y+10,131,12,True,True)
     y+=55
+    if void:
+        reason=checked(void["reason"],180)
+        l,rh=layout(reason,499,11)
+        rect(36,y,523,rh+55,(.99,.92,.92))
+        text("VOIDED AT (UTC): "+void["voided_at"],48,y+8,499,10,True,color=(.65,.12,.12))
+        text("Void reason",48,y+25,499,10,True)
+        draw(l,48,y+42)
+        y+=rh+68
     # Fail closed rather than clip or truncate an identity or line item.
     if y>730: raise ValueError("layout overflow")
     text("This document is not proof of payment.",36,y,523,10,color=muted)

@@ -262,7 +262,7 @@ Artisan::command('invoices:render-pdf {--limit=10}', function (): int {
     }
     foreach($counts as $status=>$count)$this->line($status.'='.$count);
     return isset($counts['failed'])||isset($counts['retry'])||isset($counts['lost_lease'])?1:0;
-})->purpose('Process bounded original invoice PDF intents only; never send mail or change payments');
+})->purpose('Process bounded original and void invoice PDF intents; never send mail or change payments');
 
 
 // Explicit, one-time recovery of a failed v1 Unicode intent; never scheduled.

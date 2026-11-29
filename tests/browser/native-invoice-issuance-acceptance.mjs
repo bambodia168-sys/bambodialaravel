@@ -102,7 +102,7 @@ try{
  const heading=seller.locator('.invoice-workspace h1');const number=await heading.innerText();
  assert.match(number,/^inv-[1-9][0-9]{9}$/);
  await seller.getByText('SEALED DOCUMENT — NOT A TAX INVOICE',{exact:true}).waitFor();
- assert.equal(await seller.locator('form.invoice-form').count(),0);
+ assert.equal(await seller.locator('form.invoice-form').count(),1);
  await capture(seller,'02-issued-seller');
  await visit(buyer,'/account/invoices');await buyer.locator('.invoice-document-number').getByText(number,{exact:true}).waitFor();
  await capture(buyer,'03-issued-recipient-list');
@@ -152,5 +152,43 @@ try{
  await capture(seller,'05-seller-pdf-ready');await capture(buyer,'06-buyer-pdf-ready');
  record('PDF_AUTHORIZED_DOWNLOADS_AND_INTEGRITY');
  record('PDF_IDEMPOTENT_GENERATION');
+ const reason='សេវាកម្ម 服务 บริการ Dịch vụ — Synthetic correction';
+ const reasonForm=seller.locator('form').filter({has:seller.getByRole('button',{name:'Review void',exact:true})});
+ await reasonForm.locator('input[name="reason"]').fill(reason);
+ await submit(seller,reasonForm.getByRole('button',{name:'Review void',exact:true}),/\/void-review$/);
+ await seller.getByRole('heading',{name:'Review invoice void',exact:true}).waitFor();
+ await seller.screenshot({path:dir+'/07-void-review.png',animations:'disabled'});
+ const vf=seller.locator('form.invoice-void-form'),vc=vf.locator('input[name="confirm"]');
+ assert.equal(await vc.isChecked(),false);assert.equal(await vc.evaluate(e=>e.required),true);
+ await vf.getByRole('button',{name:'Confirm void',exact:true}).click();
+ assert.equal(await vc.evaluate(e=>e.validity.valueMissing),true);
+ await vc.check();await submit(seller,vf.getByRole('button',{name:'Confirm void',exact:true}),/\/studio\/invoices\/[a-f0-9-]{36}$/);
+ await seller.getByRole('heading',{name:'Void invoice document'}).waitFor();
+ await seller.getByText(reason,{exact:true}).waitFor();
+ assert.equal(await seller.locator('form.invoice-form').count(),0);
+ const unavailable=await seller.context().request.get(origin+draft+'/pdf');assert.equal(unavailable.status(),404);
+ assert.match(execFileSync('php',['artisan','invoices:render-pdf','--limit=2'],{encoding:'utf8'}),/completed=1/);
+ assert.match(execFileSync('php',['artisan','invoices:render-pdf','--limit=2'],{encoding:'utf8'}),/idle=1/);
+ await visit(seller,draft);await visit(buyer,account);
+ const voidHashes=[];
+ for(const [page,path] of [[seller,draft+'/pdf'],[buyer,account+'/pdf']]){
+  await page.getByText(reason,{exact:true}).waitFor();
+  const r=await page.context().request.get(origin+path);assert.equal(r.status(),200);
+  assert.equal(r.headers()['content-disposition'],'attachment; filename="'+number+'-void.pdf"');
+  const bytes=await r.body();const hash=createHash('sha256').update(bytes).digest('hex');assert.notEqual(hash,downloads[0]);voidHashes.push(hash);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download void PDF'}).click()]);
+  assert.equal(download.suggestedFilename(),number+'-void.pdf');assert.deepEqual(await fs.readFile(await download.path()),bytes);
+  if(page===seller){
+   await fs.writeFile(dir+'/void-invoice.pdf',bytes);
+   const text=execFileSync('pdftotext',['-raw',dir+'/void-invoice.pdf','-'],{encoding:'utf8'}).normalize('NFC').replace(/\s/g,'');
+   for(const token of ['VOIDINVOICE','NOTPAYABLE',number,'USD45.00','សេវាកម្ម','服务','บริการ','Dịchvụ'])assert.ok(text.includes(token));
+   execFileSync('pdftoppm',['-r','120','-png','-singlefile',dir+'/void-invoice.pdf',dir+'/void-invoice']);
+  }
+ }
+ assert.equal(voidHashes[0],voidHashes[1]);await capture(seller,'08-void-seller');await capture(buyer,'09-void-buyer');
+ await noLeak(outsider,account);await noLeak(admin,draft);
+ for(const [page,path] of [[outsider,account+'/pdf'],[admin,draft+'/pdf']])assert.equal((await page.context().request.get(origin+path)).status(),404);
+ execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php','verify-void',downloads[0]],{stdio:'inherit'});
+ record('VOID_MULTILINGUAL_PDF_AND_PARTICIPANT_ISOLATION');
  evidence.result='PASS';
 }finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

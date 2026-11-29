@@ -33,6 +33,16 @@
       <div class="invoice-actions"><a class="btn primary" href="{{ route('studio.invoices.issue-review',$invoice['id']) }}">Review issuance</a></div>
     </section>
   @endif
+  @if($canReviewVoid)
+    <section class="panel invoice-panel"><h2>Void issued invoice</h2>
+      <p class="hint">Voiding is permanent. It does not cancel the order, reverse payments, initiate refunds or send email. The reason is visible to the recipient.</p>
+      <form method="post" action="{{ route('studio.invoices.void-review',$invoice['id']) }}" class="invoice-form">
+        @csrf
+        <label>Void reason<input name="reason" required maxlength="180" value="{{ old('reason') }}"></label>
+        <button class="btn subtle" type="submit">Review void</button>
+      </form>
+    </section>
+  @endif
   @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
   @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
   @if($studio && $invoice['can_update'])

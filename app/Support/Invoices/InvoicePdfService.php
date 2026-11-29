@@ -27,10 +27,10 @@ final class InvoicePdfService
         return self::enabled() && config('invoice_lifecycle.pdf_worker_enabled')===true;
     }
 
-    public function available(string $id): bool
+    public function available(string $id,string $kind='original'): bool
     {
         return self::enabled() && MarketplaceInvoiceDocument::query()
-            ->whereHas('invoice',fn($q)=>$q->where('public_id',$id))->where('kind','original')->exists();
+            ->whereHas('invoice',fn($q)=>$q->where('public_id',$id))->where('kind',$kind)->exists();
     }
 
     // Read existing artifact, never generate on GET. The same verified bytes
@@ -42,23 +42,24 @@ final class InvoicePdfService
             $sealed=$this->reader->read($actor,$studio,$id);
             abort_unless($sealed,404);
             $invoice=MarketplaceInvoice::query()->where('public_id',$id)->lockForUpdate()->firstOrFail();
-            // Void PDF presentation is a separate phase; no unmarked download.
-            abort_unless($invoice->status==='issued',404);
+            // Only the marked representation is served after voiding.
+            $kind=$invoice->status==='void'?'void':'original';
+            if($kind==='void') InvoiceVoidService::history($invoice);
             $doc=MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$invoice->id)
-                ->where('kind','original')->firstOrFail();
-            try {$bytes=$this->storage->verified($doc,$id);}
+                ->where('kind',$kind)->firstOrFail();
+            try {$bytes=$this->storage->verified($doc,$id,$kind);}
             catch(Throwable $e){abort(409,'Invoice artifact requires integrity review.');}
-            return ['bytes'=>$bytes,'number'=>$sealed['invoice_number']];
+            return ['bytes'=>$bytes,'number'=>$sealed['invoice_number'].($kind==='void'?'-void':'')];
         },3);
     }
 
-    // Claim only original PDF intents. No notification or payment operation.
+    // Claim original and marked void PDF intents. No notification or payment operation.
     public function runOne(): string
     {
         if(!$this->workerEnabled()) return 'disabled';
         $claim=DB::transaction(function(): ?array {
             $now=now();
-            $row=MarketplaceInvoiceOutbox::query()->where('kind','pdf.original')
+            $row=MarketplaceInvoiceOutbox::query()->whereIn('kind',['pdf.original','pdf.void'])
                 ->where(function($q)use($now){
                     $q->where(fn($p)=>$p->where('state','pending')->where('available_at','<=',$now))
                         ->orWhere(fn($p)=>$p->where('state','leased')->where('leased_until','<=',$now));
@@ -66,7 +67,7 @@ final class InvoicePdfService
             if(!$row)return null;
             // A v2 job remains pending while its independent gate is off.
             try {$intent=json_decode($row->payload,true,512,JSON_THROW_ON_ERROR);}catch(Throwable $e){$intent=[];}
-            if(($intent['renderer_version']??'invoice-v1')==='invoice-v2' && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)return ['disabled'=>true];
+            if(in_array($intent['renderer_version']??'invoice-v1',['invoice-v2','invoice-void-v1'],true) && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)return ['disabled'=>true];
             if($row->attempts>=self::MAX_ATTEMPTS){
                 if(!$row->forceFill(['state'=>'failed','lease_token'=>null,'leased_until'=>null,'last_error_code'=>'retry_exhausted'])->save())throw new RuntimeException('Outbox exhaustion persistence failed.');
                 return ['exhausted'=>true];
@@ -87,28 +88,37 @@ final class InvoicePdfService
                 // Same participant/order/invoice locking sequence as native reader.
                 $sealed=$this->reader->read($actor,true,$hint->public_id);
                 $invoice=MarketplaceInvoice::query()->whereKey($hint->id)->lockForUpdate()->firstOrFail();
-                if(!$sealed||$invoice->status!=='issued')throw new RuntimeException('Invalid document state.');
+                if(!$sealed||!in_array($invoice->status,['issued','void'],true))throw new RuntimeException('Invalid document state.');
                 $snapshot=MarketplaceInvoiceSnapshot::query()->where('marketplace_invoice_id',$invoice->id)->firstOrFail();
                 $row=MarketplaceInvoiceOutbox::query()->whereKey($claim['id'])->lockForUpdate()->firstOrFail();
                 if($row->state!=='leased'||$row->lease_token!==$claim['token']||!$row->leased_until||$row->leased_until->lte(now()))return 'lost_lease';
                 $payload=json_decode($row->payload,true,512,JSON_THROW_ON_ERROR);
-                if($row->kind!=='pdf.original'||$row->marketplace_invoice_id!==$invoice->id
-                    ||$row->dedupe_key!==hash('sha256','invoice.pdf.original:'.$invoice->public_id)
+                $kind=$row->kind==='pdf.void'?'void':'original';
+                if(!in_array($row->kind,['pdf.original','pdf.void'],true)||$row->marketplace_invoice_id!==$invoice->id
+                    ||$row->dedupe_key!==hash('sha256','invoice.pdf.'.$kind.':'.$invoice->public_id)
                     ||($payload['invoice_id']??null)!==$invoice->public_id
                     ||($payload['snapshot_sha256']??null)!==$snapshot->payload_sha256
                     ||($payload['template_version']??null)!==$sealed['template_version'])throw new RuntimeException('Invalid generation intent.');
-                $doc=MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$invoice->id)->where('kind','original')->lockForUpdate()->first();
+                if($kind==='void'){
+                    $v=InvoiceVoidService::history($invoice);
+                    if(($payload['renderer_version']??null)!=='invoice-void-v1'
+                        ||($payload['void_id']??null)!==(int)$v->id
+                        ||($payload['void_sha256']??null)!==InvoiceVoidService::fingerprint($v))
+                        throw new RuntimeException('Invalid void intent.');
+                    $sealed['void']=['reason'=>$v->reason,'voided_at'=>$v->voided_at->utc()->toIso8601String()];
+                }
+                $doc=MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$invoice->id)->where('kind',$kind)->lockForUpdate()->first();
                 if($doc){
                     // Never re-render or replace an existing canonical artifact.
-                    $this->storage->verified($doc,$invoice->public_id);
+                    $this->storage->verified($doc,$invoice->public_id,$kind);
                 }else{
                     $version=$payload['renderer_version']??'invoice-v1';
-                    if(!in_array($version,['invoice-v1','invoice-v2'],true))throw new RuntimeException('Unknown rendering version.');
-                    if($version==='invoice-v2' && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)throw new RuntimeException('Multilingual rendering disabled.');
-                    $bytes=$version==='invoice-v2'?$this->multilingual->render($sealed):$this->renderer->render($sealed);
+                    if(!in_array($version,$kind==='void'?['invoice-void-v1']:['invoice-v1','invoice-v2'],true))throw new RuntimeException('Unknown rendering version.');
+                    if($version!=='invoice-v1' && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)throw new RuntimeException('Multilingual rendering disabled.');
+                    $bytes=$version!=='invoice-v1'?$this->multilingual->render($sealed):$this->renderer->render($sealed);
                     $metadata=$this->storage->publish($invoice->public_id,$bytes);
                     $doc=new MarketplaceInvoiceDocument;
-                    if(!$doc->forceFill([...$metadata,'marketplace_invoice_id'=>$invoice->id,'kind'=>'original',
+                    if(!$doc->forceFill([...$metadata,'marketplace_invoice_id'=>$invoice->id,'kind'=>$kind,
                         'template_version'=>$version,'generated_at'=>now()])->save())throw new RuntimeException('Artifact metadata persistence failed.');
                 }
                 if(!$row->forceFill(['state'=>'completed','completed_at'=>now(),'lease_token'=>null,

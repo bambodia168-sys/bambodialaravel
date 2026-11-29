@@ -260,6 +260,7 @@ class AuditEvent extends Model
         'invoice.draft.update',
         'invoice.draft.discard',
         'invoice.issue',
+        'invoice.void',
         'mcp.invoice.draft.create',
         'mcp.invoice.draft.update',
         'mcp.invoice.draft.discard',

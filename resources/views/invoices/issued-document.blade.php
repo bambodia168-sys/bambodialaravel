@@ -3,9 +3,16 @@
   <p class="invoice-notice">{{ $invoice['status']==='void' ? 'VOID — ORIGINAL DOCUMENT PRESERVED — NOT A TAX INVOICE' : 'SEALED DOCUMENT — NOT A TAX INVOICE' }}</p>
   @include('invoices.document-fields',['document'=>$document])
   <p class="hint">Original document information is frozen at issuance. Invoice delivery is separate.</p>
+  @if($voidHistory)
+    <dl class="invoice-document-meta">
+      <div class="invoice-field"><dt>Voided at (UTC)</dt><dd>{{ $voidHistory->voided_at->utc()->toIso8601String() }}</dd></div>
+      <div class="invoice-field"><dt>Void reason</dt><dd>{{ $voidHistory->reason }}</dd></div>
+    </dl>
+    <p class="invoice-notice">VOID — NOT PAYABLE. The original financial amount is preserved for history.</p>
+  @endif
   @if($pdfAvailable)
-    <div class="invoice-actions"><a class="btn primary" href="{{ route($studio?'studio.invoices.pdf':'account.invoices.pdf',$invoice['id']) }}">Download invoice PDF</a></div>
-  @elseif($pdfEnabled && $invoice['status']==='issued')
+    <div class="invoice-actions"><a class="btn primary" href="{{ route($studio?'studio.invoices.pdf':'account.invoices.pdf',$invoice['id']) }}">{{ $invoice['status']==='void'?'Download void PDF':'Download invoice PDF' }}</a></div>
+  @elseif($pdfEnabled)
     <p class="hint">PDF is not available yet.</p>
   @endif
 </section>
