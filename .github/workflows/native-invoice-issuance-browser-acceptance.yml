@@ -1,7 +1,7 @@
 name: Bambodia Native Invoice Issuance Browser Acceptance
 on:
   push:
-    branches: [feature/mcp-phase4f2a-random-invoice-foundation-20261129]
+    branches: [feature/mcp-phase4f2a-random-invoice-foundation-20261129, feature/mcp-phase4f8a4b-curl-compatibility-20261129]
 permissions:
   contents: read
 jobs:

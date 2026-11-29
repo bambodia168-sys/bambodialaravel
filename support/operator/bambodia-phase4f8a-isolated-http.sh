@@ -18,7 +18,8 @@ HARNESS_BLOB=23354ffe46971819cf442d2bf977fe0ebeab7465
 RACE_BLOB=abdf60b655f949bb00fbe81434c08c66fcc67d19
 AUDIT_PATCH_BLOB=953dcdb83558a20889f74f33fab16b4db5aa84fd
 MYSQL_BASE=/www/server/mysql
-TRAIT_BLOB=5f172a9b19def66ee8f91af0db4a444663c9c079
+TRAIT_BLOB=495d5470ce8462318a7486be548ee9ee3e89074a
+CURL_CHECK_BLOB=301e83dbdfc8213d87e4b2886ee907966bac8f2f
 ROUTER_BLOB=958824fb96a9ca3ae2109c87e7673946fda3e3ef
 GENERATOR_BLOB=cdc9bde1eaa4bae7b2ef0d29da510d7a11c9db4b
 APPROVED_STAGE=/var/tmp/bambodia-phase4f7a-review.oMzjSQ8L
@@ -118,6 +119,7 @@ accept(){
   pkg=$(realpath "$1")
   [[ "$pkg" =~ ^/var/tmp/bambodia-phase4f8a-package\.[A-Za-z0-9]+$ && $(stat -c "%u:%a" "$pkg") == 0:700 ]] || fail UNSAFE_PACKAGE
   check_blob "$pkg/support/operator/BambodiaPhase4F8AHttpConcurrency.php" "$TRAIT_BLOB"
+  check_blob "$pkg/support/operator/bambodia-phase4f8a-curl-check.php" "$CURL_CHECK_BLOB"
   check_blob "$pkg/support/operator/bambodia-phase4f8a-http-router.php" "$ROUTER_BLOB"
   check_blob "$pkg/support/operator/bambodia-phase4f8a-generate.py" "$GENERATOR_BLOB"
   evidence=$(mktemp -d /var/tmp/bambodia-phase4f8a-evidence.XXXXXXXX)
@@ -152,6 +154,7 @@ accept(){
   rm -- "$reproduced/controller.php" "$reproduced/audit.php"; rmdir "$reproduced"
   [[ -x "$MYSQL_BASE/bin/mysqld" && -x "$MYSQL_BASE/bin/mysql" ]] || fail PRIVATE_MYSQL_BINARY_MISSING
   "$PHP" -r 'exit(PHP_VERSION_ID>=80500 && extension_loaded("pdo_sqlite") && extension_loaded("pdo_mysql") && extension_loaded("openssl") && extension_loaded("curl") ? 0 : 1);' || fail PHP_EXTENSIONS
+  "$PHP" "$pkg/support/operator/bambodia-phase4f8a-curl-check.php" || fail HTTP_CURL_COMPATIBILITY
   [[ -f /usr/bin/composer && ! -L /usr/bin/composer ]] || fail COMPOSER_PHP_ENTRY_MISSING
   "$PHP" -r 'exit(preg_match("/(?:\A|\n)<\?php\b/",file_get_contents("/usr/bin/composer",false,null,0,1024))?0:1);' || fail COMPOSER_NOT_PHP
   command -v ip >/dev/null || fail IP_COMMAND_MISSING

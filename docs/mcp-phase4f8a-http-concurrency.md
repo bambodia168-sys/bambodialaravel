@@ -7,3 +7,7 @@ Reuse accepted real Passport registration/consent/PKCE grant issuance helper. Ge
 
 ## CI boundary
 Static package checks, derived harness syntax and fail-closed generator test, previous 4F.7A package checks and full existing native regression suite. Actual out-of-tree controller and MySQL socket/namespace execution requires host. Do not report actual HTTP concurrency success until operator evidence has been inspected. Run --accept only after separate explicit review of exact package and 713-file manifest. Keep private logs and redacted summaries.
+
+## Phase 4F.8A.4B — cURL compatibility
+
+Host preflight on PHP 8.5.11/libcurl 7.81.0 confirmed the HTTP-only legacy bitmask and rejection of non-HTTP schemes. The trait selects the string API when exposed, otherwise the exact HTTP bitmask; neither available is a hard failure. All cURL option application failures abort before a request. No redirect or proxy fallback. The fifth pinned package file is a standalone credential-free transport check: CI must exercise both actual APIs, reject file and loopback FTP schemes, reject invalid options and prove absence of supported options fails closed. The host operator repeats the check for each available API before creating the private runtime. The unchanged generator is exercised twice and compared byte-for-byte. No change to the accepted 713-file manifest, application overlays, route, SQL, OAuth grants or lifecycle assertions. Fresh CI is not actual authenticated HTTP host acceptance.

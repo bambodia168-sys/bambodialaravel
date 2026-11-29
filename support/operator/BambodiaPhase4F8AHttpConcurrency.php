@@ -36,16 +36,34 @@ trait BambodiaPhase4F8AHttpConcurrency
         $this->assertNotSame($this->httpServers[0]->getPid(),$this->httpServers[1]->getPid());
         $this->assertNotSame($this->httpPorts[0],$this->httpPorts[1]);
     }
+    /** Select HTTP only, with no unrestricted fallback. Booleans allow CI to exercise both APIs. */
+    private static function httpProtocolOptions(bool $modern,bool $legacy):array
+    {
+        if($modern && defined('CURLOPT_PROTOCOLS_STR'))
+            return [constant('CURLOPT_PROTOCOLS_STR')=>'HTTP'];
+        if($legacy && defined('CURLOPT_PROTOCOLS') && defined('CURLPROTO_HTTP'))
+            return [constant('CURLOPT_PROTOCOLS')=>constant('CURLPROTO_HTTP')];
+        throw new \RuntimeException('HTTP-only cURL protocol restriction unavailable');
+    }
+    private static function configureHttpHandle(\CurlHandle $ch,array $options,array $protocol):void
+    {
+        // Numeric cURL option keys must be preserved; security settings take precedence.
+        if(!curl_setopt_array($ch,array_replace($options,$protocol,[
+            CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>35
+        ])))throw new \RuntimeException('HTTP cURL option application failed');
+    }
     private function httpHandle(int $server,string $token,string $name,array $args=[],bool $list=false):array
     {
         $id=++$this->rpcSequence;
         $rpc=['jsonrpc'=>'2.0','id'=>$id,'method'=>$list?'tools/list':'tools/call',
             'params'=>$list?(object)[]:['name'=>$name,'arguments'=>(object)$args]];
         $ch=curl_init('http://127.0.0.1:'.$this->httpPorts[$server].'/mcp');
-        curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($rpc,JSON_THROW_ON_ERROR),
-            CURLOPT_HTTPHEADER=>['Host: bambodia.com','Accept: application/json','Content-Type: application/json','Authorization: Bearer '.$token],
-            CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',
-            CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>35,CURLOPT_PROTOCOLS_STR=>'HTTP']);
+        if(!$ch instanceof \CurlHandle)throw new \RuntimeException('HTTP cURL initialization failed');
+        $protocol=self::httpProtocolOptions(defined('CURLOPT_PROTOCOLS_STR'),
+            defined('CURLOPT_PROTOCOLS')&&defined('CURLPROTO_HTTP'));
+        self::configureHttpHandle($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($rpc,JSON_THROW_ON_ERROR),
+            CURLOPT_HTTPHEADER=>['Host: bambodia.com','Accept: application/json','Content-Type: application/json','Authorization: Bearer '.$token]],$protocol);
         return [$ch,$id];
     }
     private function decodeHttp($ch,int $id,string|false $body):array
