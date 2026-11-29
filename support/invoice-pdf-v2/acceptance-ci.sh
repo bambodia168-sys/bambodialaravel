@@ -20,12 +20,20 @@ pdffonts "$1/multilingual.pdf" | tee "$1/multilingual-fonts.txt"
 for font in NotoSansKhmer NotoSansThai NotoSansCJK NotoSans; do grep -F "$font" "$1/multilingual-fonts.txt"; done
 awk 'NR>2 {if($(NF-4)!="yes" || $(NF-2)!="yes")exit 1; n++} END {if(n<4)exit 1}' "$1/multilingual-fonts.txt"
 pdftotext -layout "$1/multilingual.pdf" "$1/multilingual-text.txt"
-python3 - "$1/multilingual-text.txt" <<'PY'
-import sys,unicodedata
-s=unicodedata.normalize("NFC",open(sys.argv[1]).read())
-s="".join(s.split())
-for v in ["inv-8361925047","USD45.00","សាកល្បង","示例客户","NguyễnVănAn","ลูกค้าตัวอย่าง","សេវាកម្ម","บริการ","Dịchvụ"]:
-    assert unicodedata.normalize("NFC",v) in s, "missing extracted Unicode text"
-PY
+pdftotext -raw "$1/multilingual.pdf" "$1/multilingual-raw.txt"
 pdftoppm -r 150 -png -singlefile "$1/multilingual.pdf" "$1/multilingual"
+python3 - "$1/multilingual-text.txt" "$1/multilingual-raw.txt" <<'PY'
+import sys,unicodedata
+texts=["".join(unicodedata.normalize("NFC",open(p).read()).split()) for p in sys.argv[1:]]
+missing=[]
+for v in ["inv-8361925047","USD45.00","សាកល្បង","示例客户","NguyễnVănAn","ลูกค้าตัวอย่าง","សេវាកម្ម","บริการ","Dịchvụ"]:
+    n=unicodedata.normalize("NFC",v)
+    found=[mode for mode,s in zip(["layout","raw"],texts) if n in s]
+    print("SYNTHETIC_EXTRACT",repr(v),found)
+    if not found: missing.append(v)
+if missing:
+    print("SYNTHETIC_LAYOUT",repr(texts[0]))
+    print("SYNTHETIC_RAW",repr(texts[1]))
+    raise SystemExit("missing exact Unicode text: "+repr(missing))
+PY
 echo MULTILINGUAL_PDF_PARSER_AND_EMBEDDING=PASS

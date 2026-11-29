@@ -41,7 +41,7 @@ jobs:
       - name: PHP syntax
         run: |
           set -Eeuo pipefail
-          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoicePdfRenderer.php app/Support/Invoices/InvoicePdfStorage.php app/Support/Invoices/InvoicePdfService.php tests/Feature/InvoicePdfTest.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
+          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Invoices/InvoicePdfRenderer.php app/Support/Invoices/MultilingualInvoicePdfRenderer.php app/Support/Invoices/InvoicePdfRecovery.php app/Support/Invoices/InvoicePdfStorage.php app/Support/Invoices/InvoicePdfService.php tests/Feature/InvoicePdfTest.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
             php -l "$path"
           done
       - name: Independent PDF parser acceptance
@@ -65,6 +65,7 @@ jobs:
           set -Eeuo pipefail
           bash support/invoice-pdf-v2/acceptance-ci.sh invoice-pdf-evidence
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: synthetic-invoice-pdf
           path: invoice-pdf-evidence/

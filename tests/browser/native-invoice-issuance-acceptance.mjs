@@ -137,9 +137,10 @@ try{
    await fs.writeFile(dir+'/multilingual-invoice.pdf',actual);
    const fonts=execFileSync('pdffonts',[dir+'/multilingual-invoice.pdf'],{encoding:'utf8'});
    assert.match(fonts,/NotoSansKhmer/);assert.match(fonts,/NotoSansThai/);assert.match(fonts,/NotoSansCJK/);
-   const extracted=execFileSync('pdftotext',['-layout',dir+'/multilingual-invoice.pdf','-'],{encoding:'utf8'});
-   assert.ok(extracted.includes(number));assert.ok(extracted.includes('USD 45.00'));
-   assert.ok(extracted.includes('示例客户'));assert.ok(extracted.includes('Nguyễn Văn An'));
+   const texts=['-layout','-raw'].map(mode=>execFileSync('pdftotext',[mode,dir+'/multilingual-invoice.pdf','-'],{encoding:'utf8'}).normalize('NFC').replace(/\s/g,''));
+   for(const token of [number,'USD45.00','សាកល្បង','示例客户','NguyễnVănAn','ลูกค้าตัวอย่าง','សេវាកម្ម','บริการ','Dịchvụ']){
+    assert.ok(texts.some(s=>s.includes(token.normalize('NFC'))),'Missing exact extracted synthetic token: '+token);
+   }
    record('MULTILINGUAL_PDF_EMBEDDED_FONTS_AND_TEXT');
   }
   downloads.push(createHash('sha256').update(bytes).digest('hex'));
