@@ -14,7 +14,7 @@ ACCEPTED_BACKUP_SHA="39eeea3b32eb734985db9f7a2af200e1c0a7b570ed03e1d3028ba933f0b
 CONTROLLER="app/Http/Controllers/Api/BambodiaMcpController.php"
 ENV={"PATH":"/usr/bin:/bin","HOME":"/root"}
 PROTECTED=(".env","storage/oauth-private.key","storage/oauth-public.key")
-COMPANIONS=("bambodia-phase4e6-deploy.py","bambodia-phase4e6-file-transaction.py","bambodia-phase4e6-fpm-release-probe.php","bambodia-phase4e6-cli-expectation.php","bambodia-phase4e6-release-db.php","bambodia-phase4e6-schema-post.php","bambodia-phase4e6-schema-preflight.php","bambodia-phase4e6-deployment-rehearsal.sh","bambodia-phase4e6-migration-rehearsal.php")
+COMPANIONS=("bambodia-phase4e6-deploy.py","bambodia-phase4e6-file-transaction.py","bambodia-phase4e6-fpm-release-probe.php","bambodia-phase4e6-cli-expectation.php","bambodia-phase4e6-release-db.php","bambodia-phase4e6-schema-post.php","bambodia-phase4e6-schema-preflight.php","bambodia-phase4e6-deployment-rehearsal.sh","bambodia-phase4e6-migration-rehearsal.php","bambodia-phase4e6-source-recovery.py")
 def private(p,mode):
     need(p.resolve()==p and not p.is_symlink() and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==mode,"PRIVATE_PATH:"+str(p))
 def run(args,**kwargs):
@@ -31,10 +31,8 @@ def cache_gate():
     need(not list((LIVE/"bootstrap/cache").glob("routes*.php")),"ROUTE_CACHE")
 def verify_old_source(phase):
     T["check_manifest"](OAUTH,OAUTH/"manifest.sha256",OAUTH_SHA)
-    for line in (OAUTH/"verified/live-source.sha256").read_text().splitlines():
-        h,p=line.split("  ",1)
-        if phase!="baseline" and p in PINS: continue
-        need(sha(T["read"](T["safe"](LIVE,p)))==h,"OLD_SOURCE_DRIFT:"+p)
+    reconciler=runpy.run_path(str(DIR/"bambodia-phase4e6-source-recovery.py"))
+    reconciler["verify_source"](LIVE,T["read"](OAUTH/"verified/live-source.sha256"),STAGE,PINS,phase)
 def backup_check(path,pin,fresh=False):
     private(path,0o700);need(not (path/"INCOMPLETE").exists(),"INCOMPLETE_BACKUP")
     for p in ("database.sql.gz.gpg","application.tar.gz.gpg","manifest.sha256"):
