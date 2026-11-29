@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -50,6 +50,7 @@ jobs:
       INVOICES_ENABLED: 'true'
       INVOICES_DRAFT_WRITES_ENABLED: 'true'
       INVOICE_BROWSER_ISOLATED: '1'
+      INVOICES_PDF_MULTILINGUAL_ENABLED: 'true'
       INVOICES_PDF_ENABLED: 'true'
       INVOICES_PDF_WORKER_ENABLED: 'true'
       INVOICES_ISSUANCE_ENABLED: 'true'
@@ -60,6 +61,8 @@ jobs:
       INVOICE_VIEWPORT: ${{ matrix.viewport }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pinned multilingual PDF runtime (disposable CI)
+        run: bash support/invoice-pdf-v2/prepare-ci.sh
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'

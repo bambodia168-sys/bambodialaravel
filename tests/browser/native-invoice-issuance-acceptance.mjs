@@ -133,6 +133,15 @@ try{
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download invoice PDF'}).click()]);
   assert.equal(download.suggestedFilename(),number+'.pdf');
   const actual=await fs.readFile(await download.path());assert.deepEqual(actual,bytes);
+  if(page===seller){
+   await fs.writeFile(dir+'/multilingual-invoice.pdf',actual);
+   const fonts=execFileSync('pdffonts',[dir+'/multilingual-invoice.pdf'],{encoding:'utf8'});
+   assert.match(fonts,/NotoSansKhmer/);assert.match(fonts,/NotoSansThai/);assert.match(fonts,/NotoSansCJK/);
+   const extracted=execFileSync('pdftotext',['-layout',dir+'/multilingual-invoice.pdf','-'],{encoding:'utf8'});
+   assert.ok(extracted.includes(number));assert.ok(extracted.includes('USD 45.00'));
+   assert.ok(extracted.includes('示例客户'));assert.ok(extracted.includes('Nguyễn Văn An'));
+   record('MULTILINGUAL_PDF_EMBEDDED_FONTS_AND_TEXT');
+  }
   downloads.push(createHash('sha256').update(bytes).digest('hex'));
  }
  assert.equal(downloads[0],downloads[1]);

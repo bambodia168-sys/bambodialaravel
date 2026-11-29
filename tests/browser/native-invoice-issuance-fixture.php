@@ -37,9 +37,11 @@ case 'seed':
         && config('invoice_lifecycle.numbering_reconciled')===true && config('invoice_lifecycle.billing_identity_approved')===true,'Issuance test flags missing.');
     $seller=User::query()->where('email','invoice-browser.seller@example.test')->sole();
     $buyer=User::query()->where('email','invoice-browser.buyer@example.test')->sole();
+    $seller->update(['name'=>'សាកល្បង 示例客户']);
+    $buyer->update(['name'=>'Nguyễn Văn An ลูกค้าตัวอย่าง']);
     $listing=MarketplaceListing::query()->where('user_id',$seller->id)->firstOrFail();
     $order=MarketplaceOrder::query()->create(['number'=>(string)Str::uuid(),'buyer_id'=>$buyer->id,'seller_id'=>$seller->id,
-        'marketplace_listing_id'=>$listing->id,'request_key'=>(string)Str::uuid(),'listing_title'=>'Synthetic sealed invoice item',
+        'marketplace_listing_id'=>$listing->id,'request_key'=>(string)Str::uuid(),'listing_title'=>'Synthetic sealed invoice item សេវាកម្ម 服务 บริการ Dịch vụ',
         'buyer_name'=>$buyer->name,'seller_name'=>$seller->name,'total'=>'45.00','currency'=>'USD','status'=>'awaiting_payment']);
     $service=app(\App\Support\Invoices\InvoiceDraftService::class);
     $p=$service->preview($seller,$order->reference());

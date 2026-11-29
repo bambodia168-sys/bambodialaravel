@@ -263,3 +263,16 @@ Artisan::command('invoices:render-pdf {--limit=10}', function (): int {
     foreach($counts as $status=>$count)$this->line($status.'='.$count);
     return isset($counts['failed'])||isset($counts['retry'])||isset($counts['lost_lease'])?1:0;
 })->purpose('Process bounded original invoice PDF intents only; never send mail or change payments');
+
+
+// Explicit, one-time recovery of a failed v1 Unicode intent; never scheduled.
+Artisan::command('invoices:recover-unicode-pdf {invoice} {--confirm}', function (): int {
+    if(!$this->option('confirm')){$this->error('Explicit confirmation is required.');return 1;}
+    try {
+        app(\App\Support\Invoices\InvoicePdfRecovery::class)->recover((string)$this->argument('invoice'));
+        $this->info('UNICODE_PDF_RECOVERY_QUEUED');
+        return 0;
+    } catch (\Throwable $e) {
+        $this->error('Unicode PDF recovery rejected.');return 1;
+    }
+})->purpose('Requeue one failed original Unicode PDF intent without changing the issued document');

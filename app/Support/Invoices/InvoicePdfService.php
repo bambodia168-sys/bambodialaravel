@@ -14,7 +14,8 @@ final class InvoicePdfService
     public const MAX_ATTEMPTS=5;
     public const LEASE_SECONDS=120;
     public function __construct(private readonly IssuedInvoiceDocumentReader $reader,
-        private readonly InvoicePdfRenderer $renderer,private readonly InvoicePdfStorage $storage) {}
+        private readonly InvoicePdfRenderer $renderer,private readonly InvoicePdfStorage $storage,
+        private readonly MultilingualInvoicePdfRenderer $multilingual) {}
 
     public static function enabled(): bool
     {
@@ -63,6 +64,9 @@ final class InvoicePdfService
                         ->orWhere(fn($p)=>$p->where('state','leased')->where('leased_until','<=',$now));
                 })->orderBy('id')->lockForUpdate()->first();
             if(!$row)return null;
+            // A v2 job remains pending while its independent gate is off.
+            try {$intent=json_decode($row->payload,true,512,JSON_THROW_ON_ERROR);}catch(Throwable $e){$intent=[];}
+            if(($intent['renderer_version']??'invoice-v1')==='invoice-v2' && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)return ['disabled'=>true];
             if($row->attempts>=self::MAX_ATTEMPTS){
                 if(!$row->forceFill(['state'=>'failed','lease_token'=>null,'leased_until'=>null,'last_error_code'=>'retry_exhausted'])->save())throw new RuntimeException('Outbox exhaustion persistence failed.');
                 return ['exhausted'=>true];
@@ -73,6 +77,7 @@ final class InvoicePdfService
             return ['id'=>$row->id,'invoice_id'=>$row->marketplace_invoice_id,'token'=>$token];
         },3);
         if(!$claim)return 'idle';
+        if(isset($claim['disabled']))return 'disabled';
         if(isset($claim['exhausted']))return 'failed';
         try{
             return DB::transaction(function()use($claim): string {
@@ -97,11 +102,14 @@ final class InvoicePdfService
                     // Never re-render or replace an existing canonical artifact.
                     $this->storage->verified($doc,$invoice->public_id);
                 }else{
-                    $bytes=$this->renderer->render($sealed);
+                    $version=$payload['renderer_version']??'invoice-v1';
+                    if(!in_array($version,['invoice-v1','invoice-v2'],true))throw new RuntimeException('Unknown rendering version.');
+                    if($version==='invoice-v2' && config('invoice_lifecycle.pdf_multilingual_enabled')!==true)throw new RuntimeException('Multilingual rendering disabled.');
+                    $bytes=$version==='invoice-v2'?$this->multilingual->render($sealed):$this->renderer->render($sealed);
                     $metadata=$this->storage->publish($invoice->public_id,$bytes);
                     $doc=new MarketplaceInvoiceDocument;
                     if(!$doc->forceFill([...$metadata,'marketplace_invoice_id'=>$invoice->id,'kind'=>'original',
-                        'template_version'=>$sealed['template_version'],'generated_at'=>now()])->save())throw new RuntimeException('Artifact metadata persistence failed.');
+                        'template_version'=>$version,'generated_at'=>now()])->save())throw new RuntimeException('Artifact metadata persistence failed.');
                 }
                 if(!$row->forceFill(['state'=>'completed','completed_at'=>now(),'lease_token'=>null,
                     'leased_until'=>null,'last_error_code'=>null])->save())throw new RuntimeException('Outbox completion failed.');

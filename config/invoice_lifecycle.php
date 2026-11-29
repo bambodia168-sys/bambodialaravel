@@ -7,6 +7,8 @@ return [
     'billing_identity_approved' => env('INVOICES_BILLING_IDENTITY_APPROVED', false),
     'numbering_reconciled' => env('INVOICES_NUMBERING_RECONCILED', false),
     'void_enabled' => env('INVOICES_VOID_ENABLED', false),
+    'pdf_multilingual_enabled' => env('INVOICES_PDF_MULTILINGUAL_ENABLED', false),
+    'pdf_recovery_enabled' => env('INVOICES_PDF_RECOVERY_ENABLED', false),
     'pdf_worker_enabled' => env('INVOICES_PDF_WORKER_ENABLED', false),
     'pdf_enabled' => env('INVOICES_PDF_ENABLED', false),
     'delivery_enabled' => env('INVOICES_DELIVERY_ENABLED', false),

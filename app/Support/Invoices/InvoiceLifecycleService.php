@@ -156,7 +156,8 @@ final class InvoiceLifecycleService
             if (!$outbox->forceFill(['marketplace_invoice_id'=>$invoice->id,'kind'=>'pdf.original',
                 'dedupe_key'=>hash('sha256','invoice.pdf.original:'.$invoice->public_id),
                 'payload'=>$this->json(['invoice_id'=>$invoice->public_id,'snapshot_sha256'=>$snapshot->payload_sha256,
-                    'template_version'=>self::TEMPLATE_VERSION]),
+                    'template_version'=>self::TEMPLATE_VERSION,
+                    'renderer_version'=>config('invoice_lifecycle.pdf_multilingual_enabled')===true?'invoice-v2':'invoice-v1']),
                 'state'=>'pending','attempts'=>0,'available_at'=>$issued])->save()) throw new \RuntimeException('Invoice outbox persistence failed.');
             return [...$result,'replayed'=>false];
         },3);

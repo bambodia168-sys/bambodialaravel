@@ -183,4 +183,77 @@ final class InvoicePdfTest extends TestCase
             $this->actingAs($i->recipient)->get(route('account.invoices.pdf',$i->public_id))->assertConflict();
         } finally {if(is_link($path))unlink($path);if(is_file($target))unlink($target);}
     }
+
+    public function test_multilingual_version_is_pinned_and_original_v1_bytes_preserved(): void
+    {
+        $this->assertFalse(config('invoice_lifecycle.pdf_multilingual_enabled'));
+        $this->assertFalse(config('invoice_lifecycle.pdf_recovery_enabled'));
+        $ascii=$this->issued();$this->enable();$s=app(InvoicePdfService::class);
+        $this->assertSame('completed',$s->runOne());
+        $old=MarketplaceInvoiceDocument::query()->sole();
+        $bytes=app(InvoicePdfStorage::class)->verified($old,$ascii->public_id);
+        $this->assertSame('invoice-v1',$old->template_version);
+        config(['invoice_lifecycle.pdf_multilingual_enabled'=>true]);
+        $i=$this->issued('សាកល្បង 示例客户 ลูกค้าตัวอย่าง Nguyễn Văn An');
+        $before=Fixture::protectedRecords();
+        config(['invoice_lifecycle.pdf_multilingual_enabled'=>false]);
+        $this->assertSame('disabled',$s->runOne());
+        $this->assertSame(0,MarketplaceInvoiceOutbox::query()->where('marketplace_invoice_id',$i->id)->sole()->attempts);
+        config(['invoice_lifecycle.pdf_multilingual_enabled'=>true]);
+        $this->assertSame('completed',$s->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$i->id)->sole();
+        $this->assertSame('invoice-v2',$doc->template_version);
+        $pdf=app(InvoicePdfStorage::class)->verified($doc,$i->public_id);
+        $this->assertStringStartsWith('%PDF-1.4',$pdf);
+        $this->assertSame(hash('sha256',$pdf),$doc->content_sha256);
+        $this->assertSame($bytes,app(InvoicePdfStorage::class)->verified($old,$ascii->public_id));
+        $this->assertSame('idle',$s->runOne());
+        config(['invoice_lifecycle.pdf_multilingual_enabled'=>false]);
+        $this->actingAs($i->recipient)->get(route('account.invoices.pdf',$i->public_id))->assertOk();
+        $this->assertSame($pdf,$this->get(route('account.invoices.pdf',$i->public_id))->getContent());
+        $this->assertSame($before,Fixture::protectedRecords());
+        $this->assertDatabaseCount('marketplace_invoice_documents',2);
+    }
+
+    public function test_confirmed_single_unicode_recovery_preserves_invoice_and_snapshot(): void
+    {
+        $i=$this->issued('សាកល្បង');$this->enable();$s=app(InvoicePdfService::class);
+        for($n=1;$n<=InvoicePdfService::MAX_ATTEMPTS;$n++){
+            $this->assertSame($n===InvoicePdfService::MAX_ATTEMPTS?'failed':'retry',$s->runOne());
+            $this->travel(16)->minutes();
+        }
+        $before=Fixture::protectedRecords();
+        $sealed=DB::table('marketplace_invoice_snapshots')->where('marketplace_invoice_id',$i->id)->sole();
+        $out=MarketplaceInvoiceOutbox::query()->sole();
+        $this->artisan('invoices:recover-unicode-pdf',['invoice'=>$i->public_id,'--confirm'=>true])->assertExitCode(1);
+        config(['invoice_lifecycle.pdf_multilingual_enabled'=>true,'invoice_lifecycle.pdf_recovery_enabled'=>true]);
+        $this->artisan('invoices:recover-unicode-pdf',['invoice'=>$i->public_id])->assertExitCode(1);
+        $this->artisan('invoices:recover-unicode-pdf',['invoice'=>$i->public_id,'--confirm'=>true])->assertExitCode(0);
+        $this->assertSame('pending',$out->fresh()->state);
+        $this->assertSame(0,$out->fresh()->attempts);
+        $this->artisan('invoices:recover-unicode-pdf',['invoice'=>$i->public_id,'--confirm'=>true])->assertExitCode(1);
+        $this->assertSame('completed',$s->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $this->assertSame('invoice-v2',$doc->template_version);
+        $this->assertSame($out->id,MarketplaceInvoiceOutbox::query()->sole()->id);
+        $this->assertSame((array)$sealed,(array)DB::table('marketplace_invoice_snapshots')->where('marketplace_invoice_id',$i->id)->sole());
+        $this->assertSame($before,Fixture::protectedRecords());
+        $this->assertDatabaseCount('marketplace_invoice_number_reservations',1);
+        $this->artisan('invoices:recover-unicode-pdf',['invoice'=>$i->public_id,'--confirm'=>true])->assertExitCode(1);
+        $this->travelBack();
+    }
+
+    public function test_v2_literal_markup_and_unsupported_character_fail_closed(): void
+    {
+        $renderer=app(\App\Support\Invoices\MultilingualInvoicePdfRenderer::class);
+        $i=$this->issued('សាកល្បង <img src="file:///etc/passwd">');
+        $sealed=app(\App\Support\Invoices\IssuedInvoiceDocumentReader::class)->read($i->issuer,true,$i->public_id);
+        $pdf=$renderer->render($sealed);
+        $this->assertSame($pdf,$renderer->render($sealed));
+        foreach(['/JavaScript','/OpenAction','/Launch','/EmbeddedFile','/URI'] as $token)
+            $this->assertStringNotContainsString($token,$pdf);
+        $sealed['issuer']['display_name']="Invalid \u{202E} text";
+        $this->expectException(\RuntimeException::class);
+        $renderer->render($sealed);
+    }
 }

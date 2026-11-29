@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   sqlite:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       APP_ENV: testing
@@ -24,6 +24,8 @@ jobs:
       INVOICES_DRAFT_WRITES_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
+      - name: Pinned multilingual PDF runtime (disposable CI)
+        run: bash support/invoice-pdf-v2/prepare-ci.sh
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -58,6 +60,10 @@ jobs:
           cp "$RUNNER_TEMP/invoice-synthetic.pdf" invoice-pdf-evidence/
           pdftoppm -r 120 -png -singlefile "$RUNNER_TEMP/invoice-synthetic.pdf" invoice-pdf-evidence/invoice
           echo "INDEPENDENT_PDF_PARSER=PASS"
+      - name: Multilingual PDF parser and visual evidence
+        run: |
+          set -Eeuo pipefail
+          bash support/invoice-pdf-v2/acceptance-ci.sh invoice-pdf-evidence
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-invoice-pdf
@@ -75,7 +81,7 @@ jobs:
           npm run build
           php artisan test --filter='CommerceWorkspacesTest|CommercePaymentsTest|CreatorStudioAnalyticsTest|CustomerAccountOverviewTest|McpCommerceReadToolsTest|McpProjectReadToolsTest|McpProjectWriteToolsTest'
   mysql:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       mysql:
@@ -110,6 +116,8 @@ jobs:
       PHASE4F_ISOLATED: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Pinned multilingual PDF runtime (disposable CI)
+        run: bash support/invoice-pdf-v2/prepare-ci.sh
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'

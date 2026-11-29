@@ -38,7 +38,7 @@ final class InvoicePdfStorage
     public function publish(string $id,string $bytes): array
     {
         $hash=hash('sha256',$bytes);$key=$this->key($id,$hash);$path=$this->path($key,true);
-        if(strlen($bytes)>InvoicePdfRenderer::MAX_BYTES || !str_starts_with($bytes,'%PDF-1.4')) throw new RuntimeException('Invalid PDF artifact.');
+        if(strlen($bytes)>MultilingualInvoicePdfRenderer::MAX_BYTES || !str_starts_with($bytes,'%PDF-1.4')) throw new RuntimeException('Invalid PDF artifact.');
         if(!is_file($path)){
             $tmp=tempnam(dirname($path),'.invoice-');
             if($tmp===false) throw new RuntimeException('Invoice storage unavailable.');
@@ -54,17 +54,18 @@ final class InvoicePdfStorage
 
     public function read(string $key,string $hash,int $size): string
     {
-        if($size<1||$size>InvoicePdfRenderer::MAX_BYTES||!preg_match('/^[a-f0-9]{64}$/D',$hash)) throw new RuntimeException('Invalid invoice metadata.');
+        if($size<1||$size>MultilingualInvoicePdfRenderer::MAX_BYTES||!preg_match('/^[a-f0-9]{64}$/D',$hash)) throw new RuntimeException('Invalid invoice metadata.');
         $path=$this->path($key,false);
         if(!is_file($path)) throw new RuntimeException('Invoice artifact unavailable.');
-        $bytes=@file_get_contents($path,false,null,0,InvoicePdfRenderer::MAX_BYTES+1);
+        $bytes=@file_get_contents($path,false,null,0,MultilingualInvoicePdfRenderer::MAX_BYTES+1);
         if(!is_string($bytes)||strlen($bytes)!==$size||!hash_equals($hash,hash('sha256',$bytes))||!str_starts_with($bytes,'%PDF-1.4')) throw new RuntimeException('Invoice artifact integrity failure.');
         return $bytes;
     }
 
     public function verified(MarketplaceInvoiceDocument $doc,string $id): string
     {
-        if($doc->storage_disk!==self::DISK||$doc->kind!=='original'||$doc->template_version!=='invoice-v1'
+        if($doc->storage_disk!==self::DISK||$doc->kind!=='original'||!in_array($doc->template_version,['invoice-v1','invoice-v2'],true)
+            ||($doc->template_version==='invoice-v1' && $doc->byte_size>InvoicePdfRenderer::MAX_BYTES)
             ||$doc->storage_key!==$this->key($id,$doc->content_sha256)) throw new RuntimeException('Invalid invoice artifact metadata.');
         return $this->read($doc->storage_key,$doc->content_sha256,$doc->byte_size);
     }
