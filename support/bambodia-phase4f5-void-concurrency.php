@@ -115,7 +115,7 @@ $x=job($c);
 $r=launch([$x],function()use($c,$method):void {
     $o=$c->order()->lockForUpdate()->firstOrFail();
     $o->payments()->create(['number'=>(string)Str::uuid(),'commerce_payment_method_id'=>$method->id,'provider'=>'bank_transfer',
-        'method_name'=>$method->name,'status'=>'paid','live_mode'=>true,'settlement_reference'=>'SYNTHETIC-ONLY']);
+        'method_name'=>$method->name,'status'=>'paid','live_mode'=>true,'settlement_reference'=>'SYNTHETIC-VOID-'.(string)Str::uuid()]);
     $o->update(['status'=>'completed','receipt_number'=>(string)Str::uuid(),'completed_at'=>now()]);
 });
 demand(!$r[0]['ok']&&$r[0]['status']===409,'Paid source permitted void.');
