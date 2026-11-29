@@ -10,7 +10,11 @@ cat > "$d/input.json" <<'JSON'
 {"template_version":"invoice-v1","tax_invoice":false,"invoice_number":"inv-8361925047","currency":"USD","subtotal":"45.00","total":"45.00","issuer":{"display_name":"សាកល្បង 示例客户"},"recipient":{"display_name":"Nguyễn Văn An ลูกค้าตัวอย่าง"},"order_reference":"1000000001","issued_at":"2026-11-29T05:00:00+00:00","due_on":null,"items":[{"quantity":1,"line_total":"45.00","description":"Synthetic sealed invoice item សេវាកម្ម 服务 บริการ Dịch vụ"}]}
 JSON
 render(){ env -i LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC /usr/bin/python3 -I support/invoice-pdf-v2/render.py < "$d/input.json"; }
-render > "$1/multilingual.pdf"
+# Tracebacks only for the fixed synthetic CI fixture; production wrapper remains generic.
+if ! render > "$1/multilingual.pdf"; then
+  env -i LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC /usr/bin/python3 -I -c 'import runpy; runpy.run_path("support/invoice-pdf-v2/render.py")["main"]()' < "$d/input.json" > /dev/null
+  exit 1
+fi
 render > "$d/replay.pdf"
 cmp "$1/multilingual.pdf" "$d/replay.pdf"
 pdfinfo "$1/multilingual.pdf" | tee "$1/multilingual-info.txt"

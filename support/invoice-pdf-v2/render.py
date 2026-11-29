@@ -74,7 +74,7 @@ def main():
     # are extracted in visual rather than logical order. Delimit each
     # non-ASCII field for a safe, exact ActualText mapping below.
     logical_fields=[]
-    cr.tag_begin('Document')
+    cr.tag_begin('Document', '')
     navy=(.12,.23,.42); ink=(.12,.17,.24); muted=(.35,.42,.50); pale=(.94,.96,.98)
     def rect(x,y,w,h,color):
         cr.set_source_rgb(*color); cr.rectangle(x,y,w,h); cr.fill()
@@ -100,7 +100,7 @@ def main():
         marked=not value.isascii()
         if marked:
             logical_fields.append(value)
-            cr.tag_begin("Span")
+            cr.tag_begin("Span", "")
         cr.move_to(x,y);cr.set_source_rgb(*color);PangoCairo.show_layout(cr,l)
         if marked: cr.tag_end("Span")
     def text(value,x,y,w,size=11,bold=False,right=False,color=ink):
