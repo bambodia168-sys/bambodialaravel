@@ -123,6 +123,21 @@ final class InvoiceDeliveryTest extends TestCase
         $this->assertSame('invoice.delivery.void',AccountNotification::query()->sole()->event);
         $this->assertCount(1,Mail::mailer()->getSymfonyTransport()->messages());
     }
+    public function test_delivery_throttle_is_independent_and_enforced():void
+    {
+        $i=$this->issued();$this->enable();$this->actingAs($i->issuer);
+        // The existing invoice PDF route consumes the shared numeric bucket.
+        for($n=0;$n<6;$n++)$this->get(route('studio.invoices.pdf',$i->public_id))->assertOk();
+        $review=route('studio.invoices.delivery-review',$i->public_id);
+        $post=route('studio.invoices.deliver',$i->public_id);
+        $this->get($review)->assertOk();
+        $a=$this->args($i);
+        for($n=0;$n<5;$n++)$this->post($post,$a)->assertRedirect(route('studio.invoices.show',$i->public_id));
+        $this->postJson($post,$a)->assertStatus(429);
+        $this->assertSame('pending',$this->row()->state);
+        $this->assertDatabaseCount('account_notifications',0);
+        $this->assertCount(0,Mail::mailer()->getSymfonyTransport()->messages());
+    }
     public function test_copy_and_url_safety():void
     {
         $id=(string)Str::uuid();

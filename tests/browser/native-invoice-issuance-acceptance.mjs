@@ -52,7 +52,9 @@ async function login(role){
  return page;
 }
 async function submit(page,button,path){
- await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.click()]);
+ const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.click()]);
+ assert.ok(response,'Missing navigation response');
+ assert.equal(response.status(),200,'Unexpected navigation HTTP '+response.status()+' at '+new URL(page.url()).pathname);
  assert.match(new URL(page.url()).pathname,path);
 }
 async function capture(page,name){
@@ -203,12 +205,15 @@ try{
  await seller.getByRole('heading',{name:'Review invoice delivery'}).waitFor();
  const df=seller.locator('form.invoice-delivery-form'),dc=df.locator('input[name="confirm"]');
  assert.equal(await dc.isChecked(),false);assert.equal(await dc.evaluate(e=>e.required),true);
+ await capture(seller,'10-delivery-review');
+ await df.getByRole('button',{name:'Queue delivery',exact:true}).click();
+ assert.equal(await dc.evaluate(e=>e.validity.valueMissing),true);
  await dc.check();await submit(seller,df.getByRole('button',{name:'Queue delivery',exact:true}),/\/studio\/invoices\/[a-f0-9-]{36}$/);
  await seller.getByText('Pending',{exact:true}).waitFor();
  assert.match(execFileSync('php',['artisan','invoices:deliver','--limit=2'],{encoding:'utf8'}),/completed=1/);
  assert.match(execFileSync('php',['artisan','invoices:deliver','--limit=2'],{encoding:'utf8'}),/idle=1/);
  await visit(seller,draft);await seller.getByText('Accepted by mail transport',{exact:true}).waitFor();
- await capture(seller,'10-delivery-history');
+ await capture(seller,'11-delivery-history');
  await visit(buyer,account);await buyer.getByRole('heading',{name:'Void invoice document'}).waitFor();
  assert.equal(await buyer.getByRole('link',{name:'Review delivery',exact:true}).count(),0);
  await noLeak(outsider,draft+'/delivery-review');await noLeak(admin,draft+'/delivery-review');
