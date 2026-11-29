@@ -12,6 +12,27 @@ return new class extends Migration {
         if (!in_array($driver,['mysql','sqlite'],true)) {
             throw new RuntimeException('Unsupported invoice lifecycle database engine.');
         }
+        // MySQL DDL implicitly commits. Reject the known binary-log/trigger
+        // privilege mismatch before any table creation; never change server
+        // variables or grant privileges from an application migration.
+        if ($driver==='mysql') {
+            $settings=DB::selectOne('SELECT @@global.log_bin AS binary_logging, @@global.log_bin_trust_function_creators AS trusted_creators');
+            if ((int)$settings->binary_logging===1 && (int)$settings->trusted_creators!==1) {
+                $directGlobalSuper=false;
+                foreach (DB::select('SHOW GRANTS FOR CURRENT_USER') as $row) {
+                    $grant=strtoupper((string)array_values((array)$row)[0]);
+                    if (preg_match('/^GRANT (.+) ON \\*\\.\\* TO /D',$grant,$parts)) {
+                        $privileges=array_map('trim',explode(',',$parts[1]));
+                        if (in_array('SUPER',$privileges,true) || in_array('ALL PRIVILEGES',$privileges,true)) {
+                            $directGlobalSuper=true;
+                        }
+                    }
+                }
+                if (!$directGlobalSuper) {
+                    throw new RuntimeException('MySQL trigger creation requires an approved migration principal when binary logging is enabled. No schema changes made.');
+                }
+            }
+        }
         // Reserve forever, not a sequence. Historical invoice numbers stay unique
         // in the original table; the issuer must reconcile both before activation.
         Schema::create('marketplace_invoice_number_reservations', function (Blueprint $table): void {

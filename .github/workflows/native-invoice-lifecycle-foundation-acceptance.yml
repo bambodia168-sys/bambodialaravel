@@ -106,6 +106,19 @@ jobs:
           php artisan key:generate
           php artisan config:clear
           php -r '$p=new PDO("mysql:host=127.0.0.1;port=3306;dbname=bambodia_invoice_acceptance",getenv("DB_USERNAME"),getenv("DB_PASSWORD")); if($p->query("SELECT DATABASE()")->fetchColumn()!=="bambodia_invoice_acceptance")exit(1);'
+      - name: Enable trigger creation only in disposable MySQL service
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$PHASE4F_ISOLATED" = 1
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_invoice_acceptance
+          test -z "$DB_URL"
+          test -n "$FIXTURE_CONTAINER"
+          docker exec "$FIXTURE_CONTAINER" mysql -uroot -pinvoice-fixture-root-only -Nse 'SET GLOBAL log_bin_trust_function_creators = 1'
+          php -r '$p=new PDO("mysql:host=127.0.0.1;port=3306;dbname=bambodia_invoice_acceptance",getenv("DB_USERNAME"),getenv("DB_PASSWORD")); if($p->query("SELECT DATABASE()")->fetchColumn()!=="bambodia_invoice_acceptance" || (int)$p->query("SELECT @@global.log_bin_trust_function_creators")->fetchColumn()!==1)exit(1); echo "DISPOSABLE_TRIGGER_CREATION_GATE=PASS\n";'
       - name: Upgrade exact Phase 4E schema and independent allocator races
         run: |
           set -Eeuo pipefail
