@@ -158,7 +158,13 @@ jobs:
           trap 'if test -f "$HOLD/migration.php"; then mv "$HOLD/migration.php" "$MIGRATION"; fi; rmdir "$HOLD"' EXIT
           php artisan migrate --force --no-interaction
           mv "$HOLD/migration.php" "$MIGRATION"
-          php support/operator/bambodia-phase4e6-migration-rehearsal.php
+          log="$HOLD/migration-rehearsal.log"
+          php support/operator/bambodia-phase4e6-migration-rehearsal.php | tee "$log"
+          for marker in SENTINEL_FIXTURE ADDITIVE_SCHEMA_TABLES=3/3 ADDITIVE_SCHEMA_FOREIGN_KEYS=7/7 ADDITIVE_SCHEMA_CHECKS=3/3 ADDITIVE_SCHEMA_INDEXES TARGET_MIGRATION_HISTORY DISABLED_INVOICE_TABLES_EMPTY=YES EXACT_TARGET_MIGRATION EXISTING_SCHEMA_AND_COUNTS_PRESERVED EXISTING_FIXTURE_ROW_DIGESTS_PRESERVED DESTRUCTIVE_DOWN_REFUSED MIGRATION_REHEARSAL; do
+            [[ "$marker" == *=* ]] || marker="$marker=PASS"
+            test "$(grep -Fxc "$marker" "$log")" -eq 1
+          done
+          rm -- "$log"
       - name: Invoice tests against disposable MySQL
         run: php artisan test --filter='InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
 

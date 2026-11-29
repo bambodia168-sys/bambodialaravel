@@ -460,8 +460,10 @@ APPLY_PY
   install -o "$uid" -g "$uid" -m 600 "$operator_dir/bambodia-phase4e6-migration-rehearsal.php" "$run/support/operator/bambodia-phase4e6-migration-rehearsal.php"
   install -o "$uid" -g "$uid" -m 600 "$operator_dir/bambodia-phase4e6-schema-post.php" "$run/support/operator/bambodia-phase4e6-schema-post.php"
   isolated off candidate mysql support/operator/bambodia-phase4e6-migration-rehearsal.php >"$logs/target-migration-qa.log" 2>&1 || { echo "PRIVATE_FAILURE_LOG=$logs/target-migration-qa.log"; fail TARGET_MIGRATION_REHEARSAL; }
-  for marker in EXACT_TARGET_MIGRATION EXISTING_SCHEMA_AND_COUNTS_PRESERVED EXISTING_FIXTURE_ROW_DIGESTS_PRESERVED DESTRUCTIVE_DOWN_REFUSED; do
-    grep -Fx "$marker=PASS" "$logs/target-migration-qa.log" || fail TARGET_MIGRATION_MARKER
+  for marker in SENTINEL_FIXTURE ADDITIVE_SCHEMA_TABLES=3/3 ADDITIVE_SCHEMA_FOREIGN_KEYS=7/7 ADDITIVE_SCHEMA_CHECKS=3/3 ADDITIVE_SCHEMA_INDEXES TARGET_MIGRATION_HISTORY DISABLED_INVOICE_TABLES_EMPTY=YES EXACT_TARGET_MIGRATION EXISTING_SCHEMA_AND_COUNTS_PRESERVED EXISTING_FIXTURE_ROW_DIGESTS_PRESERVED DESTRUCTIVE_DOWN_REFUSED MIGRATION_REHEARSAL; do
+    [[ "$marker" == *=* ]] || marker="$marker=PASS"
+    [[ $(grep -Fxc "$marker" "$logs/target-migration-qa.log") == 1 ]] || { echo "MISSING_OR_DUPLICATE_MIGRATION_MARKER=$marker"; echo "PRIVATE_FAILURE_LOG=$logs/target-migration-qa.log"; fail TARGET_MIGRATION_MARKER; }
+    echo "$marker"
   done
   # Every candidate parent and PHP file is accessible only to the fixture UID.
   for db in sqlite mysql; do test_run candidate "$db"; done
