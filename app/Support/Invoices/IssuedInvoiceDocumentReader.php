@@ -40,6 +40,7 @@ final class IssuedInvoiceDocumentReader
                     && ($d['schema_version']??null)===1 && ($d['template_version']??null)==='invoice-v1'
                     && ($d['document_type']??null)==='marketplace_invoice' && ($d['tax_invoice']??null)===false
                     && ($d['invoice_id']??null)===$invoice->public_id && ($d['invoice_number']??null)===$invoice->invoice_number
+                    && ($d['issuer_id']??null)===(int)$invoice->issuer_id && ($d['recipient_id']??null)===(int)$invoice->recipient_id
                     && ($d['order_reference']??null)===$order->public_reference && ($d['currency']??null)==='USD'
                     && ($d['subtotal']??null)===($d['total']??null) && InvoiceMoney::cents($d['total'])>0
                     && is_string($d['issuer']['display_name']??null) && is_string($d['recipient']['display_name']??null)

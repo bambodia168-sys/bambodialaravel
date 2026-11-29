@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Internal native issuance only. HTTP/MCP adapters, legal billing identities,
+ * Native issuance domain service. MCP adapters, legal billing identities,
  * PDF rendering, voiding and delivery are deliberately outside this phase.
  */
 final class InvoiceLifecycleService
@@ -79,6 +79,9 @@ final class InvoiceLifecycleService
             'tax_invoice'=>false,
             'invoice_id'=>$invoice->public_id,
             'order_reference'=>$order->public_reference,
+            // Internal immutable participant binding; never displayed in HTML.
+            'issuer_id'=>(int)$seller->id,
+            'recipient_id'=>(int)$buyer->id,
             'issuer'=>$this->identity($seller),
             'recipient'=>$this->identity($buyer),
             'currency'=>'USD',

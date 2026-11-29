@@ -54,6 +54,8 @@ final class InvoiceNativeIssuanceInterfaceTest extends TestCase
 
     public function test_review_confirm_and_issued_document_visibility(): void
     {
+        // Exercise all validation variants independently of the production rate limit.
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         $i=Fixture::draft();$this->enable();
         $review=route('studio.invoices.issue-review',$i->public_id);
         $post=route('studio.invoices.issue',$i->public_id);
@@ -114,8 +116,12 @@ final class InvoiceNativeIssuanceInterfaceTest extends TestCase
         $this->assertStringNotContainsString('Later seller display',$r->viewData('document')['issuer']['display_name']);
         $this->assertSame('Updated seller display',$r->viewData('document')['issuer']['display_name']);
         $this->assertSame('review_required',$r->viewData('invoice')['payment_state']);
-        $i->order->update(['buyer_id'=>User::query()->create(['name'=>'New buyer','email'=>Str::uuid().'@example.test','password'=>'FixtureOnly123!','role'=>'customer'])->id]);
+        $newBuyer=User::query()->create(['name'=>'New buyer','email'=>Str::uuid().'@example.test','password'=>'FixtureOnly123!','role'=>'customer']);
+        $i->order->update(['buyer_id'=>$newBuyer->id]);
         $this->get(route('account.invoices.show',$i->public_id))->assertNotFound();
+        // Even a coordinated current order/invoice ownership change must not expose the historical snapshot.
+        $i->forceFill(['recipient_id'=>$newBuyer->id])->save();
+        $this->actingAs($newBuyer)->get(route('account.invoices.show',$i->public_id))->assertConflict();
     }
 
     public function test_new_format_missing_snapshot_fails_closed_without_legacy_fallback(): void

@@ -78,7 +78,7 @@ async function capture(page,name){
  record(name+' both themes, responsive layout and private headers');
 }
 async function noLeak(page,path){
- const response=await visit(page,path,404);assert.ok(!(await response.text()).includes('Synthetic original invoice item'));
+ const response=await visit(page,path,404);assert.ok(!(await response.text()).includes('Synthetic sealed invoice item'));
 }
 try{
  browser=await browsers[engine].launch({headless:true});
