@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {chromium,firefox,webkit} from 'playwright';
 const origin='http://127.0.0.1:8098';
@@ -113,5 +114,33 @@ try{
  await noLeak(outsider,account);await noLeak(admin,draft);
  record('Native issuance, random number, explicit confirmation and participant visibility');
  execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php','verify'],{stdio:'inherit'});
- record('Atomic issuance and unchanged protected commerce records');evidence.result='PASS';
+ record('Atomic issuance and unchanged protected commerce records');
+ // The prior verifier confirms the outbox is pending and there are no documents.
+ const output=execFileSync('php',['artisan','invoices:render-pdf','--limit=2'],{encoding:'utf8'});
+ assert.match(output,/completed=1/);
+ const repeat=execFileSync('php',['artisan','invoices:render-pdf','--limit=2'],{encoding:'utf8'});
+ assert.match(repeat,/idle=1/);
+ await visit(seller,draft);await visit(buyer,account);
+ for(const page of [seller,buyer])await page.getByRole('link',{name:'Download invoice PDF'}).waitFor();
+ const downloads=[];
+ for(const [page,path] of [[seller,draft+'/pdf'],[buyer,account+'/pdf']]){
+  const response=await page.context().request.get(origin+path);
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['content-type'],/application\/pdf/);
+  assert.match(response.headers()['cache-control'],/no-store/);
+  assert.equal(response.headers()['content-disposition'],'attachment; filename="'+number+'.pdf"');
+  const bytes=await response.body();assert.equal(bytes.subarray(0,8).toString(),'%PDF-1.4');
+  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download invoice PDF'}).click()]);
+  assert.equal(download.suggestedFilename(),number+'.pdf');
+  const actual=await fs.readFile(await download.path());assert.deepEqual(actual,bytes);
+  downloads.push(createHash('sha256').update(bytes).digest('hex'));
+ }
+ assert.equal(downloads[0],downloads[1]);
+ for(const [page,path] of [[outsider,account+'/pdf'],[admin,draft+'/pdf'],[buyer,draft+'/pdf']]){
+  const r=await page.context().request.get(origin+path);assert.equal(r.status(),404);
+ }
+ await capture(seller,'05-seller-pdf-ready');await capture(buyer,'06-buyer-pdf-ready');
+ record('PDF_AUTHORIZED_DOWNLOADS_AND_INTEGRITY');
+ record('PDF_IDEMPOTENT_GENERATION');
+ evidence.result='PASS';
 }finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

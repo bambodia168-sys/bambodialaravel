@@ -334,6 +334,7 @@ Route::middleware('auth')->group(function (): void {
         ->name('privacy.close')->where('privacyRequest','[0-9]{9}');
     Route::get('/account/policy-receipts', [PolicyAcknowledgementController::class,'index'])->name('account.policy-receipts');
     Route::get('/account/invoices', [MarketplaceInvoiceController::class,'accountIndex'])->name('account.invoices.index');
+    Route::get('/account/invoices/{invoice}/pdf', [MarketplaceInvoiceController::class,'accountPdf'])->whereUuid('invoice')->middleware('throttle:30,1')->name('account.invoices.pdf');
     Route::get('/account/invoices/{invoice}', [MarketplaceInvoiceController::class,'accountShow'])->whereUuid('invoice')->name('account.invoices.show');
     Route::prefix('account/orders')->name('account.orders.')->group(function (): void {
         Route::get('/', [CommerceOrderController::class, 'index'])->name('index');
@@ -525,6 +526,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/invoices', [MarketplaceInvoiceController::class,'studioIndex'])->name('studio.invoices.index');
         Route::get('/invoices/new', [MarketplaceInvoiceController::class,'preview'])->name('studio.invoices.preview');
         Route::post('/invoices', [MarketplaceInvoiceController::class,'store'])->middleware('throttle:10,1')->name('studio.invoices.store');
+        Route::get('/invoices/{invoice}/pdf', [MarketplaceInvoiceController::class,'studioPdf'])->whereUuid('invoice')->middleware('throttle:30,1')->name('studio.invoices.pdf');
         Route::get('/invoices/{invoice}', [MarketplaceInvoiceController::class,'studioShow'])->whereUuid('invoice')->name('studio.invoices.show');
         Route::patch('/invoices/{invoice}', [MarketplaceInvoiceController::class,'update'])->whereUuid('invoice')->middleware('throttle:10,1')->name('studio.invoices.update');
         Route::get('/invoices/{invoice}/issue-review', [MarketplaceInvoiceController::class,'issueReview'])->whereUuid('invoice')->name('studio.invoices.issue-review');

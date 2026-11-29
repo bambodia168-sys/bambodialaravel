@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{MarketplaceInvoice,MarketplaceInvoiceDocument,MarketplaceInvoiceOutbox,User};
+use App\Support\Invoices\{InvoiceLifecycleService,InvoicePdfRenderer,InvoicePdfService,InvoicePdfStorage};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB,Http,Storage};
+use Illuminate\Support\Str;
+use Tests\Support\InvoiceLifecycleFixture as Fixture;
+use Tests\TestCase;
+
+final class InvoicePdfTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        Storage::fake(InvoicePdfStorage::DISK);
+        $this->withoutVite();
+    }
+
+    private function issued(?string $name=null): MarketplaceInvoice
+    {
+        $i=Fixture::draft();
+        if($name!==null)$i->issuer->update(['name'=>$name]);
+        Fixture::enableAllocator();
+        config(['invoice_lifecycle.billing_identity_approved'=>true]);
+        $service=app(InvoiceLifecycleService::class);
+        $p=$service->preview($i->issuer,$i->public_id);
+        $service->issue($i->issuer,$i->public_id,$p['version'],(string)Str::uuid(),true);
+        return $i->fresh();
+    }
+
+    private function enable(): void
+    {
+        config(['invoice_lifecycle.pdf_enabled'=>true,'invoice_lifecycle.pdf_worker_enabled'=>true]);
+    }
+
+    public function test_default_flags_disable_generation_and_download(): void
+    {
+        $i=$this->issued();
+        $this->assertFalse(config('invoice_lifecycle.pdf_enabled'));
+        $this->assertFalse(config('invoice_lifecycle.pdf_worker_enabled'));
+        $this->assertSame('disabled',app(InvoicePdfService::class)->runOne());
+        $this->actingAs($i->issuer)->get(route('studio.invoices.pdf',$i->public_id))->assertNotFound();
+        $this->get(route('studio.invoices.show',$i->public_id))->assertOk()->assertDontSee('Download invoice PDF');
+        config(['invoice_lifecycle.pdf_enabled'=>true]);
+        $this->assertSame('disabled',app(InvoicePdfService::class)->runOne());
+        $this->get(route('studio.invoices.pdf',$i->public_id))->assertNotFound();
+        $this->assertDatabaseCount('marketplace_invoice_documents',0);
+        $this->assertSame(0,MarketplaceInvoiceOutbox::query()->sole()->attempts);
+    }
+
+    public function test_atomic_idempotent_generation_and_participant_downloads(): void
+    {
+        $i=$this->issued();
+        $before=Fixture::protectedRecords();
+        $this->enable();
+        $s=app(InvoicePdfService::class);
+        $this->assertSame('completed',$s->runOne());
+        $this->assertSame('idle',$s->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $out=MarketplaceInvoiceOutbox::query()->sole();
+        $this->assertSame('completed',$out->state);
+        $this->assertSame(1,$out->attempts);
+        $this->assertNull($out->lease_token);
+        $bytes=app(InvoicePdfStorage::class)->verified($doc,$i->public_id);
+        $this->assertStringStartsWith('%PDF-1.4',$bytes);
+        $this->assertStringContainsString('/MediaBox [0 0 595.28 841.89]',$bytes);
+        $this->assertStringContainsString(bin2hex($i->invoice_number),$bytes);
+        $this->assertStringContainsString(bin2hex('USD 25.00'),$bytes);
+        $this->assertSame(hash('sha256',$bytes),$doc->content_sha256);
+        $this->assertSame(strlen($bytes),$doc->byte_size);
+        $studio=route('studio.invoices.pdf',$i->public_id);
+        $account=route('account.invoices.pdf',$i->public_id);
+        $this->get($account)->assertRedirect(route('login'));
+        $this->actingAs($i->issuer)->get($studio)->assertOk()->assertHeader('Content-Type','application/pdf')
+            ->assertHeader('Content-Disposition','attachment; filename="'.$i->invoice_number.'.pdf"')
+            ->assertHeader('X-Content-Type-Options','nosniff')->assertHeader('Cache-Control','no-store, private');
+        $this->assertSame($bytes,$this->get($studio)->getContent());
+        $this->get(route('studio.invoices.show',$i->public_id))->assertOk()->assertSee('Download invoice PDF');
+        $this->actingAs($i->recipient)->get($account)->assertOk();
+        $this->assertSame($bytes,$this->get($account)->getContent());
+        $this->get($studio)->assertNotFound();
+        $other=User::query()->create(['name'=>'Unrelated admin','email'=>Str::uuid().'@example.test','password'=>'FixtureOnly123!','role'=>'super_admin']);
+        $this->actingAs($other)->get($account)->assertNotFound();
+        $this->get($studio)->assertNotFound();
+        config(['invoice_lifecycle.pdf_worker_enabled'=>false,'invoice_lifecycle.issuance_enabled'=>false]);
+        $this->actingAs($i->recipient)->get($account)->assertOk();
+        // Exclude only the synthetic unrelated account added by this test.
+        $this->assertSame(array_diff_key($before,['users'=>true]),array_diff_key(Fixture::protectedRecords(),['users'=>true]));
+        $this->assertDatabaseCount('marketplace_invoice_documents',1);
+    }
+
+    public function test_integrity_failure_and_pending_replay_preserve_original(): void
+    {
+        $i=$this->issued();$this->enable();$s=app(InvoicePdfService::class);
+        $this->assertSame('completed',$s->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $bytes=app(InvoicePdfStorage::class)->verified($doc,$i->public_id);
+        MarketplaceInvoiceOutbox::query()->update(['state'=>'pending','completed_at'=>null,'available_at'=>now()]);
+        $this->assertSame('completed',$s->runOne());
+        $this->assertDatabaseCount('marketplace_invoice_documents',1);
+        $this->assertSame($bytes,app(InvoicePdfStorage::class)->verified($doc,$i->public_id));
+        Storage::disk(InvoicePdfStorage::DISK)->put($doc->storage_key,'tampered');
+        $this->actingAs($i->recipient)->get(route('account.invoices.pdf',$i->public_id))->assertConflict();
+        MarketplaceInvoiceOutbox::query()->update(['state'=>'pending','available_at'=>now(),'completed_at'=>null]);
+        $this->assertSame('retry',$s->runOne());
+        $this->assertSame('tampered',Storage::disk(InvoicePdfStorage::DISK)->get($doc->storage_key));
+        $this->assertDatabaseCount('marketplace_invoice_documents',1);
+    }
+
+    public function test_retry_exhaustion_and_expired_lease(): void
+    {
+        $i=$this->issued('សាកល្បង');$this->enable();$s=app(InvoicePdfService::class);
+        $before=Fixture::protectedRecords();
+        MarketplaceInvoiceOutbox::query()->update(['state'=>'leased','lease_token'=>(string)Str::uuid(),'leased_until'=>now()->subMinute()]);
+        for($n=1;$n<=InvoicePdfService::MAX_ATTEMPTS;$n++){
+            $this->assertSame($n===InvoicePdfService::MAX_ATTEMPTS?'failed':'retry',$s->runOne());
+            $this->assertSame($n,MarketplaceInvoiceOutbox::query()->sole()->attempts);
+            $this->assertSame('idle',$s->runOne());
+            $this->travel(16)->minutes();
+        }
+        $this->assertSame('failed',MarketplaceInvoiceOutbox::query()->sole()->state);
+        $this->assertDatabaseCount('marketplace_invoice_documents',0);
+        $this->assertSame($before,Fixture::protectedRecords());
+        $this->travelBack();
+    }
+
+    public function test_pdf_text_is_data_not_operators_or_external_resources(): void
+    {
+        $i=$this->issued('Hostile ) Tj /JavaScript ( https://example.test/');
+        $this->enable();
+        $this->assertSame('completed',app(InvoicePdfService::class)->runOne());
+        $doc=MarketplaceInvoiceDocument::query()->sole();
+        $bytes=app(InvoicePdfStorage::class)->verified($doc,$i->public_id);
+        foreach(['/JavaScript','/OpenAction','/Launch','https://example.test/','/EmbeddedFile','/URI'] as $token)
+            $this->assertStringNotContainsString($token,$bytes);
+    }
+}

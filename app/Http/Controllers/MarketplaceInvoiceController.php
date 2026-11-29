@@ -7,6 +7,7 @@ use App\Policies\MarketplaceInvoicePolicy;
 use App\Support\Invoices\InvoiceDraftService;
 use App\Support\Invoices\InvoiceLifecycleService;
 use App\Support\Invoices\IssuedInvoiceDocumentReader;
+use App\Support\Invoices\InvoicePdfService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 final class MarketplaceInvoiceController extends Controller
 {
     public function __construct(private readonly InvoiceDraftService $invoices, private readonly InvoiceLifecycleService $lifecycle,
-        private readonly IssuedInvoiceDocumentReader $documents) {}
+        private readonly IssuedInvoiceDocumentReader $documents, private readonly InvoicePdfService $pdfs) {}
 
     private function page(string $view,array $data): Response
     {
@@ -56,6 +57,8 @@ final class MarketplaceInvoiceController extends Controller
             $document=in_array($detail['status'],['issued','void'],true)
                 ? $this->documents->read($request->user(),$studio,$invoice) : null;
             return $this->page('show',['studio'=>$studio,'invoice'=>$detail,'document'=>$document,
+                'pdfAvailable'=>$document && $detail['status']==='issued' && $this->pdfs->available($invoice),
+                'pdfEnabled'=>InvoicePdfService::enabled(),
                 'canReviewIssue'=>$studio && $detail['status']==='draft' && $this->nativeIssuanceEnabled()
                     && $detail['snapshot_valid'] && $detail['payment_state']==='unpaid',
                 'updateRequest'=>(string)Str::uuid(),'clearRequest'=>(string)Str::uuid(),'discardRequest'=>(string)Str::uuid()]);
@@ -64,6 +67,20 @@ final class MarketplaceInvoiceController extends Controller
 
     public function studioShow(Request $request,string $invoice): Response { return $this->show($request,true,$invoice); }
     public function accountShow(Request $request,string $invoice): Response { return $this->show($request,false,$invoice); }
+
+    private function pdf(Request $request,bool $studio,string $invoice): Response
+    {
+        $artifact=$this->pdfs->download($request->user(),$studio,$invoice);
+        return response($artifact['bytes'],200,[
+            'Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="'.$artifact['number'].'.pdf"',
+            'Content-Length'=>(string)strlen($artifact['bytes']),
+            'Cache-Control'=>'private, no-store','X-Robots-Tag'=>'noindex, nofollow, noarchive',
+            'Referrer-Policy'=>'no-referrer','X-Content-Type-Options'=>'nosniff',
+            'Content-Security-Policy'=>"default-src 'none'; sandbox",
+        ]);
+    }
+    public function studioPdf(Request $request,string $invoice): Response {return $this->pdf($request,true,$invoice);}
+    public function accountPdf(Request $request,string $invoice): Response {return $this->pdf($request,false,$invoice);}
 
     private function nativeIssuanceEnabled(): bool
     {

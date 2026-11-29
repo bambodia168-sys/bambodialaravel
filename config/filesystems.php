@@ -43,6 +43,14 @@ return [
             'report' => false,
         ],
 
+        'invoice_private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/invoice-pdfs'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
