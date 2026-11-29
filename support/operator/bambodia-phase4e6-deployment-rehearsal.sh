@@ -456,7 +456,7 @@ t=runpy.run_path(str(module));pins=t["stage_records"](stage)
 t["apply"](root,stage,journal,pins)
 print("FILE_TRANSACTION_APPLIED=20/20")
 APPLY_PY
-  mkdir -p "$run/support/operator"
+  install -d -o "$uid" -g "$uid" -m 700 "$run/support" "$run/support/operator"
   install -o "$uid" -g "$uid" -m 600 "$operator_dir/bambodia-phase4e6-migration-rehearsal.php" "$run/support/operator/bambodia-phase4e6-migration-rehearsal.php"
   install -o "$uid" -g "$uid" -m 600 "$operator_dir/bambodia-phase4e6-schema-post.php" "$run/support/operator/bambodia-phase4e6-schema-post.php"
   isolated off candidate mysql support/operator/bambodia-phase4e6-migration-rehearsal.php >"$logs/target-migration-qa.log" 2>&1 || { echo "PRIVATE_FAILURE_LOG=$logs/target-migration-qa.log"; fail TARGET_MIGRATION_REHEARSAL; }

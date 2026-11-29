@@ -201,7 +201,11 @@ def main():
             baseline();T["exercise"](STAGE,PINS)
             print("READ_ONLY_RELEASE_PREFLIGHT=PASS\nPRODUCTION_DEPLOYMENT=NOT_STARTED",flush=True)
         elif len(sys.argv)==3 and sys.argv[1]=="--apply":
-            deploy(pathlib.Path(sys.argv[2]))
+            backup_fd=os.open("/var/backups/bambodia-phase4e6-backup.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+            try:
+                fcntl.flock(backup_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                deploy(pathlib.Path(sys.argv[2]))
+            finally:os.close(backup_fd)
         elif len(sys.argv)==3 and sys.argv[1]=="--rollback-code":
             rollback(pathlib.Path(sys.argv[2]))
         else:raise RuntimeError("USAGE")
