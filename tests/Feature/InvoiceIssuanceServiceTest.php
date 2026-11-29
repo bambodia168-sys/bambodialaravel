@@ -169,4 +169,19 @@ final class InvoiceIssuanceServiceTest extends TestCase
         $this->assertSame($fallback,$r['invoice_number']);
         $this->assertDatabaseCount('marketplace_invoice_number_reservations',2);
     }
+
+    public function test_cancelled_model_save_cannot_commit_partial_issuance(): void
+    {
+        $i=Fixture::draft();$this->enable();$before=Fixture::protectedRecords();
+        $p=$this->service()->preview($i->issuer,$i->public_id);
+        MarketplaceInvoiceOutbox::creating(fn()=>false);
+        try {
+            try {$this->service()->issue($i->issuer,$i->public_id,$p['version'],(string)Str::uuid(),true);$this->fail('Expected cancelled save rollback.');}
+            catch (\RuntimeException $e) {$this->assertSame('Invoice outbox persistence failed.',$e->getMessage());}
+        } finally {MarketplaceInvoiceOutbox::flushEventListeners();}
+        $this->assertSame($before,Fixture::protectedRecords());
+        foreach (['marketplace_invoice_number_reservations','marketplace_invoice_snapshots','marketplace_invoice_outbox'] as $table) {
+            $this->assertDatabaseCount($table,0);
+        }
+    }
 }

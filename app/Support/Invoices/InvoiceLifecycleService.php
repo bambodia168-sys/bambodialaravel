@@ -130,14 +130,16 @@ final class InvoiceLifecycleService
             $issued=now()->utc()->startOfSecond();
             $payload=$this->json([...$document,'invoice_number'=>$number,'issued_at'=>$issued->toIso8601String()]);
             $snapshot=new MarketplaceInvoiceSnapshot;
-            $snapshot->forceFill(['marketplace_invoice_id'=>$invoice->id,'schema_version'=>self::SCHEMA_VERSION,
-                'payload'=>$payload,'payload_sha256'=>hash('sha256',$payload),'sealed_at'=>$issued])->saveOrFail();
+            if (!$snapshot->forceFill(['marketplace_invoice_id'=>$invoice->id,'schema_version'=>self::SCHEMA_VERSION,
+                'payload'=>$payload,'payload_sha256'=>hash('sha256',$payload),'sealed_at'=>$issued])->save()) throw new \RuntimeException('Invoice snapshot persistence failed.');
 
-            $invoice->forceFill(['status'=>'issued','invoice_number'=>$number,'issued_at'=>$issued,
-                'revision'=>$invoice->revision+1])->saveOrFail();
+            if (!$invoice->forceFill(['status'=>'issued','invoice_number'=>$number,'issued_at'=>$issued,
+                'revision'=>$invoice->revision+1])->save()) throw new \RuntimeException('Invoice state persistence failed.');
 
+            $previousAuditId=(int)AuditEvent::query()->where('actor_id',$seller->id)->where('event',self::EVENT)->max('id');
             AuditEvent::record(self::EVENT,$seller);
             $audit=AuditEvent::query()->where('actor_id',$seller->id)->where('event',self::EVENT)->latest('id')->firstOrFail();
+            if ((int)$audit->id<=$previousAuditId) throw new \RuntimeException('Invoice audit persistence failed.');
             $result=['invoice_id'=>$invoice->public_id,'invoice_number'=>$number,'status'=>'issued','revision'=>$invoice->revision,
                 'snapshot_sha256'=>$snapshot->payload_sha256,'request_id'=>$requestId,'audit_id'=>(int)$audit->id];
             ksort($result);
@@ -147,11 +149,11 @@ final class InvoiceLifecycleService
 
             // Persist generation intent atomically; no worker, mail, render or dispatch here.
             $outbox=new MarketplaceInvoiceOutbox;
-            $outbox->forceFill(['marketplace_invoice_id'=>$invoice->id,'kind'=>'pdf.original',
+            if (!$outbox->forceFill(['marketplace_invoice_id'=>$invoice->id,'kind'=>'pdf.original',
                 'dedupe_key'=>hash('sha256','invoice.pdf.original:'.$invoice->public_id),
                 'payload'=>$this->json(['invoice_id'=>$invoice->public_id,'snapshot_sha256'=>$snapshot->payload_sha256,
                     'template_version'=>self::TEMPLATE_VERSION]),
-                'state'=>'pending','attempts'=>0,'available_at'=>$issued])->saveOrFail();
+                'state'=>'pending','attempts'=>0,'available_at'=>$issued])->save()) throw new \RuntimeException('Invoice outbox persistence failed.');
             return [...$result,'replayed'=>false];
         },3);
     }
