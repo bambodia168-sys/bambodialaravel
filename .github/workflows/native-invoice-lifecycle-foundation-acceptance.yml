@@ -44,6 +44,15 @@ jobs:
           for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php app/Support/Mcp/InvoiceLifecycleTools.php tests/Feature/McpInvoiceLifecycleToolsTest.php support/bambodia-phase4f7-lifecycle-concurrency.php support/bambodia-mcp-phase4f7-controller-harness.php app/Support/Invoices/InvoiceDeliveryService.php app/Support/Invoices/InvoiceDeliveryCopy.php tests/Feature/InvoiceDeliveryTest.php support/bambodia-phase4f6-delivery-concurrency.php app/Support/Invoices/InvoiceVoidService.php tests/Feature/InvoiceVoidTest.php support/bambodia-phase4f5-void-concurrency.php app/Support/Invoices/InvoicePdfRenderer.php app/Support/Invoices/MultilingualInvoicePdfRenderer.php app/Support/Invoices/InvoicePdfRecovery.php app/Support/Invoices/InvoicePdfStorage.php app/Support/Invoices/InvoicePdfService.php tests/Feature/InvoicePdfTest.php app/Support/Invoices/InvoiceLifecycleService.php app/Support/Invoices/IssuedInvoiceDocumentReader.php app/Http/Controllers/MarketplaceInvoiceController.php tests/Feature/InvoiceNativeIssuanceInterfaceTest.php app/Support/Invoices/InvoiceSourceState.php tests/Feature/InvoiceIssuanceServiceTest.php support/bambodia-phase4f2b-issuance-concurrency.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
             php -l "$path"
           done
+      - name: Actual Passport operator package static acceptance
+        run: |
+          set -Eeuo pipefail
+          bash -n support/operator/bambodia-phase4f7a-isolated-oauth.sh
+          php -l support/operator/BambodiaPhase4F7AIsolatedOAuthTest.php
+          php -l support/operator/bambodia-phase4f7a-adapter-races.php
+          python3 support/operator/bambodia-phase4f7a-audit.py --self-test app/Models/AuditEvent.php
+          python3 support/operator/verify-phase4f7a-package.py
+          echo PHASE4F7A_OPERATOR_PACKAGE_STATIC=PASS
       - name: Additive MCP controller and scope acceptance
         run: |
           set -Eeuo pipefail
