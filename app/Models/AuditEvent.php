@@ -261,6 +261,8 @@ class AuditEvent extends Model
         'invoice.draft.discard',
         'invoice.issue',
         'invoice.void',
+        'mcp.invoice.issue',
+        'mcp.invoice.void',
         'invoice.delivery.requested',
         'invoice.delivery.accepted',
         'mcp.invoice.draft.create',
