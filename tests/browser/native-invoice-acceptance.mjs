@@ -94,7 +94,8 @@ try{
  assert.equal(await seller.locator('[data-studio-error]').isHidden(),true);
  assert.deepEqual(monitored.get(seller),[],'Studio analytics refresh');
  record('Studio analytics initial render and quarter refresh with optional heatmap absent');
- execFileSync('php',['tests/browser/native-invoice-fixture.php','baseline'],{stdio:'inherit'});
+ const baseline=execFileSync('php',['tests/browser/native-invoice-fixture.php','baseline'],{encoding:'utf8'});
+ process.stdout.write(baseline);assert.ok(baseline.split(/\r?\n/).includes('PROTECTED_TABLE_BASELINE=PASS'));
  await visit(seller,'/studio/invoices');await seller.getByRole('heading',{name:'Sales invoices',exact:true}).waitFor();await capture(seller,'01-studio-list');
  const toggle=seller.locator('[data-theme-toggle]').first();
  if(await toggle.isVisible()){await toggle.click();await seller.waitForFunction(()=>document.documentElement.dataset.theme==='light');record('Native theme toggle switches to light');}
@@ -159,6 +160,7 @@ try{
  await noLeak(outsider,draftPath);await noLeak(admin,draftPath);await noLeak(outsider,'/account/invoices/'+fixture.issued);
  await noLeak(outsider,'/studio/invoices/new?order_reference='+fixture.reference);await noLeak(seller,'/studio/invoices/new?order_reference='+fixture.reference);
  record('Participant isolation, terminal discard and source reuse denied');
- execFileSync('php',['tests/browser/native-invoice-fixture.php','verify'],{stdio:'inherit'});
+ const verified=execFileSync('php',['tests/browser/native-invoice-fixture.php','verify'],{encoding:'utf8'});
+ process.stdout.write(verified);for(const marker of ['DRAFT_LIFECYCLE_AND_AUDIT=PASS','PROTECTED_TABLES_UNCHANGED=PASS'])assert.ok(verified.split(/\r?\n/).includes(marker));
  record('Database lifecycle, exact audit history and unchanged protected records');evidence.result='PASS';
 }finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

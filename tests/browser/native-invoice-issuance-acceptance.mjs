@@ -16,6 +16,12 @@ const dir='invoice-browser-evidence/issuance';
 await fs.mkdir(dir,{recursive:true});
 const evidence={commit:process.env.GITHUB_SHA,engine,device,viewport:sizes[device],checks:[],screenshots:[],blockedExternalRequests:0,result:'FAIL'};
 const record=name=>{evidence.checks.push(name);console.log('PASS '+name);};
+function verifyFixture(action,markers,args=[]){
+ const output=execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php',action,...args],{encoding:'utf8'});
+ process.stdout.write(output);
+ const lines=output.split(/\r?\n/);
+ for(const marker of markers)assert.equal(lines.filter(line=>line===marker+'=PASS').length,1,'Missing explicit fixture success: '+marker);
+}
 let browser;
 const monitored=new Map();
 async function newPage(){
@@ -84,6 +90,7 @@ async function noLeak(page,path){
 try{
  browser=await browsers[engine].launch({headless:true});
  const seller=await login('seller'),buyer=await login('buyer'),outsider=await login('outsider'),admin=await login('admin');
+ verifyFixture('baseline',['ISSUANCE_POST_LOGIN_BASELINE']);
  const draft='/studio/invoices/'+fixture.id,review=draft+'/issue-review',account='/account/invoices/'+fixture.id;
  await visit(buyer,'/account/invoices');await buyer.getByText('No invoices found.',{exact:true}).waitFor();
  await noLeak(buyer,account);await noLeak(outsider,review);await noLeak(admin,review);
@@ -113,7 +120,7 @@ try{
  await capture(buyer,'04-issued-recipient');
  await noLeak(outsider,account);await noLeak(admin,draft);
  record('Native issuance, random number, explicit confirmation and participant visibility');
- execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php','verify'],{stdio:'inherit'});
+ verifyFixture('verify',['BROWSER_ISSUANCE_ATOMIC','BROWSER_COMMERCE_UNCHANGED']);
  record('Atomic issuance and unchanged protected commerce records');
  // The prior verifier confirms the outbox is pending and there are no documents.
  const output=execFileSync('php',['artisan','invoices:render-pdf','--limit=2'],{encoding:'utf8'});
@@ -188,7 +195,7 @@ try{
  assert.equal(voidHashes[0],voidHashes[1]);await capture(seller,'08-void-seller');await capture(buyer,'09-void-buyer');
  await noLeak(outsider,account);await noLeak(admin,draft);
  for(const [page,path] of [[outsider,account+'/pdf'],[admin,draft+'/pdf']])assert.equal((await page.context().request.get(origin+path)).status(),404);
- execFileSync('php',['tests/browser/native-invoice-issuance-fixture.php','verify-void',downloads[0]],{stdio:'inherit'});
+ verifyFixture('verify-void',['BROWSER_VOID_ORIGINAL_PRESERVED','BROWSER_VOID_COMMERCE_UNCHANGED'],[downloads[0]]);
  record('VOID_MULTILINGUAL_PDF_AND_PARTICIPANT_ISOLATION');
  evidence.result='PASS';
 }finally{await fs.writeFile(dir+'/result.json',JSON.stringify(evidence,null,2));if(browser)await browser.close();}

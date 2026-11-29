@@ -6,7 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-function demand(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
+function demand(bool $ok,string $message): void { if (!$ok) {fwrite(STDERR,$message.PHP_EOL);exit(1);} }
 demand(getenv('GITHUB_ACTIONS')==='true' && getenv('INVOICE_BROWSER_ISOLATED')==='1'
     && getenv('APP_ENV')==='testing' && getenv('DB_HOST')==='127.0.0.1'
     && getenv('DB_DATABASE')==='bambodia_invoice_browser' && getenv('DB_URL')===''
@@ -31,6 +31,7 @@ function snapshot(): array {
 }
 $f=$base.'/storage/framework/native-issuance-browser.json';
 $b=$base.'/storage/framework/native-issuance-browser-baseline.json';
+$login=$base.'/storage/framework/native-issuance-browser-login.json';
 switch ($argv[1]??'') {
 case 'seed':
     demand(config('invoice_lifecycle.native_issuance_enabled')===true && config('invoice_lifecycle.issuance_enabled')===true
@@ -48,13 +49,39 @@ case 'seed':
     $r=$service->mutate($seller,'create',$order->reference(),$p['version'],(string)Str::uuid(),true);
     file_put_contents($f,json_encode(['id'=>$r['invoice_id'],'reference'=>$order->reference(),'seller'=>$seller->name,'buyer'=>$buyer->name],JSON_THROW_ON_ERROR));
     file_put_contents($b,json_encode(snapshot(),JSON_THROW_ON_ERROR));
+    file_put_contents($login,json_encode(['highwater'=>(int)DB::table('email_deliveries')->max('id')],JSON_THROW_ON_ERROR));
     echo "SYNTHETIC_ISSUANCE_FIXTURE=PASS\n";
+    break;
+case 'baseline':
+    $prior=json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR);
+    $boundary=json_decode(file_get_contents($login),true,512,JSON_THROW_ON_ERROR);
+    demand(isset($boundary['highwater'])&&is_int($boundary['highwater']),'Login baseline already consumed or invalid.');
+    $after=snapshot();
+    $changes=array_keys(array_filter($after,fn($hash,$table)=>!isset($prior[$table])||$hash!==$prior[$table],ARRAY_FILTER_USE_BOTH));
+    echo 'LOGIN_PROTECTED_TABLE_DIFF='.json_encode($changes,JSON_THROW_ON_ERROR).PHP_EOL;
+    demand(array_diff($changes,['email_deliveries'])===[],'Unexpected protected table changed during login: '.implode(',',$changes));
+    $old=DB::table('email_deliveries')->where('id','<=',$boundary['highwater'])->orderBy('id')->get();
+    demand(hash_equals($prior['email_deliveries'],hash('sha256',$old->toJson())),'Existing email records changed during login.');
+    $new=DB::table('email_deliveries')->where('id','>',$boundary['highwater'])->orderBy('id')->get();
+    $ids=User::query()->whereIn('email',array_map(fn($role)=>'invoice-browser.'.$role.'@example.test',['seller','buyer','outsider','admin']))->pluck('id')->map(fn($id)=>(int)$id)->all();
+    demand($new->count()<=4 && $new->pluck('user_id')->unique()->count()===$new->count(),'Unexpected login email count.');
+    foreach($new as $row) {
+        demand($row->event==='account.sign_in' && in_array((int)$row->user_id,$ids,true)
+            && $row->status==='queued' && $row->sent_at===null && $row->email_campaign_id===null,'Unexpected login email record.');
+    }
+    echo 'SYNTHETIC_LOGIN_EMAILS_QUEUED='.$new->count().PHP_EOL;
+    file_put_contents($b,json_encode($after,JSON_THROW_ON_ERROR));
+    unlink($login);
+    echo "ISSUANCE_POST_LOGIN_BASELINE=PASS\n";
     break;
 case 'verify':
     $fixture=json_decode(file_get_contents($f),true,512,JSON_THROW_ON_ERROR);
     $i=MarketplaceInvoice::query()->where('public_id',$fixture['id'])->sole();
     demand($i->status==='issued' && $i->revision===2 && preg_match('/^inv-[1-9][0-9]{9}$/D',$i->invoice_number)===1,'Issue state mismatch.');
-    demand(snapshot()===json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR),'Protected commerce records changed.');
+    demand(!is_file($login),'Post-login baseline missing.');
+    $before=json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR);$after=snapshot();
+    $diff=array_keys(array_filter($after,fn($hash,$table)=>!isset($before[$table])||$hash!==$before[$table],ARRAY_FILTER_USE_BOTH));
+    demand($before===$after,'Protected commerce records changed: '.implode(',',$diff));
     $reservation=DB::table('marketplace_invoice_number_reservations')->where('marketplace_invoice_id',$i->id)->sole();
     $sealed=\App\Models\MarketplaceInvoiceSnapshot::query()->where('marketplace_invoice_id',$i->id)->sole();
     $d=json_decode($sealed->payload,true,512,JSON_THROW_ON_ERROR);
@@ -71,7 +98,10 @@ case 'verify-void':
     $fixture=json_decode(file_get_contents($f),true,512,JSON_THROW_ON_ERROR);
     $i=MarketplaceInvoice::query()->where('public_id',$fixture['id'])->sole();
     demand($i->status==='void'&&$i->revision===3,'Void state mismatch.');
-    demand(snapshot()===json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR),'Protected commerce changed.');
+    demand(!is_file($login),'Post-login baseline missing.');
+    $before=json_decode(file_get_contents($b),true,512,JSON_THROW_ON_ERROR);$after=snapshot();
+    $diff=array_keys(array_filter($after,fn($hash,$table)=>!isset($before[$table])||$hash!==$before[$table],ARRAY_FILTER_USE_BOTH));
+    demand($before===$after,'Protected commerce changed: '.implode(',',$diff));
     $v=\App\Models\MarketplaceInvoiceVoid::query()->where('marketplace_invoice_id',$i->id)->sole();
     demand($v->reason==='សេវាកម្ម 服务 บริการ Dịch vụ — Synthetic correction','Void reason mismatch.');
     $original=\App\Models\MarketplaceInvoiceDocument::query()->where('marketplace_invoice_id',$i->id)->where('kind','original')->sole();

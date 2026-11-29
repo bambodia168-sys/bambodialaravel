@@ -6,7 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-function demand(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
+function demand(bool $ok,string $message): void { if (!$ok) {fwrite(STDERR,$message.PHP_EOL);exit(1);} }
 demand(getenv('GITHUB_ACTIONS')==='true' && getenv('INVOICE_BROWSER_ISOLATED')==='1'
     && getenv('APP_ENV')==='testing' && getenv('DB_HOST')==='127.0.0.1'
     && getenv('DB_DATABASE')==='bambodia_invoice_browser' && getenv('DB_URL')===''
