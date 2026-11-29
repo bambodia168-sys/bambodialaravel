@@ -1,0 +1,123 @@
+name: Bambodia Native Invoice Lifecycle Foundation Acceptance
+
+on:
+  push:
+    branches: [feature/mcp-phase4f2a-random-invoice-foundation-20261129]
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      INVOICES_ENABLED: 'false'
+      INVOICES_DRAFT_WRITES_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, fileinfo, xml, curl, zip, xmlwriter
+          coverage: none
+      - name: Locked dependencies and disposable config
+        run: |
+          set -Eeuo pipefail
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan config:clear
+      - name: PHP syntax
+        run: |
+          set -Eeuo pipefail
+          for path in config/invoice_lifecycle.php database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php app/Support/Invoices/InvoiceNumberAllocator.php app/Models/MarketplaceInvoice{NumberReservation,Snapshot,Document,Void,Outbox}.php tests/Feature/InvoiceLifecycleFoundationTest.php tests/Support/InvoiceLifecycleFixture.php support/bambodia-phase4f2a-isolated-acceptance.php; do
+            php -l "$path"
+          done
+      - name: Isolated lifecycle and Phase 4E regression tests
+        run: php artisan test --filter='InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Existing commerce and project regressions
+        run: |
+          set -Eeuo pipefail
+          npm install --ignore-scripts
+          npm run build
+          php artisan test --filter='CommerceWorkspacesTest|CommercePaymentsTest|CreatorStudioAnalyticsTest|CustomerAccountOverviewTest|McpCommerceReadToolsTest|McpProjectReadToolsTest|McpProjectWriteToolsTest'
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: invoice-fixture-root-only
+          MYSQL_DATABASE: bambodia_invoice_acceptance
+          MYSQL_USER: invoice_acceptance
+          MYSQL_PASSWORD: invoice-fixture-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: bambodia_invoice_acceptance
+      DB_USERNAME: invoice_acceptance
+      DB_PASSWORD: invoice-fixture-only
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      INVOICES_ENABLED: 'false'
+      INVOICES_DRAFT_WRITES_ENABLED: 'false'
+      PHASE4F_ISOLATED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, fileinfo, xml, curl, zip, xmlwriter
+          coverage: none
+      - name: Disposable database identity and dependencies
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_invoice_acceptance
+          test -z "$DB_URL"
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan config:clear
+          php -r '$p=new PDO("mysql:host=127.0.0.1;port=3306;dbname=bambodia_invoice_acceptance",getenv("DB_USERNAME"),getenv("DB_PASSWORD")); if($p->query("SELECT DATABASE()")->fetchColumn()!=="bambodia_invoice_acceptance")exit(1);'
+      - name: Upgrade exact Phase 4E schema and independent allocator races
+        run: |
+          set -Eeuo pipefail
+          MIGRATION=database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php
+          HOLD=$(mktemp -d)
+          mv "$MIGRATION" "$HOLD/migration.php"
+          trap 'if test -f "$HOLD/migration.php"; then mv "$HOLD/migration.php" "$MIGRATION"; fi; rmdir "$HOLD"' EXIT
+          php artisan migrate --force --no-interaction
+          mv "$HOLD/migration.php" "$MIGRATION"
+          php support/bambodia-phase4f2a-isolated-acceptance.php upgrade
+      - name: Isolated lifecycle and Phase 4E regression tests
+        run: |
+          set -Eeuo pipefail
+          php artisan migrate:fresh --force --no-interaction
+          php artisan test --filter='InvoiceLifecycleFoundationTest|InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
