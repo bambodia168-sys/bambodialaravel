@@ -86,6 +86,29 @@ final class NativeInvoiceFoundationTest extends TestCase
         $this->assertDatabaseCount('mcp_invoice_operations',0);
     }
 
+    public function test_read_only_empty_native_interfaces_and_all_write_routes_remain_closed(): void
+    {
+        [$seller,$buyer,$order]=$this->fixture();
+        $this->enable(false);
+        $before=$this->snapshot();
+        $missing=(string)Str::uuid();
+        $this->actingAs($seller)->get(route('studio.invoices.index'))->assertOk()
+            ->assertHeader('Cache-Control','no-store, private')
+            ->assertSee('Sales invoices')->assertSee('No invoices found.')->assertDontSee('New invoice draft');
+        $this->get(route('studio.invoices.show',$missing))->assertNotFound();
+        $this->get(route('studio.invoices.preview',['order_reference'=>$order->reference()]))->assertNotFound();
+        $this->postJson(route('studio.invoices.store'),[])->assertNotFound();
+        $this->patchJson(route('studio.invoices.update',$missing),[])->assertNotFound();
+        $this->postJson(route('studio.invoices.discard',$missing),[])->assertNotFound();
+        $this->actingAs($buyer)->get(route('account.invoices.index'))->assertOk()
+            ->assertHeader('Cache-Control','no-store, private')
+            ->assertSee('My invoices')->assertSee('No invoices found.')->assertDontSee('New invoice draft');
+        $this->get(route('account.invoices.show',$missing))->assertNotFound();
+        $this->assertSame($before,$this->snapshot());
+        foreach(['marketplace_invoices','marketplace_invoice_items','mcp_invoice_operations'] as $table)
+            $this->assertDatabaseCount($table,0);
+    }
+
     public function test_private_native_ui_draft_snapshot_and_owner_boundaries(): void
     {
         $this->enable();
