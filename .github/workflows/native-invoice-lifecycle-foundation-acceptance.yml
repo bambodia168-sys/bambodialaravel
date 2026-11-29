@@ -53,6 +53,14 @@ jobs:
           python3 support/operator/bambodia-phase4f7a-audit.py --self-test app/Models/AuditEvent.php
           python3 support/operator/verify-phase4f7a-package.py
           echo PHASE4F7A_OPERATOR_PACKAGE_STATIC=PASS
+      - name: HTTP bearer concurrency operator package static acceptance
+        run: |
+          set -Eeuo pipefail
+          bash -n support/operator/bambodia-phase4f8a-isolated-http.sh
+          php -l support/operator/BambodiaPhase4F8AHttpConcurrency.php
+          php -l support/operator/bambodia-phase4f8a-http-router.php
+          python3 support/operator/verify-phase4f8a-package.py
+          echo PHASE4F8A_PACKAGE_STATIC=PASS
       - name: Additive MCP controller and scope acceptance
         run: |
           set -Eeuo pipefail
