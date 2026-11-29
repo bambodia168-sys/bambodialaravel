@@ -14,7 +14,7 @@ ACCEPTED_BACKUP_SHA="39eeea3b32eb734985db9f7a2af200e1c0a7b570ed03e1d3028ba933f0b
 CONTROLLER="app/Http/Controllers/Api/BambodiaMcpController.php"
 ENV={"PATH":"/usr/bin:/bin","HOME":"/root"}
 PROTECTED=(".env","storage/oauth-private.key","storage/oauth-public.key")
-COMPANIONS=("bambodia-phase4e6-deploy.py","bambodia-phase4e6-file-transaction.py","bambodia-phase4e6-fpm-release-probe.php","bambodia-phase4e6-cli-expectation.php","bambodia-phase4e6-release-db.php","bambodia-phase4e6-schema-post.php","bambodia-phase4e6-schema-preflight.php")
+COMPANIONS=("bambodia-phase4e6-deploy.py","bambodia-phase4e6-file-transaction.py","bambodia-phase4e6-fpm-release-probe.php","bambodia-phase4e6-cli-expectation.php","bambodia-phase4e6-release-db.php","bambodia-phase4e6-schema-post.php","bambodia-phase4e6-schema-preflight.php","bambodia-phase4e6-deployment-rehearsal.sh","bambodia-phase4e6-migration-rehearsal.php")
 def private(p,mode):
     need(p.resolve()==p and not p.is_symlink() and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==mode,"PRIVATE_PATH:"+str(p))
 def run(args,**kwargs):
@@ -80,7 +80,7 @@ def fcgi(script,nonce):
     need(b"Status: 409" not in head and b"Status: 404" not in head,"FCGI_STATUS")
     return json.loads(body)
 def fpm():
-    expected=json.loads(php("bambodia-phase4e6-cli-expectation.php"))
+    expected=json.loads(subprocess.check_output(["setpriv","--reuid=1000","--regid=1000","--clear-groups","--no-new-privs","env","-i","PATH=/usr/bin:/bin","HOME=/tmp",PHP,"-d","display_errors=0","-d","log_errors=0"],input=(DIR/"bambodia-phase4e6-cli-expectation.php").read_bytes(),cwd=LIVE))
     controller=blob(T["read"](LIVE/CONTROLLER));need(controller in PINS[CONTROLLER],"FPM_CONTROLLER_PIN")
     nonce=secrets.token_hex(32)
     with tempfile.TemporaryDirectory(prefix="bambodia-fpm-review.",dir="/var/tmp") as tmp:
@@ -128,6 +128,11 @@ def gate(auth_path):
     lines=set(evidence.read_text().splitlines())
     for line in ("BACKUP_DIRECTORY="+str(backup),"BACKUP_MANIFEST_SHA256="+a["fresh_backup_manifest"],"RESTORED_ROW_COUNTS=111/111","PRIVATE_DATABASE_RESTORATION=PASS","PRIVATE_RESTORE_RUNTIME_REMOVED=YES","PHASE4E6A7C_ISOLATED_RESTORE=PASS"):
         need(line in lines,"RESTORE_EVIDENCE_MARKER")
+    rehearsal=pathlib.Path(a["host_rehearsal_evidence"]);private(rehearsal,0o600)
+    need(sha(T["read"](rehearsal))==a["host_rehearsal_sha256"] and 0<=time.time()-rehearsal.stat().st_mtime<=604800,"HOST_REHEARSAL_EVIDENCE")
+    lines=set(rehearsal.read_text().splitlines())
+    for line in ("FILE_TRANSACTION_APPLIED=20/20","FILE_TRANSACTION_ROLLBACK=PASS","EXACT_TARGET_MIGRATION=PASS","EXISTING_FIXTURE_ROW_DIGESTS_PRESERVED=PASS","DESTRUCTIVE_DOWN_REFUSED=PASS","PHASE4E6A8_HOST_DEPLOYMENT_REHEARSAL=PASS","ROLLBACK_REGISTRY=38 READ=25 WRITE=13","ISOLATED_RUNTIME_AND_EPHEMERAL_KEYS_REMOVED=YES"):
+        need(line in lines,"HOST_REHEARSAL_MARKER")
     check_ci(a)
     return a
 def baseline():
@@ -137,9 +142,8 @@ def baseline():
     print(php("bambodia-phase4e6-release-db.php","privileges").decode(),end="",flush=True)
     return fpm()
 def typed(value):
-    with open("/dev/tty","r+") as t:
-        t.write("Type "+value+" to authorize this exact action: ");t.flush()
-        need(t.readline().rstrip("\n")==value,"INTERACTIVE_AUTHORIZATION")
+    with open("/dev/tty","w") as t: t.write("Type "+value+" to authorize this exact action: ");t.flush()
+    with open("/dev/tty","r") as t: need(t.readline().rstrip("\n")==value,"INTERACTIVE_AUTHORIZATION")
 def artisan(args,log):
     # No environment secrets inherited; never run application commands as root.
     with log.open("xb") as out:
@@ -180,7 +184,7 @@ def rollback(work):
     verify_old_source("candidate");cfg=fpm()
     original=json.loads(T["read"](work/"protected.json"))
     need(protected()==original,"PROTECTED_FILE_DRIFT")
-    typed("ROLLBACK CODE ONLY "+T["STAGE_SHA"][:12])
+    typed("ROLLBACK CODE ONLY DRAINED "+T["STAGE_SHA"][:12])
     need(fpm()==cfg and protected()==original,"ROLLBACK_PREFLIGHT_DRIFT")
     T["rollback"](LIVE,STAGE,work/"files",PINS)
     artisan(["view:clear","--no-interaction","--no-ansi"],work/("rollback-view-"+str(time.time_ns())+".log"))

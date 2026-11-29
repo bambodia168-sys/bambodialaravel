@@ -81,6 +81,8 @@ jobs:
           php -l support/operator/bambodia-phase4e6-fpm-release-probe.php
           php -l support/operator/bambodia-phase4e6-cli-expectation.php
           php -l support/operator/bambodia-phase4e6-release-db.php
+          php -l support/operator/bambodia-phase4e6-migration-rehearsal.php
+          bash -n support/operator/bambodia-phase4e6-deployment-rehearsal.sh
       - name: Invoice isolated tests
         run: php artisan test --filter='InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
       - uses: actions/setup-node@v4

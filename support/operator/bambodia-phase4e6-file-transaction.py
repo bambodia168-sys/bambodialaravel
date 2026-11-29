@@ -60,6 +60,7 @@ def verify(root,pins,phase):
 def metadata(p):
     s=p.stat()
     need(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and not s.st_mode&0o7000,"UNSAFE_METADATA")
+    need(not os.listxattr(p),"EXTENDED_ATTRIBUTES_REVIEW:"+str(p))
     return [s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode)]
 def sync_dir(p):
     fd=os.open(p,os.O_RDONLY|os.O_DIRECTORY)
@@ -90,6 +91,7 @@ def prepare(root,journal,pins):
             parent=target.parent
             while not parent.exists(): parent=parent.parent
             need(parent.is_dir(),"PARENT_TYPE")
+            need("system.posix_acl_default" not in os.listxattr(parent),"DEFAULT_ACL_REVIEW:"+p)
             st=parent.stat(); record["files"][p]=[st.st_uid,st.st_gid,0o644]
     save_journal(journal,record)
     return record

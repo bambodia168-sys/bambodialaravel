@@ -13,6 +13,9 @@ try {
     (new \Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables)->bootstrap($app);
     (new \Illuminate\Foundation\Bootstrap\LoadConfiguration)->bootstrap($app);
     $c=$app['config'];$db=$c->get('database.default');$d=$c->get('database.connections.'.$db,[]);
+    if(!function_exists('posix_geteuid')||posix_geteuid()!==1000)exit(93);
+    foreach(['host'=>['DB_HOST','127.0.0.1'],'port'=>['DB_PORT','3306'],'database'=>['DB_DATABASE',''],'username'=>['DB_USERNAME',''],'unix_socket'=>['DB_SOCKET',''],'password'=>['DB_PASSWORD','']] as $k=>[$envKey,$default])
+        if((string)($d[$k]??'')!==(string)($raw[$envKey]??$default))exit(94);
     $identity=hash('sha256',json_encode([$db,$d['host']??null,$d['port']??null,$d['database']??null,$d['username']??null,$d['unix_socket']??null],JSON_THROW_ON_ERROR));
     if($db!=='mysql'||!empty($d['url'])||$c->get('app.env')!=='production'||$c->get('app.debug')!==false||$c->get('mcp.production_enabled')!==true||$c->get('mcp.production_writes_enabled')!==true||$c->get('commerce.enabled')!==true||$c->get('invoices.enabled',false)!==false||$c->get('invoices.draft_writes_enabled',false)!==false||$app->configurationIsCached()||!is_string($c->get('app.key'))||$c->get('app.key')==='')exit(92);
     echo json_encode([
