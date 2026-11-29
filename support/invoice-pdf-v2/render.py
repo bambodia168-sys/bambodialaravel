@@ -37,6 +37,9 @@ def main():
     os.environ["FONTCONFIG_PATH"] = str(ROOT)
     import cairo
     import gi
+    import pikepdf
+    if pikepdf.__version__ != '8.7.1':
+        raise ValueError('unapproved PDF metadata runtime')
     gi.require_version("Pango", "1.0")
     gi.require_version("PangoCairo", "1.0")
     from gi.repository import Pango, PangoCairo
@@ -67,6 +70,11 @@ def main():
     surface.set_metadata(cairo.PDFMetadata.MOD_DATE, d["issued_at"])
     surface.set_metadata(cairo.PDFMetadata.TITLE, "Bambodia invoice " + d["invoice_number"])
     cr = cairo.Context(surface)
+    # Cairo shapes visual glyphs correctly, but some Khmer pre-base vowels
+    # are extracted in visual rather than logical order. Delimit each
+    # non-ASCII field for a safe, exact ActualText mapping below.
+    logical_fields=[]
+    cr.tag_begin('Document')
     navy=(.12,.23,.42); ink=(.12,.17,.24); muted=(.35,.42,.50); pale=(.94,.96,.98)
     def rect(x,y,w,h,color):
         cr.set_source_rgb(*color); cr.rectangle(x,y,w,h); cr.fill()
@@ -88,7 +96,13 @@ def main():
         _,logical=l.get_extents()
         return l,logical.height/Pango.SCALE
     def draw(l,x,y,color=ink):
+        value=l.get_text()
+        marked=not value.isascii()
+        if marked:
+            logical_fields.append(value)
+            cr.tag_begin("Span")
         cr.move_to(x,y);cr.set_source_rgb(*color);PangoCairo.show_layout(cr,l)
+        if marked: cr.tag_end("Span")
     def text(value,x,y,w,size=11,bold=False,right=False,color=ink):
         l,h=layout(value,w,size,bold,right);draw(l,x,y,color);return h
     rect(0,0,595.28,841.89,(1,1,1));rect(36,38,523,4,navy)
@@ -131,8 +145,49 @@ def main():
     text("Payment is managed separately through the linked marketplace order.",36,y+16,523,10,color=muted)
     text("Original document information is frozen at issuance.",36,y+32,523,10,color=muted)
     rect(36,780,523,1,(.82,.85,.89));text("bambodia.com",36,792,250,9,color=muted);text("1 / 1",450,792,109,9,right=True,color=muted)
+    cr.tag_end("Document")
     cr.show_page();surface.finish()
-    data=out.getvalue()
+    # Only parse the bounded PDF we just generated, never an uploaded PDF.
+    # Use the structured QPDF writer; no string interpolation into PDF syntax.
+    if logical_fields:
+        with pikepdf.Pdf.open(io.BytesIO(out.getvalue())) as pdf:
+            if len(pdf.pages)!=1: raise ValueError("unexpected page count")
+            page=pdf.pages[0]
+            instructions=[]
+            stack=[]
+            seen=[]
+            for operands,operator in pikepdf.parse_content_stream(page):
+                op=str(operator)
+                if op=="BDC":
+                    props=operands[1]
+                    if (str(operands[0])=="/Span" and isinstance(props,pikepdf.Dictionary)
+                            and "/MCID" in props):
+                        if len(seen)>=len(logical_fields) or any(stack):
+                            raise ValueError("unexpected logical text tag")
+                        value=logical_fields[len(seen)]
+                        seen.append(int(props["/MCID"]))
+                        props["/ActualText"]=pikepdf.String(value)
+                        stack.append(True)
+                    else:
+                        # Avoid a nested Cairo cluster-level ActualText
+                        # overriding our exact field-level logical text.
+                        if any(stack) and isinstance(props,pikepdf.Dictionary) and "/ActualText" in props:
+                            del props["/ActualText"]
+                        stack.append(False)
+                elif op=="BMC":
+                    stack.append(False)
+                elif op=="EMC":
+                    if not stack: raise ValueError("invalid marked content")
+                    stack.pop()
+                instructions.append((operands,operator))
+            if stack or len(seen)!=len(logical_fields) or len(set(seen))!=len(seen):
+                raise ValueError("incomplete logical text mapping")
+            page.Contents=pdf.make_stream(pikepdf.unparse_content_stream(instructions))
+            final=io.BytesIO()
+            pdf.save(final,deterministic_id=True,force_version="1.4")
+            data=final.getvalue()
+    else:
+        data=out.getvalue()
     if not data.startswith(b"%PDF-1.4") or len(data)>MAX: raise ValueError("invalid artifact")
     sys.stdout.buffer.write(data)
 
