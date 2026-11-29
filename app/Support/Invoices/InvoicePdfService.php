@@ -64,12 +64,12 @@ final class InvoicePdfService
                 })->orderBy('id')->lockForUpdate()->first();
             if(!$row)return null;
             if($row->attempts>=self::MAX_ATTEMPTS){
-                $row->forceFill(['state'=>'failed','lease_token'=>null,'leased_until'=>null,'last_error_code'=>'retry_exhausted'])->saveOrFail();
+                if(!$row->forceFill(['state'=>'failed','lease_token'=>null,'leased_until'=>null,'last_error_code'=>'retry_exhausted'])->save())throw new RuntimeException('Outbox exhaustion persistence failed.');
                 return ['exhausted'=>true];
             }
             $token=(string)Str::uuid();
-            $row->forceFill(['state'=>'leased','attempts'=>$row->attempts+1,'lease_token'=>$token,
-                'leased_until'=>$now->copy()->addSeconds(self::LEASE_SECONDS),'last_error_code'=>null])->saveOrFail();
+            if(!$row->forceFill(['state'=>'leased','attempts'=>$row->attempts+1,'lease_token'=>$token,
+                'leased_until'=>$now->copy()->addSeconds(self::LEASE_SECONDS),'last_error_code'=>null])->save())throw new RuntimeException('Outbox lease persistence failed.');
             return ['id'=>$row->id,'invoice_id'=>$row->marketplace_invoice_id,'token'=>$token];
         },3);
         if(!$claim)return 'idle';

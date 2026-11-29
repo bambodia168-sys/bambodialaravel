@@ -55,7 +55,7 @@ final class InvoicePdfRenderer
         $text(390,758,22,'INVOICE',true);
         $text(390,740,12,$d['invoice_number'],true);
         $text(36,709,10,'SEALED DOCUMENT | NOT A TAX INVOICE',true);
-        $rect(36,504,523,185,'0.95 0.96 0.98');
+        $rect(36,490,523,199,'0.95 0.96 0.98');
         $text(48,672,10,'ISSUED BY (DISPLAY NAME)',true);
         $text(310,672,10,'BILL TO (DISPLAY NAME)',true);
         $block(48,655,$d['issuer']['display_name'],23,12);

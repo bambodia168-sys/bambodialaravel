@@ -25,6 +25,7 @@ final class InvoicePdfStorage
         if(config('filesystems.disks.'.self::DISK.'.driver')!=='local' || is_link($root)
             || (is_dir($root) && realpath($root)!==$root)) throw new RuntimeException('Unsafe invoice storage.');
         if($create && !is_dir($root) && !@mkdir($root,0700,true) && !is_dir($root)) throw new RuntimeException('Invoice storage unavailable.');
+        if(realpath($root)!==$root) throw new RuntimeException('Unsafe invoice storage root.');
         $dir=$root.'/'.dirname($key);
         if(is_link($dir)) throw new RuntimeException('Unsafe invoice directory.');
         if($create && !is_dir($dir) && !@mkdir($dir,0700) && !is_dir($dir)) throw new RuntimeException('Invoice storage unavailable.');
