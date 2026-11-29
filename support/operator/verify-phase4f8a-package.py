@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     again=Path(tmp)/"derived-again.php"
     replay=subprocess.run([sys.executable,str(gen),str(old),str(again)],capture_output=True,check=True)
     need(replay.stdout.strip()==b"PHASE4F8A_DERIVED_HARNESS=PASS" and again.read_bytes()==new.read_bytes(),"Nondeterministic generation")
+    print("PHASE4F8A_GENERATION_DETERMINISTIC=PASS",flush=True)
     text=new.read_text()
     need("use BambodiaPhase4F8AHttpConcurrency;" in text and "$this->refreshFixtureDatabase();" not in text,"Derived test not isolated")
     need("migrate:fresh" in text,"Fixture reset missing")
@@ -32,5 +33,9 @@ with tempfile.TemporaryDirectory() as tmp:
     need(subprocess.run([sys.executable,str(gen),str(bad),str(Path(tmp)/"refused.php")],capture_output=True).returncode!=0,"Generator accepted drift")
     need(not (Path(tmp)/"refused.php").exists(),"Unexpected output")
 subprocess.run(["php","-l",str(op.parent/"bambodia-phase4f8a-curl-check.php")],check=True)
-subprocess.run(["php",str(op.parent/"bambodia-phase4f8a-curl-check.php"),"--require-both"],check=True)
+result=subprocess.run(["php",str(op.parent/"bambodia-phase4f8a-curl-check.php"),"--require-both"],stdout=subprocess.PIPE,text=True)
+print(result.stdout,end="",flush=True)
+result.check_returncode()
+for marker in ("HTTP_CURL_FAIL_CLOSED","HTTP_CURL_MODERN","HTTP_CURL_LEGACY","HTTP_CURL_NATIVE_FALSE_REFUSED","HTTP_CURL_INVALID_KEY_REFUSED","HTTP_CURL_NON_HTTP_BLOCKED","HTTP_CURL_OPTION_FAILURE_REFUSED","HTTP_CURL_COMPATIBILITY"):
+    need(result.stdout.splitlines().count(marker+"=PASS")==1,"Missing or duplicate cURL marker: "+marker)
 print("PHASE4F8A_PACKAGE_PINS=PASS")
