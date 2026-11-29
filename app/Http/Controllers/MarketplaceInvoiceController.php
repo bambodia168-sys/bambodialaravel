@@ -65,7 +65,7 @@ final class MarketplaceInvoiceController extends Controller
             }
             return $this->page('show',['studio'=>$studio,'invoice'=>$detail,'document'=>$document,
                 'voidHistory'=>$voidHistory,
-                'deliveryHistory'=>$studio && $document?$this->deliveries->history($invoice):[],
+                'deliveryHistory'=>$studio && $document?$this->deliveries->history($request->user(),$invoice):[],
                 'canReviewDelivery'=>$studio && $document && InvoiceDeliveryService::enabled()
                     && $this->pdfs->available($invoice,$detail['status']==='void'?'void':'original'),
                 'canReviewVoid'=>$studio && $document && $detail['status']==='issued' && InvoiceVoidService::enabled()

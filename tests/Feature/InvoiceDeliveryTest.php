@@ -44,7 +44,7 @@ final class InvoiceDeliveryTest extends TestCase
     {
         return MarketplaceInvoiceOutbox::query()->where('kind','like','delivery.%')->sole();
     }
-    private function protected():array
+    private function protectedRecords():array
     {
         return array_diff_key(Fixture::protectedRecords(),array_flip(['mcp_invoice_operations','audit_events','account_notifications']));
     }
@@ -55,7 +55,7 @@ final class InvoiceDeliveryTest extends TestCase
         $review=route('studio.invoices.delivery-review',$i->public_id);$post=route('studio.invoices.deliver',$i->public_id);
         $this->assertFalse(config('invoice_lifecycle.delivery_enabled'));$this->assertFalse(config('invoice_lifecycle.delivery_worker_enabled'));
         $this->actingAs($i->issuer)->get($review)->assertNotFound();$this->assertSame('disabled',$s->runOne());
-        $this->enable();$before=$this->protected();
+        $this->enable();$before=$this->protectedRecords();
         $this->get($review)->assertOk()->assertSee('name="confirm" value="1" required',false)->assertHeader('Cache-Control','no-store, private');
         $a=$this->args($i);
         $this->postJson($post,[...$a,'recipient'=>'other@example.test'])->assertUnprocessable();
@@ -74,7 +74,7 @@ final class InvoiceDeliveryTest extends TestCase
         $this->assertSame('/account/invoices/'.$i->public_id,$n->target_path);
         $this->assertSame('invoice.delivery.original',$n->event);
         $this->assertSame(1,DB::table('audit_events')->where('event','invoice.delivery.accepted')->count());
-        $this->assertSame(array_diff_key($before,['users'=>true]),array_diff_key($this->protected(),['users'=>true]));
+        $this->assertSame(array_diff_key($before,['users'=>true]),array_diff_key($this->protectedRecords(),['users'=>true]));
         $this->get(route('studio.invoices.show',$i->public_id))->assertOk()->assertSee('Accepted by mail transport');
         $this->actingAs($i->recipient)->get(route('account.invoices.show',$i->public_id))->assertOk()->assertDontSee('Review delivery');
         $this->assertCount(1,Mail::mailer()->getSymfonyTransport()->messages());

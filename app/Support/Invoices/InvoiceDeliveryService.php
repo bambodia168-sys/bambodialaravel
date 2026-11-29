@@ -94,7 +94,8 @@ final class InvoiceDeliveryService
             $prior=DB::table('mcp_invoice_operations')->where('actor_id',$seller->id)->where('request_id',$requestId)->lockForUpdate()->first();
             if($prior){
                 abort_unless($prior->tool===self::EVENT&&$prior->resource_reference===$id&&hash_equals($prior->payload_digest,$digest),409);
-                return [...json_decode($prior->result,true,512,JSON_THROW_ON_ERROR),'replayed'=>true];
+                $result=json_decode($prior->result,true,512,JSON_THROW_ON_ERROR);ksort($result);
+                return [...$result,'replayed'=>true];
             }
             $seq=$this->sequence($c);
             abort_unless(hash_equals($this->versionFor($c,$seq),$version),409,'Document or recipient changed. Review again.');
@@ -104,7 +105,7 @@ final class InvoiceDeliveryService
                 'dedupe_key'=>$this->dedupe($id,$kind,$seq),'payload'=>json_encode($payload,JSON_THROW_ON_ERROR),
                 'state'=>'pending','attempts'=>0,'available_at'=>now()])->save())throw new RuntimeException('Delivery intent persistence failed.');
             $audit=$this->audit(self::EVENT,$seller);
-            $result=['invoice_id'=>$id,'kind'=>$kind,'sequence'=>$seq,'delivery_id'=>(int)$out->id,'request_id'=>$requestId,'audit_id'=>$audit];
+            $result=['invoice_id'=>$id,'kind'=>$kind,'sequence'=>$seq,'delivery_id'=>(int)$out->id,'request_id'=>$requestId,'audit_id'=>$audit];ksort($result);
             DB::table('mcp_invoice_operations')->insert(['actor_id'=>$seller->id,'request_id'=>$requestId,'tool'=>self::EVENT,
                 'resource_reference'=>$id,'payload_digest'=>$digest,'audit_event_id'=>$audit,
                 'result'=>json_encode($result,JSON_THROW_ON_ERROR),'created_at'=>now()]);
@@ -212,10 +213,11 @@ final class InvoiceDeliveryService
     }
 
     // Called only after existing participant detail authorization, in the same transaction.
-    public function history(string $id):array
+    public function history(User $actor,string $id):array
     {
         if(!self::enabled())return [];
-        return MarketplaceInvoiceOutbox::query()->whereHas('invoice',fn($q)=>$q->where('public_id',$id))
+        $hint=$this->policy->scoped($actor,true)->where('public_id',$id)->firstOrFail();
+        return MarketplaceInvoiceOutbox::query()->where('marketplace_invoice_id',$hint->id)
             ->whereIn('kind',self::KINDS)->orderByDesc('id')->limit(6)->get()
             ->map(fn($r)=>['kind'=>$r->kind,'state'=>$r->state,'requested_at'=>$r->created_at?->toIso8601String(),
                 'completed_at'=>$r->completed_at?->toIso8601String(),'attempts'=>$r->attempts])->all();

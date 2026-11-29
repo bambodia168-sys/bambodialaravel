@@ -29,7 +29,7 @@ final class InvoiceDeliveryCopy
     {
         $base=rtrim((string)config('app.url'),'/');
         $parts=parse_url($base);
-        $valid=is_array($parts)&&isset($parts['scheme'],$parts['host'])&&!isset($parts['user'],$parts['pass'],$parts['query'],$parts['fragment'])
+        $valid=is_array($parts)&&isset($parts['scheme'],$parts['host'])&&!array_intersect(array_keys($parts),['user','pass','query','fragment'])
             && !isset($parts['path']) && !preg_match('/[\x00-\x20\x7f\\\\]/',$base)
             && ($parts['scheme']==='https'||(app()->environment('testing')&&$parts['scheme']==='http'&&in_array($parts['host'],['127.0.0.1','localhost'],true)));
         if(!$valid||!Str::isUuid($id))throw new RuntimeException('Invalid private invoice URL.');
