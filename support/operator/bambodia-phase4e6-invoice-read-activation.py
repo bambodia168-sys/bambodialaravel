@@ -81,6 +81,7 @@ def load():
     S=runpy.run_path(str(src))
     for n,pin in S["OPERATOR_PINS"].items():
         p=OP/n;private(p,0o600);need(blob(p.read_bytes())==pin,"OPERATOR_PIN:"+n)
+    private(JOURNAL/"protected.json",0o600)
     D=runpy.run_path(str(OP/"bambodia-phase4e6-deploy.py"))
     return S,D
 def common(S,D,original,expected_env):
@@ -135,7 +136,7 @@ def schema(D,enabled):
     print(out,end="",flush=True)
 def prepare(S,D):
     T=D["T"];original=json.loads(T["read"](JOURNAL/"protected.json"))
-    old=T["read"](ROOT/".env");new=candidate(old)
+    old=T["read"](ROOT/".env");need(sha(old)==original[".env"][0],"ACCEPTED_ENVIRONMENT_DRIFT");new=candidate(old)
     common(S,D,original,old);semantic(old,new);schema(D,False);cfg=config_check(D,False)
     work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-invoice-read-config.",dir="/root"))
     print("PRIVATE_CONFIGURATION_JOURNAL="+str(work),flush=True)
@@ -162,7 +163,7 @@ def plan(D,work):
     for p in (work/"environment.before",work/"plan.json"):private(p,0o600)
     st=json.loads(T["read"](work/"plan.json"));old=T["read"](work/"environment.before");new=candidate(old)
     need(sha(old)==st["before_sha256"] and sha(new)==st["after_sha256"],"PLAN_HASH")
-    need(st["original"]==json.loads(T["read"](JOURNAL/"protected.json")),"PLAN_ORIGINAL")
+    need(st["original"]==json.loads(T["read"](JOURNAL/"protected.json")) and sha(old)==st["original"][".env"][0],"PLAN_ORIGINAL")
     semantic(old,new)
     return st,old,new
 def approval(D,work,path):
@@ -184,10 +185,13 @@ def switch(S,D,work,auth=None):
     T=D["T"];st,old,new=plan(D,work)
     original=st["original"];meta=original[".env"][1];env=ROOT/".env"
     if auth is None:
-        common(S,D,original,new);schema(D,True);config_check(D,True,st["config"])
+        # Restoration must remain available when the enabled FPM/schema check fails.
+        # Exact bytes, metadata, protected keys and source still must match.
+        common(S,D,original,new)
         D["typed"]("ROLLBACK INVOICE READ "+st["after_sha256"][:12])
         common(S,D,original,new)
         T["atomic"](env,old,meta)
+        print("ORIGINAL_ENVIRONMENT_BYTES_RESTORED=YES",flush=True)
         common(S,D,original,old);config_check(D,False,st["config"]);schema(D,False)
         print("INVOICE_READ_CONFIGURATION_ROLLBACK=PASS\nLIVE_38_TOOL_ACCEPTANCE=REQUIRED",flush=True);return
     approval(D,work,auth);common(S,D,original,old);schema(D,False);config_check(D,False,st["config"])
