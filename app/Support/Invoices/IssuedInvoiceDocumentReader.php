@@ -31,6 +31,7 @@ final class IssuedInvoiceDocumentReader
             // the old view; a lifecycle invoice must never fall back to live data.
             if (!$reservation && !$snapshot && !str_starts_with(strtolower((string)$invoice->invoice_number),'inv-')) return null;
             abort_unless($reservation && $snapshot && $snapshot->schema_version===1
+                && (int)$snapshot->issuer_id===(int)$invoice->issuer_id && (int)$snapshot->recipient_id===(int)$invoice->recipient_id
                 && preg_match('/^inv-[1-9][0-9]{9}$/D',(string)$invoice->invoice_number)
                 && $reservation->invoice_number===$invoice->invoice_number,409,'Issued document requires integrity review.');
             try {

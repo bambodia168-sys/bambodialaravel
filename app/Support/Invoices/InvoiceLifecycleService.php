@@ -133,7 +133,8 @@ final class InvoiceLifecycleService
             $issued=now()->utc()->startOfSecond();
             $payload=$this->json([...$document,'invoice_number'=>$number,'issued_at'=>$issued->toIso8601String()]);
             $snapshot=new MarketplaceInvoiceSnapshot;
-            if (!$snapshot->forceFill(['marketplace_invoice_id'=>$invoice->id,'schema_version'=>self::SCHEMA_VERSION,
+            if (!$snapshot->forceFill(['marketplace_invoice_id'=>$invoice->id,'issuer_id'=>$seller->id,'recipient_id'=>$buyer->id,
+                'schema_version'=>self::SCHEMA_VERSION,
                 'payload'=>$payload,'payload_sha256'=>hash('sha256',$payload),'sealed_at'=>$issued])->save()) throw new \RuntimeException('Invoice snapshot persistence failed.');
 
             if (!$invoice->forceFill(['status'=>'issued','invoice_number'=>$number,'issued_at'=>$issued,

@@ -49,6 +49,9 @@ return new class extends Migration {
             $table->unsignedBigInteger('marketplace_invoice_id')->unique();
             $table->foreign('marketplace_invoice_id','invoice_snapshot_reservation_fk')
                 ->references('marketplace_invoice_id')->on('marketplace_invoice_number_reservations')->restrictOnDelete();
+            // Original ownership is immutable and queryable without decrypting billing data.
+            $table->foreignId('issuer_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('recipient_id')->constrained('users')->restrictOnDelete();
             $table->unsignedSmallInteger('schema_version');
             $table->longText('payload'); // encrypted canonical JSON; never render raw input
             $table->char('payload_sha256',64);

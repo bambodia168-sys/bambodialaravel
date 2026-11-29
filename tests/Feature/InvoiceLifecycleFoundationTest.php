@@ -120,7 +120,7 @@ final class InvoiceLifecycleFoundationTest extends TestCase
         DB::transaction(fn()=>$this->allocator(['inv-4444444444'])->reserve($draft->id));
         $json=json_encode(['number'=>'inv-4444444444','total'=>'25.00','name'=>'synthetic billing identity'],JSON_THROW_ON_ERROR);
         $snapshot=new MarketplaceInvoiceSnapshot;
-        $snapshot->forceFill(['marketplace_invoice_id'=>$draft->id,'schema_version'=>1,'payload'=>$json,
+        $snapshot->forceFill(['marketplace_invoice_id'=>$draft->id,'issuer_id'=>$draft->issuer_id,'recipient_id'=>$draft->recipient_id,'schema_version'=>1,'payload'=>$json,
             'payload_sha256'=>hash('sha256',$json),'sealed_at'=>now()])->save();
         $this->assertSame($json,$snapshot->fresh()->payload);
         $this->assertArrayNotHasKey('payload',$snapshot->toArray());
@@ -141,7 +141,7 @@ final class InvoiceLifecycleFoundationTest extends TestCase
             $this->assertDatabaseCount($table,1);
         }
         $this->rejected(fn()=>DB::table('marketplace_invoice_snapshots')->insert([
-            'marketplace_invoice_id'=>$draft->id,'schema_version'=>1,'payload'=>'duplicate',
+            'marketplace_invoice_id'=>$draft->id,'issuer_id'=>$draft->issuer_id,'recipient_id'=>$draft->recipient_id,'schema_version'=>1,'payload'=>'duplicate',
             'payload_sha256'=>str_repeat('a',64),'sealed_at'=>now(),
         ]),QueryException::class);
         $this->assertNotSame('synthetic payload',DB::table('marketplace_invoice_outbox')->value('payload'));

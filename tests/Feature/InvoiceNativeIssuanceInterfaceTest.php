@@ -121,14 +121,15 @@ final class InvoiceNativeIssuanceInterfaceTest extends TestCase
         $this->get(route('account.invoices.show',$i->public_id))->assertNotFound();
         // Even a coordinated current order/invoice ownership change must not expose the historical snapshot.
         $i->forceFill(['recipient_id'=>$newBuyer->id])->save();
-        $this->actingAs($newBuyer)->get(route('account.invoices.show',$i->public_id))->assertConflict();
+        $this->actingAs($newBuyer)->get(route('account.invoices.show',$i->public_id))->assertNotFound();
+        $this->get(route('account.invoices.index'))->assertOk()->assertDontSee($i->fresh()->invoice_number);
     }
 
     public function test_new_format_missing_snapshot_fails_closed_without_legacy_fallback(): void
     {
         $i=Fixture::draft();$this->enable();
         $i->forceFill(['status'=>'issued','invoice_number'=>'inv-1111111111','issued_at'=>now()])->save();
-        $this->actingAs($i->recipient)->get(route('account.invoices.show',$i->public_id))->assertConflict()
+        $this->actingAs($i->recipient)->get(route('account.invoices.show',$i->public_id))->assertNotFound()
             ->assertDontSee('Synthetic lifecycle item');
     }
 
