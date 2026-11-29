@@ -71,6 +71,12 @@ jobs:
           bash -n support/operator/bambodia-phase4e6-combined-acceptance.sh
           awk '/^  cat > "\$run\/qa-route-snapshot.php" <<.ROUTEPHP./{p=1;next} /^ROUTEPHP$/{p=0;found=1} p{print} END{if(!found)exit 1}' support/operator/bambodia-phase4e6-combined-acceptance.sh | php -l
           echo PHASE4E6_COMBINED_PACKAGE_SYNTAX=PASS
+      - name: Final release file transaction rehearsal
+        run: |
+          set -Eeuo pipefail
+          python3 -B support/operator/bambodia-phase4e6-file-transaction.py --self-test
+          bash -n support/operator/bambodia-phase4e6-release-preflight.sh
+          php -l support/operator/bambodia-phase4e6-schema-post.php
       - name: Invoice isolated tests
         run: php artisan test --filter='InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
       - uses: actions/setup-node@v4
@@ -135,6 +141,18 @@ jobs:
           php artisan key:generate
           php artisan config:clear
           php -r '$p=new PDO("mysql:host=127.0.0.1;port=3306;dbname=bambodia_invoice_acceptance",getenv("DB_USERNAME"),getenv("DB_PASSWORD")); if($p->query("SELECT DATABASE()")->fetchColumn()!=="bambodia_invoice_acceptance")exit(1); echo "DISPOSABLE_MYSQL_IDENTITY=PASS\n";'
+      - name: Exact additive migration on existing disposable schema
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$DB_DATABASE" = bambodia_invoice_acceptance
+          MIGRATION=database/migrations/2026_11_28_120000_create_marketplace_invoice_foundation.php
+          HOLD=$(mktemp -d)
+          mv "$MIGRATION" "$HOLD/migration.php"
+          trap 'if test -f "$HOLD/migration.php"; then mv "$HOLD/migration.php" "$MIGRATION"; fi; rmdir "$HOLD"' EXIT
+          php artisan migrate --force --no-interaction
+          mv "$HOLD/migration.php" "$MIGRATION"
+          php support/operator/bambodia-phase4e6-migration-rehearsal.php
       - name: Invoice tests against disposable MySQL
         run: php artisan test --filter='InvoiceMoneyTest|NativeInvoiceFoundationTest|McpInvoiceReadToolsTest|McpInvoiceWriteToolsTest'
 
