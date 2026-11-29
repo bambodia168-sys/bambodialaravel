@@ -8,12 +8,18 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
+        $driver=DB::getDriverName();
+        if (!in_array($driver,['mysql','sqlite'],true)) {
+            throw new RuntimeException('Unsupported invoice lifecycle database engine.');
+        }
         // Reserve forever, not a sequence. Historical invoice numbers stay unique
         // in the original table; the issuer must reconcile both before activation.
         Schema::create('marketplace_invoice_number_reservations', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('marketplace_invoice_id')->unique()
-                ->constrained('marketplace_invoices')->restrictOnDelete();
+            $table->unsignedBigInteger('marketplace_invoice_id');
+            $table->unique('marketplace_invoice_id','invoice_reservation_invoice_unique');
+            $table->foreign('marketplace_invoice_id','invoice_reservation_invoice_fk')
+                ->references('id')->on('marketplace_invoices')->restrictOnDelete();
             $table->string('invoice_number',14)->unique();
             $table->timestamp('reserved_at');
         });
@@ -71,10 +77,6 @@ return new class extends Migration {
 
         // Database-level append-only protection, including query-builder writes.
         // Explicitly supported engines match the acceptance matrix.
-        $driver=DB::getDriverName();
-        if (!in_array($driver,['mysql','sqlite'],true)) {
-            throw new RuntimeException('Unsupported invoice lifecycle database engine.');
-        }
         foreach ([
             'marketplace_invoice_number_reservations'=>'inv_reservation',
             'marketplace_invoice_snapshots'=>'inv_snapshot',

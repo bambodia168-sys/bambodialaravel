@@ -69,7 +69,8 @@ final class InvoiceLifecycleFoundationTest extends TestCase
         $before=Fixture::protectedRecords();
         $random=DB::transaction(fn()=>app(InvoiceNumberAllocator::class)->reserve($first->id));
         $this->assertMatchesRegularExpression('/^inv-[1-9][0-9]{9}$/D',$random);
-        $allocator=$this->allocator([$random,'inv-1234567890','inv-9876543210']);
+        $fallback=$random==='inv-1234567890'?'inv-9876543210':'inv-1234567890';
+        $allocator=$this->allocator([$random,$fallback]);
         $number=DB::transaction(fn()=>$allocator->reserve($second->id));
         $this->assertSame(2,$allocator->calls);
         $this->assertNotSame($random,$number);

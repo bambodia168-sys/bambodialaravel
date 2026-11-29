@@ -16,7 +16,7 @@ Reservation is a low-level internal primitive, not an issuance endpoint. In 4F.2
 - marketplace_invoice_voids: immutable one-per-snapshot void reason (encrypted), actor and timestamp. No void transition implemented yet.
 - marketplace_invoice_outbox: durable dedupe key, encrypted payload, scheduling, lease, attempt and terminal status metadata. No worker or notification dispatcher registered.
 
-Four historical tables have MySQL/SQLite UPDATE/DELETE rejection triggers and restrictive foreign keys. Existing invoice model and lifecycle CHECKs are untouched. Privileged schema changes can still bypass triggers; not a tamper-proof ledger. Down migration refuses destructive rollback. New feature flags default false in config/invoice_lifecycle.php; the independent numbering_reconciled flag is also false. Neither a true flag nor this schema enables an HTTP/MCP operation in 4F.2A.
+Four historical tables have MySQL/SQLite UPDATE/DELETE rejection triggers and restrictive foreign keys. SQLite is a disposable test engine: INSERT OR REPLACE must not be used on historical tables (SQLite replacement deletion can bypass DELETE triggers unless recursive triggers are enabled). MySQL is the target production engine. Existing invoice model and lifecycle CHECKs are untouched. Privileged schema changes can still bypass triggers; not a tamper-proof ledger. Down migration refuses destructive rollback. New feature flags default false in config/invoice_lifecycle.php; the independent numbering_reconciled flag is also false. Neither a true flag nor this schema enables an HTTP/MCP operation in 4F.2A.
 
 ## Recovery gate
 
