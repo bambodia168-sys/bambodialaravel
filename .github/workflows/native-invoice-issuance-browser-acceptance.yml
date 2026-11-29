@@ -110,6 +110,17 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8098/login
           node tests/browser/native-invoice-acceptance.mjs
           php tests/browser/native-invoice-issuance-fixture.php seed
+          # The first journey consumed five real logins. Reset only the
+          # disposable file cache between independent synthetic suites;
+          # the application login and issuance rate limits are unchanged.
+          test "$GITHUB_ACTIONS" = true
+          test "$INVOICE_BROWSER_ISOLATED" = 1
+          test "$APP_ENV" = testing
+          test "$APP_URL" = http://127.0.0.1:8098
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_invoice_browser
+          test "$CACHE_STORE" = file
+          php artisan cache:clear
           node tests/browser/native-invoice-issuance-acceptance.mjs
       - name: Upload synthetic visual evidence
         if: always()
