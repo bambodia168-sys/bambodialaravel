@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Phase 4E.6C.1 prepare/read-only activation/known-byte rollback. Never migrates."""
-import base64, fcntl, hashlib, json, os, pathlib, re, runpy, secrets, stat, subprocess, sys, tempfile, time
+import base64, contextlib, fcntl, hashlib, inspect, json, os, pathlib, re, runpy, secrets, shutil, stat, subprocess, sys, tempfile, time
 ROOT=pathlib.Path("/www/wwwroot/bambodia-staging-qa")
 OP=pathlib.Path("/root/bambodia-phase4e8-corrected.Wu9byPu4")
 REC=pathlib.Path("/root/bambodia-phase4e6-post-deployment.NRqOaWkN")
@@ -53,6 +53,7 @@ def selftest():
         except RuntimeError:continue
         raise RuntimeError("UNSAFE_ENV_ACCEPTED")
     print("INVOICE_READ_CONFIG_TRANSFORM_SELF_TEST=PASS")
+    probe_selftest()
 def semantic(old,new):
     code=r'''require '/www/wwwroot/bambodia-staging-qa/vendor/autoload.php';
 try {
@@ -102,6 +103,74 @@ def cli(D,enabled):
         src=replace_once(src,b"    foreach(['INVOICES_ENABLED','INVOICES_DRAFT_WRITES_ENABLED'] as $key)\n",b"    if(($raw['INVOICES_ENABLED']??null)!=='true')exit(91);\n    foreach(['INVOICES_DRAFT_WRITES_ENABLED'] as $key)\n")
         src=replace_once(src,b"$c->get('invoices.enabled',false)!==false",b"$c->get('invoices.enabled',false)!==true")
     return json.loads(subprocess.check_output(["setpriv","--reuid=1000","--regid=1000","--clear-groups","--no-new-privs","env","-i","PATH=/usr/bin:/bin","HOME=/tmp",PHP,"-d","display_errors=0","-d","log_errors=0"],input=src,cwd=ROOT,stderr=subprocess.DEVNULL))
+@contextlib.contextmanager
+def probe_directory(parent=pathlib.Path("/var/tmp")):
+    # The original PHP identity gate accepts only an alphanumeric suffix.
+    # Python tempfile's random alphabet also contains "_". Reserve the
+    # hex-named directory atomically; never reuse an existing directory.
+    for _ in range(16):
+        p=parent/("bambodia-fpm-review."+secrets.token_hex(16))
+        try:p.mkdir(mode=0o700)
+        except FileExistsError:continue
+        break
+    else:raise RuntimeError("FPM_PROBE_DIRECTORY_COLLISION")
+    try:
+        need(re.fullmatch(r"bambodia-fpm-review\.[A-Za-z0-9]+",p.name) is not None,"FPM_PROBE_DIRECTORY_NAME")
+        yield p
+    finally:
+        shutil.rmtree(p)
+def diagnostic_probe(src):
+    # Only replace empty diagnostic payloads; all rejection conditions,
+    # response statuses and authorization/permission checks remain identical.
+    for status,labels in (
+        (404,("private_probe_identity_gate","private_probe_nonce_gate")),
+        (409,("application_root_gate","controller_file_gate","controller_read_gate","expected_configuration_shape_gate"))):
+        anchor=("report([],"+str(status)+");").encode()
+        need(src.count(anchor)==len(labels),"PROBE_DIAGNOSTIC_ANCHOR_"+str(status))
+        for label in labels:
+            src=src.replace(anchor,("report(['"+label+"'=>false],"+str(status)+");").encode(),1)
+    return src
+DIAGNOSTIC_LABELS={"private_probe_identity_gate","private_probe_nonce_gate","application_root_gate","controller_file_gate","controller_read_gate","expected_configuration_shape_gate","safe_probe_completed","sapi","controller_fingerprint","root","opcache_refresh_safe","app_env","debug","mcp_enabled","mcp_writes","commerce_enabled","invoices_enabled","invoice_writes","config_cached","mail_driver","queue_driver","disk","db_identity_sha256","db_url_absent","app_key_present","php_version_id","worker_uid"}
+def diagnostic_fields(head,body):
+    status=re.search(rb"(?mi)^Status:\s*(\d{3})\b",head)
+    code=status.group(1).decode() if status else "200"
+    messages=["FCGI_HTTP_STATUS="+code]
+    try:result=json.loads(body)
+    except (ValueError,UnicodeError):return messages+["FPM_PROBE_JSON=NO"]
+    if not isinstance(result,dict) or result.get("probe")!="bambodia-fpm-config-v1":return messages+["FPM_PROBE_IDENTITY=INVALID"]
+    checks=result.get("checks")
+    if not isinstance(checks,dict):return messages+["FPM_CHECK_RESPONSE=INVALID"]
+    return messages+["FPM_CHECKS_RETURNED="+str(len(checks))]+["FPM_CHECK_FAILED="+k for k in sorted(DIAGNOSTIC_LABELS) if checks.get(k) is False]
+def diagnostic_fcgi(D,probe,nonce):
+    # The pinned transport still rejects HTTP 404/409 and non-success
+    # probe responses. Instrument immediately before the original status gate.
+    source=inspect.getsource(D["fcgi"])
+    anchor='    need(b"Status: 409" not in head and b"Status: 404" not in head,"FCGI_STATUS")'
+    source=replace_once(source,anchor,"    _diagnostic(head,body)\n"+anchor)
+    ns=dict(D)
+    ns["_diagnostic"]=lambda h,b:[print(m,flush=True) for m in diagnostic_fields(h,b)]
+    exec(compile(source,"<pinned-fcgi-diagnostic>","exec"),ns)
+    return ns["fcgi"](probe,nonce)
+def probe_selftest():
+    with tempfile.TemporaryDirectory() as tmp:
+        parent=pathlib.Path(tmp)
+        for _ in range(16):
+            with probe_directory(parent) as p:
+                need(p.is_dir() and stat.S_IMODE(p.stat().st_mode)==0o700,"PROBE_TEST_DIRECTORY")
+                need(re.fullmatch(r"bambodia-fpm-review\.[0-9a-f]{32}",p.name) is not None,"PROBE_TEST_NAME")
+                (p/"fixture").write_bytes(b"fixture")
+            need(not p.exists(),"PROBE_TEST_CLEANUP")
+    p=DIR/"bambodia-phase4e6-fpm-release-probe.php"
+    if not p.is_file():p=OP/p.name
+    src=p.read_bytes()
+    need(blob(src)=="7b97df033908e5e9cc5a8bd6cf7e921db30ed4f8","PROBE_TEST_PIN")
+    changed=diagnostic_probe(src)
+    for label in ("private_probe_identity_gate","private_probe_nonce_gate","application_root_gate","controller_file_gate","controller_read_gate","expected_configuration_shape_gate"):
+        need(changed.count(("'"+label+"'=>false").encode())==1,"PROBE_TEST_LABEL")
+    need(changed.count(b"report([],404);")==0 and changed.count(b"report([],409);")==0,"PROBE_TEST_ANCHORS")
+    test=diagnostic_fields(b"Status: 409 Conflict",b'{"probe":"bambodia-fpm-config-v1","checks":{"controller_fingerprint":false,"secret":false},"pass":false}')
+    need(test==["FCGI_HTTP_STATUS=409","FPM_CHECKS_RETURNED=2","FPM_CHECK_FAILED=controller_fingerprint"],"PROBE_TEST_REDACTION")
+    print("FPM_PROBE_ALPHANUMERIC_PATH_AND_DIAGNOSTICS_SELF_TEST=PASS")
 def config_check(D,enabled,expected=None):
     got=cli(D,enabled)
     need(got["invoices_enabled"] is enabled and got["invoice_writes"] is False,"EFFECTIVE_FLAGS")
@@ -109,13 +178,14 @@ def config_check(D,enabled,expected=None):
         target=dict(expected,invoices_enabled=enabled)
         need(got==target,"EFFECTIVE_CONFIG_DRIFT")
     nonce=secrets.token_hex(32)
-    with tempfile.TemporaryDirectory(prefix="bambodia-fpm-review.",dir="/var/tmp") as tmp:
-        p=pathlib.Path(tmp);os.chown(p,0,1000);p.chmod(0o750)
+    with probe_directory() as p:
+        os.chown(p,0,1000);p.chmod(0o750)
+        print("FPM_PROBE_DIRECTORY_NAME=PASS",flush=True)
         probe=p/"probe.php";control=p/"expectation.json"
-        probe.write_bytes((OP/"bambodia-phase4e6-fpm-release-probe.php").read_bytes())
+        probe.write_bytes(diagnostic_probe((OP/"bambodia-phase4e6-fpm-release-probe.php").read_bytes()))
         control.write_text(json.dumps({"expires_at":int(time.time())+120,"nonce_sha256":sha(nonce.encode()),"controller_blob":D["PINS"][D["CONTROLLER"]][1],"expected":got}))
         for f in (probe,control):os.chown(f,0,1000);f.chmod(0o640)
-        result=D["fcgi"](probe,nonce)
+        result=diagnostic_fcgi(D,probe,nonce)
         need(result.get("pass") is True and len(result.get("checks",{}))==20 and all(v is True for v in result["checks"].values()),"FPM_EFFECTIVE_CONFIG")
     print("EFFECTIVE_FPM_CONFIGURATION=20/20",flush=True)
     print("INVOICE_READ_ENABLED="+("YES" if enabled else "NO"),flush=True)
