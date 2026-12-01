@@ -23,7 +23,7 @@ trait BambodiaPhase4F8AHttpConcurrency
             $this->assertTrue(is_resource($socket),'Cannot allocate private loopback port');
             $address=stream_socket_get_name($socket,false);fclose($socket);
             $port=(int)substr(strrchr($address,':'),1);
-            $p=new Process([PHP_BINARY,'-S','127.0.0.1:'.$port,base_path('support/phase4f8a-http-router.php')],base_path());
+            $p=new Process([PHP_BINARY,'-d','variables_order=EGPCS','-S','127.0.0.1:'.$port,base_path('support/phase4f8a-http-router.php')],base_path());
             $p->setTimeout(null);$p->disableOutput();$p->start();
             $this->httpServers[]=$p;$this->httpPorts[]=$port;
             $ready=false;$deadline=microtime(true)+8;
@@ -203,6 +203,12 @@ trait BambodiaPhase4F8AHttpConcurrency
             }
             $protected=$this->invoiceSnapshot(false);
             foreach(['issue','void'] as $action){
+                // Respect the real MCP 30/minute rate limit.
+                if($action==='void'){
+                    echo "HTTP_QA_RATE_WINDOW_BEGIN\n";
+                    sleep(61);
+                    echo "HTTP_QA_RATE_WINDOW_COMPLETE\n";
+                }
                 $name='bambodia_invoice_'.$action;$x=$this->httpArgs($read,$ids[0],$action);
                 $this->httpDenied($read,$name,$x,true);$this->httpDenied($buyer,$name,$x);$this->httpDenied($foreign,$name,$x);
                 $this->httpDenied($write,$name,[...$x,'confirm'=>'true']);
