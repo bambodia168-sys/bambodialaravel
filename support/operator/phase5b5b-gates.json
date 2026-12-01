@@ -1,0 +1,55 @@
+{
+  "phase": "5B.5B",
+  "authorization": "PREPARE_ONLY",
+  "release_manifest_sha256": "aee4bef97c06de9c665e641f98b4ed1a76178eaae67211d3c4f54138aaef645d",
+  "recovery_manifest_sha256": "e1a96768a7e156d0ddeba5bdef834c48d4dd9240352f2771a0377a5d99221947",
+  "stages": [
+    {
+      "registry": 45,
+      "enable": []
+    },
+    {
+      "registry": 47,
+      "enable": [
+        "MCP_CONTRACT_MILESTONE_WRITES_ENABLED"
+      ]
+    },
+    {
+      "registry": 48,
+      "enable": [
+        "MCP_INVOICE_LIFECYCLE_READ_ENABLED"
+      ]
+    },
+    {
+      "registry": 49,
+      "enable": [
+        "INVOICES_ISSUANCE_ENABLED",
+        "INVOICES_BILLING_IDENTITY_APPROVED",
+        "INVOICES_NUMBERING_RECONCILED"
+      ]
+    }
+  ],
+  "final_flags": {
+    "MCP_CONTRACT_MILESTONE_WRITES_ENABLED": true,
+    "MCP_INVOICE_LIFECYCLE_READ_ENABLED": true,
+    "INVOICES_ISSUANCE_ENABLED": true,
+    "INVOICES_BILLING_IDENTITY_APPROVED": true,
+    "INVOICES_NUMBERING_RECONCILED": true,
+    "MCP_INVOICE_LIFECYCLE_WRITE_ENABLED": false,
+    "INVOICES_NATIVE_ISSUANCE_ENABLED": false,
+    "INVOICES_VOID_ENABLED": false,
+    "INVOICES_PDF_ENABLED": false,
+    "INVOICES_PDF_MULTILINGUAL_ENABLED": false,
+    "INVOICES_PDF_RECOVERY_ENABLED": false,
+    "INVOICES_PDF_WORKER_ENABLED": false,
+    "INVOICES_DELIVERY_ENABLED": false,
+    "INVOICES_DELIVERY_WORKER_ENABLED": false
+  },
+  "required_absent_tools": [
+    "bambodia_invoice_issue",
+    "bambodia_invoice_void"
+  ],
+  "preserve_existing_flags": true,
+  "deploy_console_candidate": false,
+  "deploy_multilingual_renderer": false
+}
