@@ -22,8 +22,17 @@ def regular(p):return p.is_file() and p.resolve()==p
 def safe_dir(p):return p.is_dir() and p.resolve()==p
 def cmd(args,**kw):return subprocess.run(args,check=True,**kw)
 def capture():
-    out=subprocess.check_output([PHP,"-d","display_errors=0","-d","log_errors=0",str(HERE/"phase5b4c-db.php"),"--private-parent-pipe"],stderr=subprocess.DEVNULL)
-    return json.loads(out)
+    proc=subprocess.run([PHP,"-d","display_errors=0","-d","log_errors=0",str(HERE/"phase5b4c-db.php"),"--private-parent-pipe"],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    if proc.returncode:
+        print("DB_CAPTURE_EXIT_CODE="+str(proc.returncode),flush=True)
+        for line in proc.stderr.decode("ascii",errors="ignore").splitlines():
+            if re.fullmatch(r"DB_CAPTURE_(?:STAGE=[A-Z_]+|SQLSTATE=[A-Z0-9]{5}|NATIVE_CODE=[0-9]{1,6})",line):
+                print(line,flush=True)
+        raise Blocked("DATABASE_METADATA_CAPTURE")
+    try:data=json.loads(proc.stdout)
+    except (ValueError,UnicodeError):raise Blocked("DATABASE_METADATA_RESPONSE_INVALID") from None
+    need(isinstance(data,dict) and {"db","counts","tables","objects","schema","missing_privileges","flags","binlog","migration","lifecycle_present","user","password","host","port","socket"}<=data.keys(),"DATABASE_METADATA_RESPONSE_INCOMPLETE")
+    return data
 def opt(s):
     need(isinstance(s,str) and not any(ord(c)<32 for c in s),"UNSUPPORTED_MYSQL_OPTION")
     return '"'+s.replace("\\","\\\\").replace('"','\\"')+'"'
@@ -76,6 +85,13 @@ def main():
     print("PDF_EFFECTIVE_FPM_WRITE_PERMISSION=NOT_TESTED",flush=True)
     for binary in ["openssl","tar","unshare","setpriv","ip","getent",MYSQL]:
         need(shutil.which(binary) is not None,"MISSING_REQUIRED_TOOL")
+    # Capture metadata before creating recovery or key directories.
+    before=capture()
+    need(before["counts"]["marketplace_invoices"]==0 and before["lifecycle_present"]==0 and before["migration"]==0,"INVOICE_BASELINE_DRIFT")
+    need(before["binlog"]==0,"BINLOG_PREFLIGHT_DRIFT")
+    need(all(t[1]!="BASE TABLE" or t[2]=="InnoDB" for t in before["tables"]),"NON_TRANSACTIONAL_TABLE_REVIEW_REQUIRED")
+    need(all(v in ["false","(false)","0",""] for v in before["flags"].values()),"NEW_FEATURE_OR_APPROVAL_ALREADY_CONFIGURED")
+    print("DATABASE_METADATA_CAPTURE=PASS",flush=True)
     backup=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-recovery.",dir="/var/backups"))
     keydir=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-key.",dir="/var/backups"))
     key=keydir/"recovery.pass";key.write_text(secrets.token_hex(32)+"\n")
@@ -83,7 +99,7 @@ def main():
     print("RECOVERY_KEY_DIRECTORY="+str(keydir),flush=True)
     print("KEEP_KEY_PRIVATE_AND_SEPARATE=YES",flush=True)
     with tempfile.TemporaryDirectory(prefix="bambodia-phase5b4c-private.",dir="/var/tmp") as tmp:
-        tmp=P(tmp);log=tmp/"private.log";before=capture()
+        tmp=P(tmp);log=tmp/"private.log"
         need(before["counts"]["marketplace_invoices"]==0 and before["lifecycle_present"]==0 and before["migration"]==0,"INVOICE_BASELINE_DRIFT")
         need(before["binlog"]==0,"BINLOG_PREFLIGHT_DRIFT")
         need(all(t[1]!="BASE TABLE" or t[2]=="InnoDB" for t in before["tables"]),"NON_TRANSACTIONAL_TABLE_REVIEW_REQUIRED")
