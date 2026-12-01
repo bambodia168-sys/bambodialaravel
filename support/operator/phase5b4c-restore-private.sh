@@ -8,8 +8,19 @@ trap 'rc=$?; printf "PRIVATE_RESTORE_STAGE=%s\nPRIVATE_RESTORE_STAGE_EXIT=%s\n" 
 [[ $# == 7 && $$ == 1 && $(ip -o link show | wc -l) == 1 ]]
 printf 'PRIVATE_RESTORE_NAMESPACE_GUARD=PASS\n'
 run=$1; uid=$2; backup=$3; key=$4; db=$5; charset=$6; collation=$7
-[[ "$run" =~ ^/var/tmp/bambodia-phase5b4c-restore\.[A-Za-z0-9]+$ ]]
-[[ "$db" =~ ^[A-Za-z0-9_-]+$ && "$charset" =~ ^[A-Za-z0-9_]+$ && "$collation" =~ ^[A-Za-z0-9_]+$ ]]
+stage=RUN_PATH
+[[ "$run" =~ ^/var/tmp/bambodia-phase5b4c-restore\.[a-z0-9_]{8}$ ]]
+[[ -d "$run" && ! -L "$run" && "$(realpath -- "$run")" == "$run" ]]
+[[ "$(stat -c '%u:%a' -- "$run")" == "0:711" ]]
+stage=ISOLATED_UID
+[[ "$uid" =~ ^62[0-9]{3}$ ]]
+stage=DATABASE_NAME
+[[ "$db" =~ ^[A-Za-z0-9_-]+$ ]]
+stage=CHARACTER_SET
+[[ "$charset" =~ ^[A-Za-z0-9_]+$ ]]
+stage=COLLATION
+[[ "$collation" =~ ^[A-Za-z0-9_]+$ ]]
+printf 'PRIVATE_RESTORE_ENTRY_VALIDATION=PASS\n'
 stage=MOUNT_ISOLATION
 mount --make-rprivate /
 for target in /www/wwwroot /tmp /www/server/data /www/server/mysql/data /run; do
@@ -18,7 +29,9 @@ done
 [[ $(ip -o link show | wc -l) == 1 ]]
 base=/www/server/mysql
 private="$run/mysql"; data="$private/data"; sock="$private/mysql.sock"
+stage=PRIVATE_DATA_DIRECTORY
 [[ -d "$private" && ! -L "$private" && ! -e "$data" && ! -e "$sock" ]]
+[[ "$(realpath -- "$private")" == "$private" && "$(stat -c '%u:%a' -- "$private")" == "$uid:700" ]]
 asqa=(setpriv --reuid="$uid" --regid="$uid" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$data")
 stage=INITIALIZE
 "${asqa[@]}" mkdir -m 700 "$data"

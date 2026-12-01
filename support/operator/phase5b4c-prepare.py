@@ -8,7 +8,8 @@ SEAL="aee4bef97c06de9c665e641f98b4ed1a76178eaae67211d3c4f54138aaef645d"
 PHP="/www/server/php/85/bin/php"
 MYSQL="/www/server/mysql/bin/mysqldump"
 HERE=P(__file__).resolve().parent
-PREVIOUS=P("/var/backups/bambodia-phase5b4c-recovery.rnj5chmv")
+PREVIOUS=P("/var/backups/bambodia-phase5b4c-recovery.g75b9bau")
+ARCHIVE_PINS={"site-recovery.tar.enc":"bd7c3a098dd84b69a3f0730ef614fffd5921ccec4837a10e17e5b43ad4d1060c","database.sql.enc":"cb29f8fb3819c247517ab3bfa36ed3d4347ee6ab6bd0b4ce52885ddb1cf678d1"}
 PREVIOUS_KEY=P("/var/backups/bambodia-phase5b4c-key.hp2wgf9m")
 class Blocked(RuntimeError):pass
 def need(v,k):
@@ -148,6 +149,8 @@ def main():
         need(regular(p) and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==0o600 and p.stat().st_size>0,"UNSAFE_PREVIOUS_ARCHIVE_OR_KEY")
     need(re.fullmatch(r"[0-9a-f]{64}\n",key.read_text()) is not None,"INVALID_PREVIOUS_KEY_FORMAT")
     need(not root.exists(),"PDF_PATH_CHANGED_SINCE_PREVIOUS_BACKUP")
+    need(all(sha(PREVIOUS/name)==pin for name,pin in ARCHIVE_PINS.items()),"RETAINED_ARCHIVE_PIN_DRIFT")
+    print("RETAINED_ARCHIVE_PINS=PASS",flush=True)
     backup=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-recovery.",dir="/var/backups"))
     print("RECOVERY_PACKAGE="+str(backup),flush=True)
     print("RECOVERY_KEY_DIRECTORY="+str(keydir),flush=True)
@@ -165,7 +168,8 @@ def main():
         source_pins={str(p):sha(p) for p in source_files}
         verify_archive(archive,key,files,log)
         for original in (archive,dump):
-            pin=sha(original)
+            pin=ARCHIVE_PINS[original.name]
+            need(sha(original)==pin,"RETAINED_ARCHIVE_PIN_DRIFT")
             dest=backup/original.name
             shutil.copyfile(original,dest)
             need(sha(dest)==pin and sha(original)==pin,"PREVIOUS_BACKUP_COPY_DRIFT")
@@ -182,7 +186,11 @@ def main():
         need(uid is not None,"NO_UNUSED_UID")
         run=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-restore.",dir="/var/tmp"))
         try:
+            need(re.fullmatch(r"/var/tmp/bambodia-phase5b4c-restore\.[a-z0-9_]{8}",str(run)) is not None,"RESTORE_RUNTIME_NAME_FORMAT")
+            need(isinstance(before["schema"],list) and len(before["schema"])==2 and all(isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_]+",v) for v in before["schema"]),"RESTORE_SCHEMA_ARGUMENT_FORMAT")
+            need(isinstance(before["db"],str) and re.fullmatch(r"[A-Za-z0-9_-]+",before["db"]),"RESTORE_DATABASE_ARGUMENT_FORMAT")
             run.chmod(0o711);data=run/"mysql";data.mkdir(mode=0o700);os.chown(data,uid,uid)
+            print("RESTORE_ENTRY_ARGUMENT_PREFLIGHT=PASS",flush=True)
             sql=["SELECT 'TABLE',TABLE_NAME,TABLE_TYPE,COALESCE(ENGINE,'') FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME;"]
             for k,t,col,n in [("TRIGGER","TRIGGERS","TRIGGER_SCHEMA","TRIGGER_NAME"),("ROUTINE","ROUTINES","ROUTINE_SCHEMA","ROUTINE_NAME"),("EVENT","EVENTS","EVENT_SCHEMA","EVENT_NAME")]:
                 sql.append("SELECT '"+k+"',"+n+" FROM information_schema."+t+" WHERE "+col+"=DATABASE() ORDER BY "+n+";")
@@ -194,7 +202,7 @@ def main():
                 restore_result=subprocess.run(["unshare","--mount","--net","--pid","--fork","--kill-child","--mount-proc","bash",str(HERE/"phase5b4c-restore-private.sh"),str(run),str(uid),str(backup/"database.sql.enc"),str(key),before["db"],*before["schema"]],stdout=err,stderr=err)
             print("PRIVATE_RESTORE_EXIT_CODE="+str(restore_result.returncode),flush=True)
             for line in log.read_bytes().decode("ascii",errors="ignore").splitlines():
-                if re.fullmatch(r"PRIVATE_RESTORE_(?:STAGE=[A-Z_]+|STAGE_EXIT=[0-9]+|NAMESPACE_GUARD=PASS|SERVER_READY=PASS|IMPORT=PASS)",line):
+                if re.fullmatch(r"PRIVATE_RESTORE_(?:STAGE=[A-Z_]+|STAGE_EXIT=[0-9]+|NAMESPACE_GUARD=PASS|ENTRY_VALIDATION=PASS|SERVER_READY=PASS|IMPORT=PASS)",line):
                     print(line,flush=True)
             if restore_result.returncode:classify(log,"PRIVATE_RESTORE")
             need(restore_result.returncode==0,"PRIVATE_RESTORE_FAILED")
