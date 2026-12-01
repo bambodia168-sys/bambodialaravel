@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+// Internal pipe only: JSON includes DB credentials. Never execute directly to a terminal.
+try {
+    if (PHP_SAPI !== 'cli' || count($argv)!==2 || $argv[1]!=='--private-parent-pipe') exit(90);
+    $site='/www/wwwroot/bambodia-staging-qa';
+    require $site.'/vendor/autoload.php';
+    $e=\Dotenv\Dotenv::parse(file_get_contents($site.'/.env'));
+    $v=static fn($k,$d='')=>(string)($e[$k]??$d);
+    $db=$v('DB_DATABASE');$host=$v('DB_HOST','127.0.0.1');$port=$v('DB_PORT','3306');$sock=$v('DB_SOCKET');
+    if($v('DB_CONNECTION')!=='mysql'||!in_array($v('DB_URL'),['','null'],true)||$v('DB_PREFIX')!==''
+       ||!preg_match('/^[A-Za-z0-9_-]+$/D',$db)||!in_array($host,['localhost','127.0.0.1'],true)
+       ||!ctype_digit($port)||($sock!==''&&!preg_match('#^/[A-Za-z0-9_./-]+$#D',$sock)))exit(91);
+    $pdo=new PDO($sock!==''?"mysql:unix_socket=$sock;dbname=$db;charset=utf8mb4":"mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4",
+        $v('DB_USERNAME'),$v('DB_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_TIMEOUT=>5]);
+    $pdo->exec('SET SESSION TRANSACTION READ ONLY');$pdo->beginTransaction();
+    $q=static fn($s)=>$pdo->query($s);
+    if($q('SELECT DATABASE()')->fetchColumn()!==$db)exit(92);
+    $schema=$q('SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()')->fetch(PDO::FETCH_NUM);
+    $tables=$q("SELECT TABLE_NAME,TABLE_TYPE,COALESCE(ENGINE,'') FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_NUM);
+    $objects=[];
+    foreach(['TRIGGER'=>['TRIGGERS','TRIGGER_SCHEMA','TRIGGER_NAME'],'ROUTINE'=>['ROUTINES','ROUTINE_SCHEMA','ROUTINE_NAME'],'EVENT'=>['EVENTS','EVENT_SCHEMA','EVENT_NAME']] as $k=>[$table,$col,$name])
+        $objects[$k]=$q("SELECT $name FROM information_schema.$table WHERE $col=DATABASE() ORDER BY $name")->fetchAll(PDO::FETCH_COLUMN);
+    $critical=['marketplace_invoices','marketplace_invoice_items','mcp_invoice_operations','mcp_project_operations','contract_milestones','freelance_contracts','audit_events','migrations','users'];
+    $counts=[];
+    foreach($critical as $t)$counts[$t]=(int)$q("SELECT COUNT(*) FROM \`$t\`")->fetchColumn();
+    $absent=['marketplace_invoice_number_reservations','marketplace_invoice_snapshots','marketplace_invoice_documents','marketplace_invoice_voids','marketplace_invoice_outbox'];
+    $names=array_column($tables,0);
+    $migration=(int)$q("SELECT COUNT(*) FROM migrations WHERE migration='2026_11_29_120000_create_invoice_lifecycle_foundation'")->fetchColumn();
+    $principal=(string)$q('SELECT CURRENT_USER()')->fetchColumn();
+    $at=strrpos($principal,'@');if($at===false)exit(93);
+    $grantee=$pdo->quote(substr($principal,0,$at)).'@'.$pdo->quote(substr($principal,$at+1));
+    $sql="SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE=? UNION SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=? AND TABLE_SCHEMA=DATABASE()";
+    $st=$pdo->prepare($sql);$st->execute([$grantee,$grantee]);$priv=$st->fetchAll(PDO::FETCH_COLUMN);
+    $required=['SELECT','INSERT','CREATE','REFERENCES','TRIGGER','ALTER','INDEX'];
+    $flags=[];
+    foreach($e as $k=>$val)if(preg_match('/^(?:MCP_CONTRACT_MILESTONE_WRITES_ENABLED|MCP_INVOICE_LIFECYCLE_(?:READ|WRITE)_ENABLED|INVOICES_(?:NATIVE_ISSUANCE|ISSUANCE|BILLING_IDENTITY_APPROVED|NUMBERING_RECONCILED|VOID|PDF(?:_MULTILINGUAL|_RECOVERY|_WORKER)?|DELIVERY(?:_WORKER)?)_?ENABLED?)$/D',$k))$flags[$k]=strtolower(trim((string)$val));
+    $bin=(int)$q('SELECT @@global.log_bin')->fetchColumn();
+    $pdo->rollBack();
+    echo json_encode(['db'=>$db,'host'=>$host,'port'=>$port,'socket'=>$sock,'user'=>$v('DB_USERNAME'),'password'=>$v('DB_PASSWORD'),
+      'schema'=>$schema,'tables'=>$tables,'objects'=>$objects,'counts'=>$counts,'missing_privileges'=>array_values(array_diff($required,$priv)),
+      'lifecycle_present'=>count(array_intersect($absent,$names)),'migration'=>$migration,'binlog'=>$bin,'flags'=>$flags],JSON_THROW_ON_ERROR);
+} catch(Throwable $e){exit(94);}
