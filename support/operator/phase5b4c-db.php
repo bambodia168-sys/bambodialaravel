@@ -61,7 +61,7 @@ try {
     $phase='ENCODE';
     echo json_encode(['db'=>$db,'host'=>$host,'port'=>$port,'socket'=>$sock,'user'=>$v('DB_USERNAME'),'password'=>$v('DB_PASSWORD'),
       'schema'=>$schema,'tables'=>$tables,'objects'=>$objects,'counts'=>$counts,'missing_privileges'=>array_values(array_diff($required,$priv)),
-      'lifecycle_present'=>count(array_intersect($absent,$names)),'migration'=>$migration,'binlog'=>$bin,'flags'=>$flags],JSON_THROW_ON_ERROR);
+      'lifecycle_present'=>count(array_intersect($absent,$names)),'migration'=>$migration,'binlog'=>$bin,'flags'=>(object)$flags],JSON_THROW_ON_ERROR);
 } catch(Throwable $e){
     fwrite(STDERR,'DB_CAPTURE_STAGE='.$phase."\n");
     if($e instanceof PDOException){

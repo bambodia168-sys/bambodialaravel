@@ -32,6 +32,10 @@ def capture():
     try:data=json.loads(proc.stdout)
     except (ValueError,UnicodeError):raise Blocked("DATABASE_METADATA_RESPONSE_INVALID") from None
     need(isinstance(data,dict) and {"db","counts","tables","objects","schema","missing_privileges","flags","binlog","migration","lifecycle_present","user","password","host","port","socket"}<=data.keys(),"DATABASE_METADATA_RESPONSE_INCOMPLETE")
+    # PHP encodes an empty array as [], not an object. Accept the historical
+    # empty representation explicitly; reject every other non-map value.
+    if data['flags']==[]:data['flags']={}
+    need(isinstance(data['flags'],dict) and all(isinstance(k,str) and isinstance(v,str) for k,v in data['flags'].items()),'DATABASE_METADATA_FLAGS_INVALID')
     return data
 def opt(s):
     need(isinstance(s,str) and not any(ord(c)<32 for c in s),"UNSUPPORTED_MYSQL_OPTION")
@@ -178,6 +182,18 @@ if __name__=="__main__":
     except Blocked as e:
         print("PHASE5B4C_BLOCKED="+str(e),file=sys.stderr)
         sys.exit(1)
-    except Exception:
+    except Exception as exc:
+        # Never expose exception messages, SQL, paths from subprocess output,
+        # local variables, or the captured credential-bearing JSON.
+        kind=type(exc).__name__
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}",kind):
+            print("RECOVERY_ERROR_TYPE="+kind,file=sys.stderr)
+        tb=exc.__traceback__
+        while tb:
+            if tb.tb_frame.f_code.co_filename==__file__:
+                print("RECOVERY_ERROR_LINE="+str(tb.tb_lineno),file=sys.stderr)
+            tb=tb.tb_next
+        if isinstance(exc,subprocess.CalledProcessError):
+            print("RECOVERY_SUBPROCESS_EXIT_CODE="+str(exc.returncode),file=sys.stderr)
         print("PHASE5B4C_BLOCKED=SUBPROCESS_OR_RUNTIME_ERROR",file=sys.stderr)
         sys.exit(1)
