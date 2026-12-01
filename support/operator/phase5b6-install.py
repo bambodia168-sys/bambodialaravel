@@ -33,15 +33,31 @@ def seal(p,manifest,pin):
     subprocess.run(["sha256sum","--strict","--check","--status",manifest],cwd=p,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def fixed_file(p,pin):
     b=raw(p);need(blob(b)==pin,"SOURCE_BLOB_DRIFT");return b
-def attrflags(p):
-    s=subprocess.check_output(["lsattr","-d","--",str(p)],stderr=subprocess.DEVNULL).decode().split()[0]
-    need(re.fullmatch("[-e]+",s) is not None,"SPECIAL_FILESYSTEM_ATTRIBUTES_REVIEW_REQUIRED")
+def attributes_allowed(s,directory=False,protected=False):
+    # I is the filesystem-maintained indexed-directory indicator. It is
+    # not the lowercase immutable flag i and is not allowed on files.
+    if re.fullmatch(r"[-A-Za-z]+",s) is None:return False
+    if protected:return True  # capture only; these files are never installed
+    return re.fullmatch(r"[-eI]+" if directory else r"[-e]+",s) is not None
+def attrflags(p,directory=False,protected=False):
+    proc=subprocess.run(["lsattr","-d","--",str(p)],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    parts=proc.stdout.decode("ascii",errors="replace").split()
+    label=str(p.relative_to(SITE)) if p.is_relative_to(SITE) else "SYNTHETIC_OR_PRIVATE"
+    if proc.returncode!=0 or not parts or re.fullmatch(r"[-A-Za-z]+",parts[0]) is None:
+        out("FILESYSTEM_ATTRIBUTE_PATH",label)
+        raise Blocked("FILESYSTEM_ATTRIBUTE_CAPTURE_FAILED")
+    s=parts[0]
+    if not attributes_allowed(s,directory,protected):
+        out("FILESYSTEM_ATTRIBUTE_PATH",label)
+        out("FILESYSTEM_ATTRIBUTE_FLAGS",s)
+        out("FILESYSTEM_ATTRIBUTE_KIND","DIRECTORY" if directory else "FILE")
+        raise Blocked("SPECIAL_FILESYSTEM_ATTRIBUTES_REVIEW_REQUIRED")
     return s
-def metadata(p,directory=False):
+def metadata(p,directory=False,protected=False):
     need(p.resolve()==p and not p.is_symlink(),"UNSAFE_PATH")
     st=p.stat()
     need(stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode) and st.st_nlink==1,"UNSAFE_FILE_TYPE_OR_LINK_COUNT")
-    return {"uid":st.st_uid,"gid":st.st_gid,"mode":stat.S_IMODE(st.st_mode),"flags":attrflags(p),
+    return {"uid":st.st_uid,"gid":st.st_gid,"mode":stat.S_IMODE(st.st_mode),"flags":attrflags(p,directory,protected),
         "xattrs":{k:base64.b64encode(os.getxattr(p,k,follow_symlinks=False)).decode() for k in sorted(os.listxattr(p,follow_symlinks=False))}}
 def syncdir(p):
     fd=os.open(p,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
@@ -66,7 +82,7 @@ def config_pins():
     result={}
     for s in paths:
         p=SITE/s;need(p.resolve()==p,"CONFIG_SYMLINK")
-        if p.exists():result[s]={"sha256":sha(p),"metadata":metadata(p)}
+        if p.exists():result[s]={"sha256":sha(p),"metadata":metadata(p,protected=True)}
         else:
             need(s in ["storage/oauth-private.key","storage/oauth-public.key","bootstrap/cache/config.php"],"REQUIRED_CONFIGURATION_ABSENT")
             result[s]=None
@@ -179,6 +195,14 @@ def install(args,rows,gates):
     out("KEEP_SITE_QUIESCENT_UNTIL_MIGRATION_AND_RUNTIME_VALIDATION","YES")
     out("PHASE5B6_FILE_INSTALL","PASS")
 def selftest():
+    need(attributes_allowed("-----------I--e-------",directory=True),"SELFTEST_DIRECTORY_INDEX")
+    need(not attributes_allowed("-----------I--e-------"),"SELFTEST_INDEX_FILE_REJECTION")
+    for flag in ("i","a","S","D","j","P","F","x"):
+        need(not attributes_allowed("---"+flag+"---e---",directory=True),"SELFTEST_SPECIAL_DIRECTORY_REJECTION")
+        need(not attributes_allowed("---"+flag+"---e---"),"SELFTEST_SPECIAL_FILE_REJECTION")
+    need(attributes_allowed("----i---------e-------",protected=True),"SELFTEST_PROTECTED_READONLY_CAPTURE")
+    need(not attributes_allowed("----?-----",protected=True),"SELFTEST_INVALID_ATTRIBUTE")
+    out("FILESYSTEM_ATTRIBUTE_POLICY_SELFTEST","PASS")
     with tempfile.TemporaryDirectory(prefix="bambodia-phase5b6-selftest.") as d:
         p=P(d).resolve()/"fixture.php"
         p.write_bytes(b"<?php echo 1;");p.chmod(0o640)
@@ -204,6 +228,10 @@ def main():
     if args.mode=="prepare":
         plan=build_plan(rows,gates)
         write_private(HERE/"installation-plan.json",(json.dumps(plan,sort_keys=True,indent=2)+"\n").encode())
+        envflags=plan["configuration"][".env"]["metadata"]["flags"]
+        out("ENV_FILESYSTEM_ATTRIBUTES",envflags)
+        out("ENV_ACTIVATION_ATTRIBUTE_REVIEW","NO_SPECIAL_FLAGS_DETECTED" if attributes_allowed(envflags) else "REQUIRED")
+        out("PROTECTED_CONFIGURATION_ATTRIBUTES_CAPTURED","PASS")
         out("INSTALLATION_PLAN_SHA256",sha(HERE/"installation-plan.json"))
         out("CANDIDATE_PHP_LINT",29);out("REPLACEMENT_FILES",6);out("ADDITION_FILES",23);out("NEW_DIRECTORIES_PLANNED",len(plan["newdirs"]))
         out("INSTALLATION_PREPARATION","PASS");out("PRODUCTION_FILES_MODIFIED",0);out("PRODUCTION_DEPLOYMENT","NOT_AUTHORIZED")
