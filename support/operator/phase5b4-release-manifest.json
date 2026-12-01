@@ -1,0 +1,185 @@
+{
+  "phase": "5B.4",
+  "authorization": "PREPARE_ONLY",
+  "reference_root": "/www/wwwroot/bambodia-staging-qa",
+  "source_manifest_sha256": "5f7dd732b6ec9369a87f94ebd6a5b8fd7476d2d8f9c28aaccc2db152bfeb3af0",
+  "invoice_acceptance_commit": "54046c798fa5485fa0fad58eeb8270d400a11816",
+  "milestone_acceptance_commit": "63b0eabd4932bde2415d9a410e59c8ed80efe2a7",
+  "pr216": "75c52ec511eaefbebd912925ebf5d405a6ed35f6",
+  "files": [
+    {
+      "path": "app/Models/MarketplaceInvoiceDocument.php",
+      "before": "-",
+      "after": "90d0f561435a817ff12553acba9f2df1f3e02ab4",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Models/MarketplaceInvoiceNumberReservation.php",
+      "before": "-",
+      "after": "85c6148f94ab807d251458e317c43aeb2767e3b2",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Models/MarketplaceInvoiceOutbox.php",
+      "before": "-",
+      "after": "30b8c67fd7271ebc76cbb9881a3587202bdc0e0e",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Models/MarketplaceInvoiceSnapshot.php",
+      "before": "-",
+      "after": "5ec390825d8b8a5361e23220e07fc832b5247a4d",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Models/MarketplaceInvoiceVoid.php",
+      "before": "-",
+      "after": "8a15171804f557bc06acf7a28a57f6ede15bc212",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Policies/MarketplaceInvoicePolicy.php",
+      "before": "3f16123ee1794933dbca1a7ada4a54fb2e052fad",
+      "after": "c1b79b339e4556e8721e748ebfc90335f66ebb1f",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceDeliveryCopy.php",
+      "before": "-",
+      "after": "b87ed4a830c3039de2e0a750a56a67b77cc30bce",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceDeliveryService.php",
+      "before": "-",
+      "after": "0acdea1c637faaceaabaa387bf07347a6cab5f54",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceDraftService.php",
+      "before": "86e043a56bf764952f7d6cf1988b3b7088fc3b09",
+      "after": "278224028cddcc47f3bbf0e3a38fa5c167b8c0bf",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceLifecycleService.php",
+      "before": "-",
+      "after": "cd45a576bcc9ef5e35ef4c2b7f3677210d44fe96",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceNumberAllocator.php",
+      "before": "-",
+      "after": "d9a3e504ad376b051453938cb124ca4c69da4d8f",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoicePdfRecovery.php",
+      "before": "-",
+      "after": "2fe53e836ec6a58e9b8217971752024f598328c0",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoicePdfRenderer.php",
+      "before": "-",
+      "after": "b48135b6c27ea8b5d2ecb021ea9febb60c33f002",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoicePdfService.php",
+      "before": "-",
+      "after": "34ced056f8389e41eb4b997dd635ed9b74320903",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoicePdfStorage.php",
+      "before": "-",
+      "after": "8d5ea133e51fcfedac9d55434c0e5076305e42cc",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceSourceState.php",
+      "before": "-",
+      "after": "9497145a212181a4df8dd60939e8fb58ed0a7289",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceVoidService.php",
+      "before": "-",
+      "after": "c6832a16e630a4c6b4fcd4e41567955b3115cf7c",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/IssuedInvoiceDocumentReader.php",
+      "before": "-",
+      "after": "87c40423651383004773946a5ef04aac0b438ca5",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Invoices/MultilingualInvoicePdfRenderer.php",
+      "before": "-",
+      "after": "63dc3476d6e9942efb6c28c856f921f1d6e40f2a",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Support/Mcp/InvoiceLifecycleTools.php",
+      "before": "-",
+      "after": "48709f9e0c25cac320f264344c539e35bc064bd2",
+      "source": "invoice"
+    },
+    {
+      "path": "config/filesystems.php",
+      "before": "ae9bb28d58c640b1048e4edfcdeb2e7d5706124e",
+      "after": "ae19314af819979153f836fbd482c535bba527de",
+      "source": "invoice"
+    },
+    {
+      "path": "config/invoice_lifecycle.php",
+      "before": "-",
+      "after": "4ec7e3abf85bf458378d2dbb63e3abd592a7a72d",
+      "source": "invoice"
+    },
+    {
+      "path": "database/migrations/2026_11_29_120000_create_invoice_lifecycle_foundation.php",
+      "before": "-",
+      "after": "35b6df2e55c08c78785c36e3f50d9ce48f3e1d00",
+      "source": "invoice"
+    },
+    {
+      "path": "app/Http/Controllers/Api/BambodiaMcpController.php",
+      "before": "97996e712c04b1cabe2647aecedd56e64f5dcd8c",
+      "after": "99b3d158d9686ae22dc836c907a63e87ae4f2530",
+      "source": "combined"
+    },
+    {
+      "path": "app/Models/AuditEvent.php",
+      "before": "39b2103391358fcb8bf03af677beb08840fb3cab",
+      "after": "3eef90aaa2799efffc52557af2dcb2aac662dd85",
+      "source": "combined"
+    },
+    {
+      "path": "app/Http/Controllers/FreelanceContractController.php",
+      "before": "33155fc623509db1bc83cd23c327392d24b9ec63",
+      "after": "01c304256c8bcf180a1d339f651bee8de63e8574",
+      "source": "combined"
+    },
+    {
+      "path": "app/Support/Mcp/ContractMilestoneWriteTools.php",
+      "before": "-",
+      "after": "ba007af69a4a578130f5bdf6ba5bc151783dd351",
+      "source": "combined"
+    },
+    {
+      "path": "app/Support/Contracts/DraftMilestoneService.php",
+      "before": "-",
+      "after": "b792b431388858518f250cc66bc1a79f9f92d75d",
+      "source": "combined"
+    },
+    {
+      "path": "config/mcp_contract_drafts.php",
+      "before": "-",
+      "after": "7586add724fc88ce8d0199ceac5a8d80d2f9e5a8",
+      "source": "combined"
+    }
+  ]
+}
