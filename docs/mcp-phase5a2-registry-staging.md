@@ -1,0 +1,9 @@
+# Phase 5A.2 — independent 45-to-47 registry staging
+
+This branch builds on the CI-passing Phase 5A.1 commit 8bccc87bfa926df1aaff8088a4c3e1bc1704b7a6. The two milestone adapters are independent of the pending invoice lifecycle tools. This stage-only path targets the previously approved 45-tool controller blob 97996e712c04b1cabe2647aecedd56e64f5dcd8c, not an observed current host fingerprint. It preserves existing invoice draft tools and does not activate invoice issue/void. If the live controller differs, stop and reconcile. This is an independent 47-tool target (29 READ / 18 WRITE); future 49-tool lifecycle integration will need reconciliation, not blind application of the old overlay.
+
+The registry generator requires a unique matching dispatch, definitions and two WRITE authorization lists, checks existing scope gates and proves reversibility. The PHP fixture checks 45/47 and 29-tool states, unchanged prior definitions and scope declarations, dispatch and global/individual gate denial. Synthetic tests are not real bearer acceptance.
+
+Before any installation: verify current live controller and audit blob, source and schema compatibility; stage the controller into a new private path, merge only the three additive audit entries into the current live audit allowlist (never overwrite it with main), stage the four application/config paths from Phase 5A.1, confirm the existing ledger migration/schema and permissions, and exercise the real controller with disposable fixtures and authenticated OAuth on isolated MySQL. Keep milestone writes disabled until acceptance. Confirm recovery copies and post-install tool discovery. No automatic deployment mode is provided. Do not merge or install based solely on synthetic CI.
+
+Read-only host fingerprint: git hash-object --no-filters /www/wwwroot/bambodia.com/app/Http/Controllers/Api/BambodiaMcpController.php and the equivalent app/Models/AuditEvent.php path. Do not print source or secrets.
