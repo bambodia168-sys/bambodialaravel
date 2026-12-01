@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 set +x
 umask 077
+[[ $# == 7 && $ == 1 && $(ip -o link show | wc -l) == 1 ]]
 run=$1; uid=$2; backup=$3; key=$4; db=$5; charset=$6; collation=$7
 [[ "$run" =~ ^/var/tmp/bambodia-phase5b4c-restore\.[A-Za-z0-9]+$ ]]
 [[ "$db" =~ ^[A-Za-z0-9_-]+$ && "$charset" =~ ^[A-Za-z0-9_]+$ && "$collation" =~ ^[A-Za-z0-9_]+$ ]]
@@ -12,10 +13,11 @@ for target in /www/wwwroot /tmp /www/server/data /www/server/mysql/data /run; do
 done
 [[ $(ip -o link show | wc -l) == 1 ]]
 base=/www/server/mysql
-data="$run/mysql"; sock="$data/mysql.sock"
-[[ -d "$data" && ! -L "$data" && ! -e "$sock" ]]
+private="$run/mysql"; data="$private/data"; sock="$private/mysql.sock"
+[[ -d "$private" && ! -L "$private" && ! -e "$data" && ! -e "$sock" ]]
 asqa=(setpriv --reuid="$uid" --regid="$uid" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$data")
-"${asqa[@]}" "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" --initialize-insecure --log-error="$data/init.log"
+"${asqa[@]}" mkdir -m 700 "$data"
+"${asqa[@]}" "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" --initialize-insecure --log-error="$private/init.log"
 "${asqa[@]}" "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" --socket="$sock" --pid-file="$data/server.pid" --log-error="$data/server.log" --skip-networking --mysqlx=OFF --skip-log-bin --event-scheduler=OFF --local-infile=OFF --secure-file-priv="$data" --tmpdir="$data" --innodb-buffer-pool-size=128M &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
@@ -26,7 +28,7 @@ for _ in $(seq 1 60); do
   kill -0 "$pid"; sleep 1
 done
 [[ "$ready" == yes ]]
-"${client[@]}" -e "CREATE DATABASE `$db` CHARACTER SET $charset COLLATE $collation"
+"${client[@]}" -e "CREATE DATABASE \`$db\` CHARACTER SET $charset COLLATE $collation"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$key" -in "$backup" |
     "${client[@]}" --binary-mode "$db"
 "${client[@]}" "$db" <"$run/verify.sql" >"$run/restored.tsv"

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Internal pipe only: JSON includes DB credentials. Never execute directly to a terminal.
 try {
-    if (PHP_SAPI !== 'cli' || count($argv)!==2 || $argv[1]!=='--private-parent-pipe') exit(90);
+    if (PHP_SAPI !== 'cli' || count($argv)!==2 || $argv[1]!=='--private-parent-pipe' || (fstat(STDOUT)['mode'] & 0170000)!==0010000) exit(90);
     $site='/www/wwwroot/bambodia-staging-qa';
     require $site.'/vendor/autoload.php';
     $e=\Dotenv\Dotenv::parse(file_get_contents($site.'/.env'));
@@ -23,7 +23,7 @@ try {
         $objects[$k]=$q("SELECT $name FROM information_schema.$table WHERE $col=DATABASE() ORDER BY $name")->fetchAll(PDO::FETCH_COLUMN);
     $critical=['marketplace_invoices','marketplace_invoice_items','mcp_invoice_operations','mcp_project_operations','contract_milestones','freelance_contracts','audit_events','migrations','users'];
     $counts=[];
-    foreach($critical as $t)$counts[$t]=(int)$q("SELECT COUNT(*) FROM \`$t\`")->fetchColumn();
+    foreach($critical as $t)$counts[$t]=(int)$q("SELECT COUNT(*) FROM `$t`")->fetchColumn();
     $absent=['marketplace_invoice_number_reservations','marketplace_invoice_snapshots','marketplace_invoice_documents','marketplace_invoice_voids','marketplace_invoice_outbox'];
     $names=array_column($tables,0);
     $migration=(int)$q("SELECT COUNT(*) FROM migrations WHERE migration='2026_11_29_120000_create_invoice_lifecycle_foundation'")->fetchColumn();
@@ -34,7 +34,8 @@ try {
     $st=$pdo->prepare($sql);$st->execute([$grantee,$grantee]);$priv=$st->fetchAll(PDO::FETCH_COLUMN);
     $required=['SELECT','INSERT','CREATE','REFERENCES','TRIGGER','ALTER','INDEX'];
     $flags=[];
-    foreach($e as $k=>$val)if(preg_match('/^(?:MCP_CONTRACT_MILESTONE_WRITES_ENABLED|MCP_INVOICE_LIFECYCLE_(?:READ|WRITE)_ENABLED|INVOICES_(?:NATIVE_ISSUANCE|ISSUANCE|BILLING_IDENTITY_APPROVED|NUMBERING_RECONCILED|VOID|PDF(?:_MULTILINGUAL|_RECOVERY|_WORKER)?|DELIVERY(?:_WORKER)?)_?ENABLED?)$/D',$k))$flags[$k]=strtolower(trim((string)$val));
+    foreach(['MCP_CONTRACT_MILESTONE_WRITES_ENABLED','MCP_INVOICE_LIFECYCLE_READ_ENABLED','MCP_INVOICE_LIFECYCLE_WRITE_ENABLED','INVOICES_NATIVE_ISSUANCE_ENABLED','INVOICES_ISSUANCE_ENABLED','INVOICES_BILLING_IDENTITY_APPROVED','INVOICES_NUMBERING_RECONCILED','INVOICES_VOID_ENABLED','INVOICES_PDF_ENABLED','INVOICES_PDF_MULTILINGUAL_ENABLED','INVOICES_PDF_RECOVERY_ENABLED','INVOICES_PDF_WORKER_ENABLED','INVOICES_DELIVERY_ENABLED','INVOICES_DELIVERY_WORKER_ENABLED'] as $k)
+        if(array_key_exists($k,$e))$flags[$k]=strtolower(trim((string)$e[$k]));
     $bin=(int)$q('SELECT @@global.log_bin')->fetchColumn();
     $pdo->rollBack();
     echo json_encode(['db'=>$db,'host'=>$host,'port'=>$port,'socket'=>$sock,'user'=>$v('DB_USERNAME'),'password'=>$v('DB_PASSWORD'),

@@ -8,8 +8,9 @@ SEAL="aee4bef97c06de9c665e641f98b4ed1a76178eaae67211d3c4f54138aaef645d"
 PHP="/www/server/php/85/bin/php"
 MYSQL="/www/server/mysql/bin/mysqldump"
 HERE=P(__file__).resolve().parent
+class Blocked(RuntimeError):pass
 def need(v,k):
-    if not v:raise RuntimeError(k)
+    if not v:raise Blocked(k)
 def sha(p):
     h=hashlib.sha256()
     with p.open("rb") as f:
@@ -86,8 +87,8 @@ def main():
         need(before["counts"]["marketplace_invoices"]==0 and before["lifecycle_present"]==0 and before["migration"]==0,"INVOICE_BASELINE_DRIFT")
         need(before["binlog"]==0,"BINLOG_PREFLIGHT_DRIFT")
         need(all(t[1]!="BASE TABLE" or t[2]=="InnoDB" for t in before["tables"]),"NON_TRANSACTIONAL_TABLE_REVIEW_REQUIRED")
-        for k in ["MCP_CONTRACT_MILESTONE_WRITES_ENABLED","MCP_INVOICE_LIFECYCLE_READ_ENABLED","MCP_INVOICE_LIFECYCLE_WRITE_ENABLED","INVOICES_ISSUANCE_ENABLED","INVOICES_VOID_ENABLED"]:
-            need(before["flags"].get(k,"false") in ["false","(false)","0",""],"NEW_FEATURE_ALREADY_CONFIGURED")
+        need(all(v in ["false","(false)","0",""] for v in before["flags"].values()),"NEW_FEATURE_OR_APPROVAL_ALREADY_CONFIGURED")
+        print("NEW_FEATURE_DOTENV_FLAGS_OFF=PASS",flush=True)
         print("DIRECT_MIGRATION_PRIVILEGES="+("PASS" if not before["missing_privileges"] else "REVIEW_REQUIRED"),flush=True)
         for p in before["missing_privileges"]:print("UNCONFIRMED_PRIVILEGE="+p,flush=True)
         optfile=tmp/"client.cnf"
@@ -95,6 +96,8 @@ def main():
         if before["socket"]:opts.update({"protocol":"SOCKET","socket":before["socket"]})
         else:opts.update({"host":before["host"],"port":before["port"]})
         optfile.write_text("[client]\n"+"".join(k+"="+opt(v)+"\n" for k,v in opts.items()))
+        source_files=[SITE/p for p in files if (SITE/p).is_file()]
+        source_pins={str(p):sha(p) for p in source_files}
         # Record path names and original metadata privately; tar preserves numeric owner, ACLs and xattrs.
         pipe_encrypt(["tar","--acls","--xattrs","--numeric-owner","-C",str(SITE),"-cf","-","--",*files],key,backup/"site-recovery.tar.enc",log)
         # Verify decryption and tar traversal without extracting over production.
@@ -110,6 +113,7 @@ def main():
         optfile.unlink()
         print("ENCRYPTED_DATABASE_BACKUP=PASS",flush=True)
         after=capture()
+        need(all(regular(P(p)) and sha(P(p))==h for p,h in source_pins.items()),"RECOVERY_SOURCE_CHANGED_DURING_BACKUP")
         need(before["tables"]==after["tables"] and before["objects"]==after["objects"],"SOURCE_SCHEMA_CHANGED_DURING_BACKUP")
         need(after["counts"]["marketplace_invoices"]==0 and after["lifecycle_present"]==0 and after["migration"]==0,"INVOICE_BASELINE_CHANGED")
         # Restore same schema name on a separate network-isolated MySQL instance.
@@ -124,6 +128,7 @@ def main():
             for t in before["counts"]:
                 need(re.fullmatch("[A-Za-z0-9_]+",t),"INVALID_TABLE");sql.append("SELECT 'COUNT','"+t+"',COUNT(*) FROM "+t+";")
             (run/"verify.sql").write_text("\n".join(sql)+"\n")
+            print("ISOLATED_DATABASE_RESTORE=START",flush=True)
             with log.open("ab") as err:
                 cmd(["unshare","--mount","--net","--pid","--fork","--kill-child","--mount-proc","bash",str(HERE/"phase5b4c-restore-private.sh"),str(run),str(uid),str(backup/"database.sql.enc"),str(key),before["db"],*before["schema"]],stdout=err,stderr=err)
             lines=[x.split("\t") for x in (run/"restored.tsv").read_text().splitlines()]
@@ -154,6 +159,9 @@ def main():
     print("PRODUCTION_DEPLOYMENT=NOT_AUTHORIZED")
 if __name__=="__main__":
     try:main()
+    except Blocked as e:
+        print("PHASE5B4C_BLOCKED="+str(e),file=sys.stderr)
+        sys.exit(1)
     except Exception:
-        print("PHASE5B4C_BLOCKED=YES",file=sys.stderr)
+        print("PHASE5B4C_BLOCKED=SUBPROCESS_OR_RUNTIME_ERROR",file=sys.stderr)
         sys.exit(1)
