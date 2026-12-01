@@ -70,9 +70,17 @@ def main():
     manifest=STAGE/"manifest.sha256"
     need(not manifest.is_symlink() and hashlib.sha256(manifest.read_bytes()).hexdigest()==MANIFEST,"MANIFEST_DRIFT")
     need(len(manifest.read_bytes().splitlines())==713,"MANIFEST_COUNT")
-    subprocess.run(["sha256sum","--check","--strict","--status","manifest.sha256"],cwd=STAGE,check=True)
+    actual=[]
     for name in ("source","candidate","verified"):
-        need(not (STAGE/name).is_symlink() and not any(p.is_symlink() for p in (STAGE/name).rglob("*")),"STAGE_SYMLINK")
+        root=STAGE/name
+        need(root.is_dir() and not root.is_symlink(),"STAGE_DIRECTORY")
+        for p in root.rglob("*"):
+            need(not p.is_symlink() and (p.is_file() or p.is_dir()),"STAGE_UNSAFE_ENTRY")
+            if p.is_file():actual.append(p.relative_to(STAGE).as_posix())
+    records=manifest.read_text().splitlines()
+    need(all(re.fullmatch(r"[0-9a-f]{64}  (?:source|candidate|verified)/[^\n]+",v) for v in records),"MANIFEST_FORMAT")
+    need(sorted(v[66:] for v in records)==sorted(actual),"MANIFEST_FILE_SET_DRIFT")
+    subprocess.run(["sha256sum","--check","--strict","--status","manifest.sha256"],cwd=STAGE,check=True)
     originals={n:checked(OLD/"support/operator"/n,h) for n,h in PINS.items()}
     base=checked(STAGE/"source"/CONTROLLER,"97996e712c04b1cabe2647aecedd56e64f5dcd8c")
     accepted=checked(STAGE/"candidate"/CONTROLLER,"ac5287b70324c7489118e673e2bd423321ae482f")
@@ -103,7 +111,7 @@ def main():
     print("CONTROLLER_47_BLOB="+blob(c47));print("AUDIT_47_BLOB="+blob(audit(a45)))
     print("ACCEPTED_49_REPRODUCTION=PASS")
     trait="BambodiaPhase4F8AHttpConcurrency.php";router="bambodia-phase4f8a-http-router.php";op="bambodia-phase4f8a-isolated-http.sh"
-    fragment=Path(sys.argv[1]).read_bytes()
+    fragment=checked(Path(sys.argv[1]),"aa80ca5e8f698f3a2aaaa88861b2928541efaa1e")
     need(fragment.startswith(b"    private function phase5b3Rows()") and fragment.endswith(b"\n"),"INVALID_TEST_FRAGMENT")
     # Append new test method inside the accepted trait, leaving invoice methods intact.
     original=originals[trait];need(original.endswith(b"}\n"),"TRAIT_END")
