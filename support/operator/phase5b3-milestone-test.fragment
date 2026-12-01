@@ -1,0 +1,144 @@
+    private function phase5b3Rows():array
+    {
+        $out=$this->lifecycleRows();
+        foreach(['freelance_contracts','contract_milestones','mcp_project_operations'] as $t)
+            $out[$t]=DB::table($t)->orderBy('id')->get()->toJson();
+        return $out;
+    }
+
+    private function phase5b3Reject(string $token,string $name,array $args):void
+    {
+        $before=$this->phase5b3Rows();
+        $this->rejected($this->httpCall($token,$name,$args));
+        $this->assertSame($before,$this->phase5b3Rows());
+    }
+
+    public function test_phase5b3_actual_bearer_milestone_writes():void
+    {
+        $this->assertSame(0,DB::transactionLevel());
+        $a=$this->user();$b=$this->user();$c=$this->user();
+        $read=$this->authorizedBearer($a,'mcp:use');$this->nextMcpRateWindow();
+        $write=$this->authorizedBearer($a,'mcp:use mcp.write');$this->nextMcpRateWindow();
+        $participant=$this->authorizedBearer($b,'mcp:use mcp.write');$this->nextMcpRateWindow();
+        $foreign=$this->authorizedBearer($c,'mcp:use mcp.write');
+        $draft=$this->contract($a,$b);$m=$draft->milestones()->firstOrFail();
+        $m->update(['amount'=>'50.00']);
+        $draft->milestones()->create(['sequence'=>2,'title'=>'Second milestone','description'=>'Private second milestone description.',
+            'amount'=>'40.00','status'=>'planned']);
+        $other=$this->contract($a,$b);
+        $offered=$this->contract($a,$b,'offered');$offered->update(['offered_at'=>now()]);
+        $update='bambodia_contract_milestone_update';$delete='bambodia_contract_milestone_delete';
+        $new=[$update,$delete];
+        $base=[...self::ALL_READS,...self::ALL_WRITES,...self::INVOICE_READS,...self::INVOICE_WRITES];
+        config(['invoices.enabled'=>true,'invoices.draft_writes_enabled'=>true]);
+        $maps=[];
+        try{
+            foreach([false,true] as $life)foreach([false,true] as $milestone){
+                $this->lifecycleFlags($life);
+                config(['mcp_contract_drafts.milestone_writes_enabled'=>$milestone]);
+                $this->nextMcpRateWindow();
+                $map=$this->tools($read);$this->assertSame($map,$this->tools($write));
+                $expected=[...$base,...($life?[...self::LIFE_READS,...self::LIFE_WRITES]:[]),...($milestone?$new:[])];
+                sort($expected);$this->assertSame($expected,array_keys($map));
+                $maps[(int)$life][(int)$milestone]=$map;
+                if($milestone)foreach($new as $name){
+                    $d=$map[$name];$scopes=$d['securitySchemes'][0]['scopes'];sort($scopes);
+                    $this->assertSame(['mcp.write','mcp:use'],$scopes);
+                    $this->assertSame($d['securitySchemes'],$d['_meta']['securitySchemes']);
+                    $this->assertFalse($d['annotations']['readOnlyHint']);
+                    $this->assertFalse($d['inputSchema']['additionalProperties']);
+                }
+            }
+            foreach($maps[0][0] as $n=>$d)foreach($maps as $pair)foreach($pair as $map)
+                $this->assertSame($d,$map[$n]);
+            foreach($maps[1][0] as $n=>$d)$this->assertSame($d,$maps[1][1][$n]);
+            foreach($maps[0][1] as $n=>$d)$this->assertSame($d,$maps[1][1][$n]);
+            echo "PHASE5B3_REGISTRIES_45_47_49_51=PASS\n";
+            $version=\App\Support\Mcp\ProjectStateVersion::contract((int)$draft->id);
+            $args=['contract_id'=>(string)$draft->public_id,'milestone_id'=>(int)$m->id,
+                'expected_version'=>$version,'request_id'=>(string)Str::uuid(),'confirm'=>true];
+            $fields=['title'=>'Updated fixture milestone','description'=>'Fully specified synthetic replacement milestone.',
+                'amount'=>'60.00','due_on'=>null];
+            config(['mcp_contract_drafts.milestone_writes_enabled'=>false]);
+            $before=$this->phase5b3Rows();$this->nextMcpRateWindow();
+            $this->callRpc($write,$update,[...$args,...$fields])->assertJsonPath('result.isError',true);
+            $this->callRpc($write,$delete,$args)->assertJsonPath('result.isError',true);
+            $this->assertSame($before,$this->phase5b3Rows());
+            config(['mcp_contract_drafts.milestone_writes_enabled'=>true,'mcp.production_writes_enabled'=>false]);
+            $this->nextMcpRateWindow();$map=$this->tools($read);$this->assertCount(31,$map);
+            foreach($new as $n)$this->assertArrayNotHasKey($n,$map);
+            $this->callRpc($write,$update,[...$args,...$fields])->assertJsonPath('result.isError',true);
+            $this->callRpc($write,$delete,$args)->assertJsonPath('result.isError',true);
+            $this->assertSame($before,$this->phase5b3Rows());
+            config(['mcp.production_writes_enabled'=>true]);
+            echo "PHASE5B3_INDEPENDENT_GATES=PASS\n";
+            $this->travelBack();
+            $this->startLoopbackServers();
+            $list=$this->httpCall($read,'',[],true);
+            $this->assertSame(200,$list['status']);
+            $map=array_column($list['result']['tools'],null,'name');ksort($map);
+            $this->assertCount(51,$list['result']['tools']);
+            $this->assertSame($maps[1][1],$map);
+            $get=fn()=> $this->ok($this->httpCall($read,'bambodia_milestones_list',['contract_id'=>(string)$draft->public_id]));
+            $args['expected_version']=$get()['version'];
+            $u=[...$args,...$fields];
+            foreach([$read,$participant,$foreign] as $token)$this->phase5b3Reject($token,$update,$u);
+            $this->phase5b3Reject($write,$update,[...$u,'confirm'=>'true']);
+            $this->phase5b3Reject($write,$update,[...$u,'amount'=>'60.01']);
+            $this->phase5b3Reject($write,$update,[...$u,'expected_version'=>str_repeat('0',64)]);
+            $this->phase5b3Reject($write,$update,[...$u,'milestone_id'=>(int)$other->milestones()->firstOrFail()->id]);
+            $this->phase5b3Reject($write,$delete,[...$args,'contract_id'=>(string)$offered->public_id,
+                'milestone_id'=>(int)$offered->milestones()->firstOrFail()->id,
+                'expected_version'=>\App\Support\Mcp\ProjectStateVersion::contract((int)$offered->id)]);
+            $protected=$this->invoiceSnapshot(false);
+            $mutate=function(string $name,array $params,string $native,string $event) use($write,$a,$draft){
+                $before=$this->phase5b3Rows();
+                DB::unprepared("CREATE TRIGGER qa_milestone_audit_failure BEFORE INSERT ON audit_events FOR EACH ROW BEGIN IF NEW.event = '".$event."' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic milestone audit failure'; END IF; END");
+                try{
+                    $r=$this->httpCall($write,$name,$params);
+                    $this->assertTrue($r['status']===500||($r['status']===200&&($r['result']['isError']??false)===true));
+                    $this->assertSame($before,$this->phase5b3Rows());
+                }finally{DB::unprepared('DROP TRIGGER qa_milestone_audit_failure');}
+                [$r,$s]=$this->race($write,$name,$params,$params,(int)$a->id);
+                $p=$this->ok($r);$q=$this->ok($s);
+                $this->assertNotSame($p['replayed'],$q['replayed']);
+                $this->assertSame([...$p,'replayed'=>false],[...$q,'replayed'=>false]);
+                $this->assertDatabaseHas('audit_events',['id'=>$p['audit_id'],'actor_id'=>$a->id,'event'=>$event]);
+                $this->assertSame(1,DB::table('audit_events')->where('actor_id',$a->id)->where('event',$native)->count());
+                $this->assertSame(1,DB::table('audit_events')->where('actor_id',$a->id)->where('event',$event)->count());
+                $this->assertDatabaseHas('mcp_project_operations',['actor_id'=>$a->id,'request_id'=>$params['request_id'],
+                    'resource_reference'=>(string)$draft->public_id,'tool'=>$name,'audit_event_id'=>$p['audit_id']]);
+                return $p;
+            };
+            $p=$mutate($update,$u,'contract.milestone.updated','mcp.phase5a.contract_milestone_update');
+            $this->assertDatabaseHas('contract_milestones',['id'=>$m->id,'title'=>$fields['title'],'amount'=>'60.00']);
+            $this->phase5b3Reject($write,$update,[...$u,'title'=>'Changed request payload']);
+            $this->phase5b3Reject($write,$update,[...$u,'request_id'=>(string)Str::uuid()]);
+            echo "PHASE5B3_UPDATE_REPLAY_LOCK_AUDIT=PASS\n";
+            $d=[...$args,'expected_version'=>$get()['version'],'request_id'=>(string)Str::uuid()];
+            $this->assertSame($p['version'],$d['expected_version']);
+            foreach([$read,$participant,$foreign] as $token)$this->phase5b3Reject($token,$delete,$d);
+            $this->phase5b3Reject($write,$delete,[...$d,'confirm'=>false]);
+            $q=$mutate($delete,$d,'contract.milestone.removed','mcp.phase5a.contract_milestone_delete');
+            $this->assertDatabaseMissing('contract_milestones',['id'=>$m->id]);
+            $this->assertSame('deleted',$q['status']);
+            $this->assertSame([...$q,'replayed'=>true],$this->ok($this->httpCall($write,$delete,$d)));
+            $this->phase5b3Reject($write,$delete,[...$d,'request_id'=>(string)Str::uuid()]);
+            $this->assertSame(2,DB::table('mcp_project_operations')->count());
+            $this->assertSame('draft',$draft->fresh()->status);
+            $this->assertSame('100.00',(string)$draft->fresh()->agreed_budget);
+            $this->assertCount(1,$draft->milestones()->get());
+            $this->assertSame($protected,$this->invoiceSnapshot(false));
+            echo "PHASE5B3_DELETE_REPLAY_LOCK_AUDIT=PASS\n";
+            echo "PHASE5B3_SCOPE_OWNER_STATE_BUDGET=PASS\n";
+            echo "PHASE5B3_PROTECTED_COMMERCE_NOTIFICATIONS=PASS\n";
+            $before=$this->phase5b3Rows();
+            DB::table('oauth_access_tokens')->where('id',$this->claims($write)['jti'])->update(['revoked'=>true]);
+            $this->assertContains($this->httpCall($write,$delete,$d)['status'],[401,403]);
+            $this->assertSame($before,$this->phase5b3Rows());
+            echo "PHASE5B3_REVOKED_REPLAY_DENIED=PASS\n";
+        }finally{
+            foreach($this->httpServers as $p)if($p->isRunning())$p->stop(1);
+            $this->travelBack();
+        }
+    }
