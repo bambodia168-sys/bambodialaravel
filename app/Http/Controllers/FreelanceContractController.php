@@ -114,13 +114,9 @@ class FreelanceContractController extends Controller
 
     public function removeMilestone(Request $request,ContractMilestone $milestone): RedirectResponse
     {
-        $this->clientOnly($request,$milestone->contract);
-        DB::transaction(function()use($request,$milestone): void {
-            $contract=FreelanceContract::query()->lockForUpdate()->findOrFail($milestone->freelance_contract_id);
-            abort_unless($contract->status==='draft',409);
-            $milestone->delete();
-            AuditEvent::record('contract.milestone.removed',$request->user(),$request);
-        });
+        app(\App\Support\Contracts\DraftMilestoneService::class)->change(
+            $request->user(), (int) $milestone->freelance_contract_id, (int) $milestone->id, null, $request
+        );
         return back()->with('status','Draft milestone removed.');
     }
 
