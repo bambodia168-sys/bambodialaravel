@@ -21,7 +21,11 @@ asqa=(setpriv --reuid="$uid" --regid="$uid" --clear-groups --no-new-privs env -i
 "${asqa[@]}" "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" --socket="$sock" --pid-file="$data/server.pid" --log-error="$data/server.log" --skip-networking --mysqlx=OFF --skip-log-bin --event-scheduler=OFF --local-infile=OFF --secure-file-priv="$data" --tmpdir="$data" --innodb-buffer-pool-size=128M &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
-client=("$base/bin/mysql" --no-defaults --no-login-paths --protocol=SOCKET --socket="$sock" -uroot --batch --raw --skip-column-names --local-infile=0)
+clientenv=(env -i PATH=/usr/bin:/bin HOME="$private" MYSQL_TEST_LOGIN_FILE="$private/absent-login.cnf" LC_ALL=C)
+clienthelp=$("${clientenv[@]}" "$base/bin/mysql" --no-defaults --help)
+nologin=()
+if [[ "$clienthelp" == *--no-login-paths* ]]; then nologin+=(--no-login-paths); fi
+client=("${clientenv[@]}" "$base/bin/mysql" --no-defaults "${nologin[@]}" --protocol=SOCKET --socket="$sock" -uroot --batch --raw --skip-column-names --local-infile=0)
 ready=no
 for _ in $(seq 1 60); do
   if "${client[@]}" -e 'SELECT 1' >/dev/null 2>&1; then ready=yes; break; fi

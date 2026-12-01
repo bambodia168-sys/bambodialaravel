@@ -8,6 +8,8 @@ SEAL="aee4bef97c06de9c665e641f98b4ed1a76178eaae67211d3c4f54138aaef645d"
 PHP="/www/server/php/85/bin/php"
 MYSQL="/www/server/mysql/bin/mysqldump"
 HERE=P(__file__).resolve().parent
+PREVIOUS=P("/var/backups/bambodia-phase5b4c-recovery.opunahz6")
+PREVIOUS_KEY=P("/var/backups/bambodia-phase5b4c-key.hp2wgf9m")
 class Blocked(RuntimeError):pass
 def need(v,k):
     if not v:raise Blocked(k)
@@ -42,16 +44,57 @@ def opt(s):
     return '"'+s.replace("\\","\\\\").replace('"','\\"')+'"'
 def encode_args(key):
     return ["openssl","enc","-aes-256-cbc","-salt","-pbkdf2","-iter","200000","-pass","file:"+str(key)]
-def pipe_encrypt(args,key,dest,log):
-    with log.open("ab") as err:
-        a=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=err)
+def classify(log,stage):
+    data=log.read_bytes().lower()
+    rules=[
+        ("UNKNOWN_OPTION",rb"unknown (?:option|variable)|unrecognized option"),
+        ("ACCESS_DENIED",rb"access denied|command denied|permission denied"),
+        ("ROUTINE_PRIVILEGE",rb"show_routine|insufficient privileges.*routine|routine.*privilege"),
+        ("CONNECTION",rb"can't connect|cannot connect|lost connection|connection refused"),
+        ("AUTH_PLUGIN",rb"authentication plugin|plugin.*cannot be loaded"),
+        ("LOCK",rb"lock tables|lock wait timeout"),
+        ("TLS",rb"ssl connection error|certificate verify failed|tls error"),
+        ("DISK_OR_IO",rb"no space left|disk full|write error|input/output error|broken pipe"),
+        ("DEFINER",rb"definer"),
+    ]
+    found=[name for name,pattern in rules if re.search(pattern,data)]
+    print(stage+"_ERROR_CLASS="+("_".join(found) if found else "UNCLASSIFIED"),flush=True)
+    for code in sorted(set(re.findall(rb"(?:error\s+|got error:\s*|error:\s*)([0-9]{3,5})\b",data))):
+        print(stage+"_NATIVE_ERROR="+code.decode("ascii"),flush=True)
+    for flag in (b"no-login-paths",b"column-statistics",b"set-gtid-purged",b"no-tablespaces"):
+        if "UNKNOWN_OPTION" in found and flag in data:
+            print(stage+"_UNSUPPORTED_OPTION="+flag.decode("ascii"),flush=True)
+def pipe_encrypt(args,key,dest,log,env):
+    producer=log.with_name("dump-private.log")
+    encrypt=log.with_name("encrypt-private.log")
+    with producer.open("xb") as err,encrypt.open("xb") as encerr:
+        a=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=err,env=env)
         try:
             with dest.open("xb") as out:
-                b=subprocess.run(encode_args(key),stdin=a.stdout,stdout=out,stderr=err)
+                b=subprocess.run(encode_args(key),stdin=a.stdout,stdout=out,stderr=encerr)
             a.stdout.close()
-            need(a.wait()==0 and b.returncode==0 and dest.stat().st_size>0,"BACKUP_PIPELINE_FAILED")
+            rc=a.wait()
+            print("MYSQLDUMP_EXIT_CODE="+str(rc),flush=True)
+            print("BACKUP_ENCRYPTION_EXIT_CODE="+str(b.returncode),flush=True)
+            if rc:classify(producer,"MYSQLDUMP")
+            if b.returncode:classify(encrypt,"BACKUP_ENCRYPTION")
+            need(rc==0 and b.returncode==0 and dest.stat().st_size>0,"DATABASE_BACKUP_PIPELINE_FAILED")
         finally:
             if a.poll() is None:a.terminate();a.wait()
+def verify_archive(archive,key,files,log):
+    # Validate the exact member list, then compare archived bytes and metadata
+    # against the current source tree without extracting into production.
+    for mode in ("list","compare"):
+        with log.open("ab") as err:
+            a=subprocess.Popen(["openssl","enc","-d","-aes-256-cbc","-pbkdf2","-iter","200000","-pass","file:"+str(key),"-in",str(archive)],stdout=subprocess.PIPE,stderr=err)
+            try:
+                args=["tar","-tf","-"] if mode=="list" else ["tar","--compare","--acls","--xattrs","--numeric-owner","-C",str(SITE),"-f","-"]
+                b=subprocess.run(args,stdin=a.stdout,stdout=subprocess.PIPE,stderr=err)
+                a.stdout.close()
+                need(a.wait()==0 and b.returncode==0,"PREVIOUS_FILE_ARCHIVE_"+mode.upper()+"_FAILED")
+                if mode=="list":need(sorted(b.stdout.decode().splitlines())==sorted(files),"PREVIOUS_FILE_ARCHIVE_MEMBER_SET_DRIFT")
+            finally:
+                if a.poll() is None:a.terminate();a.wait()
 def main():
     need(os.geteuid()==0 and len(sys.argv)==1,"ROOT_REQUIRED")
     os.umask(0o077)
@@ -96,9 +139,15 @@ def main():
     need(all(t[1]!="BASE TABLE" or t[2]=="InnoDB" for t in before["tables"]),"NON_TRANSACTIONAL_TABLE_REVIEW_REQUIRED")
     need(all(v in ["false","(false)","0",""] for v in before["flags"].values()),"NEW_FEATURE_OR_APPROVAL_ALREADY_CONFIGURED")
     print("DATABASE_METADATA_CAPTURE=PASS",flush=True)
+    for p in [PREVIOUS,PREVIOUS_KEY]:
+        need(safe_dir(p) and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==0o700,"UNSAFE_PREVIOUS_RECOVERY")
+    keydir=PREVIOUS_KEY
+    key=keydir/"recovery.pass";archive=PREVIOUS/"site-recovery.tar.enc"
+    for p in [key,archive]:
+        need(regular(p) and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==0o600 and p.stat().st_size>0,"UNSAFE_PREVIOUS_ARCHIVE_OR_KEY")
+    need(re.fullmatch(r"[0-9a-f]{64}\n",key.read_text()) is not None,"INVALID_PREVIOUS_KEY_FORMAT")
+    need(not root.exists(),"PDF_PATH_CHANGED_SINCE_PREVIOUS_BACKUP")
     backup=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-recovery.",dir="/var/backups"))
-    keydir=P(tempfile.mkdtemp(prefix="bambodia-phase5b4c-key.",dir="/var/backups"))
-    key=keydir/"recovery.pass";key.write_text(secrets.token_hex(32)+"\n")
     print("RECOVERY_PACKAGE="+str(backup),flush=True)
     print("RECOVERY_KEY_DIRECTORY="+str(keydir),flush=True)
     print("KEEP_KEY_PRIVATE_AND_SEPARATE=YES",flush=True)
@@ -118,18 +167,21 @@ def main():
         optfile.write_text("[client]\n"+"".join(k+"="+opt(v)+"\n" for k,v in opts.items()))
         source_files=[SITE/p for p in files if (SITE/p).is_file()]
         source_pins={str(p):sha(p) for p in source_files}
-        # Record path names and original metadata privately; tar preserves numeric owner, ACLs and xattrs.
-        pipe_encrypt(["tar","--acls","--xattrs","--numeric-owner","-C",str(SITE),"-cf","-","--",*files],key,backup/"site-recovery.tar.enc",log)
-        # Verify decryption and tar traversal without extracting over production.
-        with log.open("ab") as err:
-            a=subprocess.Popen(["openssl","enc","-d","-aes-256-cbc","-pbkdf2","-iter","200000","-pass","file:"+str(key),"-in",str(backup/"site-recovery.tar.enc")],stdout=subprocess.PIPE,stderr=err)
-            try:
-                b=subprocess.run(["tar","-tf","-"],stdin=a.stdout,stdout=subprocess.DEVNULL,stderr=err)
-                a.stdout.close();need(a.wait()==0 and b.returncode==0,"FILE_ARCHIVE_VERIFY")
-            finally:
-                if a.poll() is None:a.terminate();a.wait()
-        print("ENCRYPTED_FILE_BACKUP=PASS",flush=True)
-        pipe_encrypt([MYSQL,"--defaults-file="+str(optfile),"--no-login-paths","--single-transaction","--quick","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF","--column-statistics=0","--routines","--events","--triggers","--hex-blob",before["db"]],key,backup/"database.sql.enc",log)
+        verify_archive(archive,key,files,log)
+        archive_pin=sha(archive)
+        shutil.copyfile(archive,backup/"site-recovery.tar.enc")
+        need(sha(backup/"site-recovery.tar.enc")==archive_pin and sha(archive)==archive_pin,"PREVIOUS_ARCHIVE_COPY_DRIFT")
+        print("ENCRYPTED_FILE_BACKUP_REUSED_AND_COMPARED=PASS",flush=True)
+        # Prevent inherited client login paths and environment overrides.
+        client_env={"PATH":"/usr/bin:/bin","HOME":str(tmp),"MYSQL_TEST_LOGIN_FILE":str(tmp/"absent-login.cnf"),"LC_ALL":"C"}
+        help_result=subprocess.run([MYSQL,"--no-defaults","--help"],env=client_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        need(help_result.returncode==0,"MYSQLDUMP_HELP_FAILED")
+        help_text=help_result.stdout+help_result.stderr
+        no_login=[ "--no-login-paths" ] if b"--no-login-paths" in help_text else []
+        print("MYSQLDUMP_NO_LOGIN_PATHS_OPTION="+("SUPPORTED" if no_login else "UNAVAILABLE_ISOLATED_HOME"),flush=True)
+        # Preserve snapshot, routines, events and triggers. Never silently drop
+        # required schema objects or escalate credentials to fix a dump error.
+        pipe_encrypt([MYSQL,"--defaults-file="+str(optfile),*no_login,"--single-transaction","--quick","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF","--column-statistics=0","--routines","--events","--triggers","--hex-blob",before["db"]],key,backup/"database.sql.enc",log,client_env)
         optfile.unlink()
         print("ENCRYPTED_DATABASE_BACKUP=PASS",flush=True)
         after=capture()
@@ -150,7 +202,10 @@ def main():
             (run/"verify.sql").write_text("\n".join(sql)+"\n")
             print("ISOLATED_DATABASE_RESTORE=START",flush=True)
             with log.open("ab") as err:
-                cmd(["unshare","--mount","--net","--pid","--fork","--kill-child","--mount-proc","bash",str(HERE/"phase5b4c-restore-private.sh"),str(run),str(uid),str(backup/"database.sql.enc"),str(key),before["db"],*before["schema"]],stdout=err,stderr=err)
+                restore_result=subprocess.run(["unshare","--mount","--net","--pid","--fork","--kill-child","--mount-proc","bash",str(HERE/"phase5b4c-restore-private.sh"),str(run),str(uid),str(backup/"database.sql.enc"),str(key),before["db"],*before["schema"]],stdout=err,stderr=err)
+            print("PRIVATE_RESTORE_EXIT_CODE="+str(restore_result.returncode),flush=True)
+            if restore_result.returncode:classify(log,"PRIVATE_RESTORE")
+            need(restore_result.returncode==0,"PRIVATE_RESTORE_FAILED")
             lines=[x.split("\t") for x in (run/"restored.tsv").read_text().splitlines()]
             need(sorted(x[1:] for x in lines if x[0]=="TABLE")==sorted(before["tables"]),"RESTORED_TABLE_SET_MISMATCH")
             for k,v in before["objects"].items():need(sorted(x[1] for x in lines if x[0]==k)==sorted(v),"RESTORED_OBJECT_SET_MISMATCH")
