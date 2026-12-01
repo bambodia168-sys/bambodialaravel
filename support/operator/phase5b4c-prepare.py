@@ -8,7 +8,7 @@ SEAL="aee4bef97c06de9c665e641f98b4ed1a76178eaae67211d3c4f54138aaef645d"
 PHP="/www/server/php/85/bin/php"
 MYSQL="/www/server/mysql/bin/mysqldump"
 HERE=P(__file__).resolve().parent
-PREVIOUS=P("/var/backups/bambodia-phase5b4c-recovery.opunahz6")
+PREVIOUS=P("/var/backups/bambodia-phase5b4c-recovery.rnj5chmv")
 PREVIOUS_KEY=P("/var/backups/bambodia-phase5b4c-key.hp2wgf9m")
 class Blocked(RuntimeError):pass
 def need(v,k):
@@ -130,7 +130,7 @@ def main():
         files.append(str(root.relative_to(SITE)))
     print("PRIVATE_PDF_PATH="+("PRESENT_EMPTY" if root.exists() else "ABSENT"),flush=True)
     print("PDF_EFFECTIVE_FPM_WRITE_PERMISSION=NOT_TESTED",flush=True)
-    for binary in ["openssl","tar","unshare","setpriv","ip","getent",MYSQL]:
+    for binary in ["openssl","tar","unshare","setpriv","ip","getent"]:
         need(shutil.which(binary) is not None,"MISSING_REQUIRED_TOOL")
     # Capture metadata before creating recovery or key directories.
     before=capture()
@@ -143,7 +143,8 @@ def main():
         need(safe_dir(p) and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==0o700,"UNSAFE_PREVIOUS_RECOVERY")
     keydir=PREVIOUS_KEY
     key=keydir/"recovery.pass";archive=PREVIOUS/"site-recovery.tar.enc"
-    for p in [key,archive]:
+    dump=PREVIOUS/"database.sql.enc"
+    for p in [key,archive,dump]:
         need(regular(p) and p.stat().st_uid==0 and stat.S_IMODE(p.stat().st_mode)==0o600 and p.stat().st_size>0,"UNSAFE_PREVIOUS_ARCHIVE_OR_KEY")
     need(re.fullmatch(r"[0-9a-f]{64}\n",key.read_text()) is not None,"INVALID_PREVIOUS_KEY_FORMAT")
     need(not root.exists(),"PDF_PATH_CHANGED_SINCE_PREVIOUS_BACKUP")
@@ -160,30 +161,18 @@ def main():
         print("NEW_FEATURE_DOTENV_FLAGS_OFF=PASS",flush=True)
         print("DIRECT_MIGRATION_PRIVILEGES="+("PASS" if not before["missing_privileges"] else "REVIEW_REQUIRED"),flush=True)
         for p in before["missing_privileges"]:print("UNCONFIRMED_PRIVILEGE="+p,flush=True)
-        optfile=tmp/"client.cnf"
-        opts={"user":before["user"],"password":before["password"]}
-        if before["socket"]:opts.update({"protocol":"SOCKET","socket":before["socket"]})
-        else:opts.update({"host":before["host"],"port":before["port"]})
-        optfile.write_text("[client]\n"+"".join(k+"="+opt(v)+"\n" for k,v in opts.items()))
         source_files=[SITE/p for p in files if (SITE/p).is_file()]
         source_pins={str(p):sha(p) for p in source_files}
         verify_archive(archive,key,files,log)
-        archive_pin=sha(archive)
-        shutil.copyfile(archive,backup/"site-recovery.tar.enc")
-        need(sha(backup/"site-recovery.tar.enc")==archive_pin and sha(archive)==archive_pin,"PREVIOUS_ARCHIVE_COPY_DRIFT")
+        for original in (archive,dump):
+            pin=sha(original)
+            dest=backup/original.name
+            shutil.copyfile(original,dest)
+            need(sha(dest)==pin and sha(original)==pin,"PREVIOUS_BACKUP_COPY_DRIFT")
+            print("REUSED_ARCHIVE_SHA256="+pin+" "+original.name,flush=True)
         print("ENCRYPTED_FILE_BACKUP_REUSED_AND_COMPARED=PASS",flush=True)
-        # Prevent inherited client login paths and environment overrides.
-        client_env={"PATH":"/usr/bin:/bin","HOME":str(tmp),"MYSQL_TEST_LOGIN_FILE":str(tmp/"absent-login.cnf"),"LC_ALL":"C"}
-        help_result=subprocess.run([MYSQL,"--no-defaults","--help"],env=client_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-        need(help_result.returncode==0,"MYSQLDUMP_HELP_FAILED")
-        help_text=help_result.stdout+help_result.stderr
-        no_login=[ "--no-login-paths" ] if b"--no-login-paths" in help_text else []
-        print("MYSQLDUMP_NO_LOGIN_PATHS_OPTION="+("SUPPORTED" if no_login else "UNAVAILABLE_ISOLATED_HOME"),flush=True)
-        # Preserve snapshot, routines, events and triggers. Never silently drop
-        # required schema objects or escalate credentials to fix a dump error.
-        pipe_encrypt([MYSQL,"--defaults-file="+str(optfile),*no_login,"--single-transaction","--quick","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF","--column-statistics=0","--routines","--events","--triggers","--hex-blob",before["db"]],key,backup/"database.sql.enc",log,client_env)
-        optfile.unlink()
-        print("ENCRYPTED_DATABASE_BACKUP=PASS",flush=True)
+        print("ENCRYPTED_DATABASE_BACKUP_REUSED=PASS",flush=True)
+        print("MYSQLDUMP_REPEATED=NO",flush=True)
         after=capture()
         need(all(regular(P(p)) and sha(P(p))==h for p,h in source_pins.items()),"RECOVERY_SOURCE_CHANGED_DURING_BACKUP")
         need(before["tables"]==after["tables"] and before["objects"]==after["objects"],"SOURCE_SCHEMA_CHANGED_DURING_BACKUP")
@@ -204,6 +193,9 @@ def main():
             with log.open("ab") as err:
                 restore_result=subprocess.run(["unshare","--mount","--net","--pid","--fork","--kill-child","--mount-proc","bash",str(HERE/"phase5b4c-restore-private.sh"),str(run),str(uid),str(backup/"database.sql.enc"),str(key),before["db"],*before["schema"]],stdout=err,stderr=err)
             print("PRIVATE_RESTORE_EXIT_CODE="+str(restore_result.returncode),flush=True)
+            for line in log.read_bytes().decode("ascii",errors="ignore").splitlines():
+                if re.fullmatch(r"PRIVATE_RESTORE_(?:STAGE=[A-Z_]+|STAGE_EXIT=[0-9]+|NAMESPACE_GUARD=PASS|SERVER_READY=PASS|IMPORT=PASS)",line):
+                    print(line,flush=True)
             if restore_result.returncode:classify(log,"PRIVATE_RESTORE")
             need(restore_result.returncode==0,"PRIVATE_RESTORE_FAILED")
             lines=[x.split("\t") for x in (run/"restored.tsv").read_text().splitlines()]
@@ -211,24 +203,34 @@ def main():
             for k,v in before["objects"].items():need(sorted(x[1] for x in lines if x[0]==k)==sorted(v),"RESTORED_OBJECT_SET_MISMATCH")
             restored={x[1]:int(x[2]) for x in lines if x[0]=="COUNT"}
             need(restored.keys()==before["counts"].keys(),"RESTORED_COUNT_SET")
+            # The successful dump is retained from the earlier invocation.
+            # Original before/after counts were not sealed; current counts
+            # are a comparison, not proof of the earlier snapshot's exact counts.
             stable=[t for t,n in before["counts"].items() if n==after["counts"][t]]
-            need(all(restored[t]==before["counts"][t] for t in stable),"RESTORED_STABLE_ROW_COUNT_MISMATCH")
+            matches=[t for t in stable if restored[t]==before["counts"][t]]
+            need(restored["marketplace_invoices"]==0,"RESTORED_INVOICE_BASELINE_MISMATCH")
+            need(restored["migrations"]==before["counts"]["migrations"]==after["counts"]["migrations"],"RESTORED_MIGRATION_COUNT_MISMATCH")
+            print("RESTORE_CURRENT_STABLE_COUNT_MATCH="+str(len(matches))+"/"+str(len(stable)),flush=True)
+            for t in stable:
+                if t not in matches:print("RESTORE_CURRENT_COUNT_DIFF="+t,flush=True)
+            print("ORIGINAL_DUMP_COUNT_BASELINE=NOT_RETAINED",flush=True)
             print("RESTORE_TABLES="+str(len(before["tables"])),flush=True)
             print("RESTORE_SCHEMA_OBJECTS=PASS",flush=True)
-            print("RESTORE_STABLE_CRITICAL_COUNTS="+str(len(stable))+"/"+str(len(restored)),flush=True)
+            print("RESTORE_CRITICAL_TABLE_COUNTS_CAPTURED="+str(len(restored)),flush=True)
             print("ISOLATED_DATABASE_RESTORE=PASS",flush=True)
         finally:
             shutil.rmtree(run)
         print("ISOLATED_RESTORE_RUNTIME_REMOVED=YES",flush=True)
         summary={"release_seal":SEAL,"reference_root":str(SITE),"scope":"targeted files/config/keys and invoice PDF storage; full configured schema logical dump",
           "archive_files":files,"direct_missing_privileges":before["missing_privileges"],"restored_table_count":len(before["tables"]),
-          "stable_critical_counts":len(stable),"critical_count_total":len(restored),"billing_identity":"OWNER_APPROVAL_REQUIRED",
+          "current_stable_count_matches":len(matches),"current_stable_count_total":len(stable),"critical_count_total":len(restored),"original_dump_count_baseline":"NOT_RETAINED","fresh_release_window_backup_required":True,"database_archive_source":str(PREVIOUS),"billing_identity":"OWNER_APPROVAL_REQUIRED",
           "numbering":"ZERO_CURRENT_INVOICES_EXTERNAL_HISTORY_REVIEW_REQUIRED","fpm_parity":"NOT_VERIFIED","deployment":"NOT_AUTHORIZED"}
         (backup/"recovery-summary.json").write_text(json.dumps(summary,indent=2)+"\n")
         (backup/"manifest.sha256").write_text("".join(sha(p)+"  "+p.name+"\n" for p in sorted(backup.iterdir())))
         cmd(["sha256sum","--check","--strict","--status","manifest.sha256"],cwd=backup)
         print("RECOVERY_MANIFEST_SHA256="+sha(backup/"manifest.sha256"),flush=True)
     print("PHASE5B4C_RECOVERY_PREPARATION=PASS")
+    print("FRESH_RELEASE_WINDOW_BACKUP_REQUIRED=YES")
     print("PRODUCTION_DATABASE_WRITES=0")
     print("PRODUCTION_FILES_MODIFIED=0")
     print("PRODUCTION_DEPLOYMENT=NOT_AUTHORIZED")
