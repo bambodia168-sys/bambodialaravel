@@ -54,7 +54,7 @@ cleanup() {
       systemctl daemon-reload
     fi
     if [ "$INSTALLED_ROOT" = 1 ]; then
-      rm -f -- "$ROOT/socket-broker.py" "$ROOT/InvoicePdfSocketClient.php" "$ROOT/socket-smoke.php"
+      rm -f -- "$ROOT/socket-broker.py" "$ROOT/InvoicePdfSocketClient.php" "$ROOT/socket-smoke.php" "$ROOT/runtime-directory.sh"
       rmdir "$ROOT" || true
     fi
     echo "RESTRICTED_RENDERER_INSTALL=FAILED_OR_BLOCKED"
@@ -73,8 +73,10 @@ download() {
   curl -fLsS --retry 3 "https://raw.githubusercontent.com/$REPO/$COMMIT/$path" -o "$STAGE/$file"
   test "$(git hash-object --no-filters "$STAGE/$file")" = "$blob"
 }
-download support/invoice-pdf-v2/container/socket-broker-restricted.py socket-broker.py c153da555b02e19283ecfb9247ac846fb98b6581
-download support/invoice-pdf-v2/container/bambodia-invoice-renderer.service bambodia-invoice-renderer.service e250e136a8cc00e4f7199a59b9d1c46f1627bac7
+download support/invoice-pdf-v2/container/socket-broker-restricted.py socket-broker.py 55dfa0c515e69c01375f926f9de8dfa952cc040d
+download support/invoice-pdf-v2/container/bambodia-invoice-renderer.service bambodia-invoice-renderer.service 5a6e225bf883c5e823b3735bf345e6b38bb88a5a
+download support/invoice-pdf-v2/container/runtime-directory.sh runtime-directory.sh 477974cc0f9e10a7e46c883f7e8b93769ce3c5be
+bash -n "$STAGE/runtime-directory.sh"
 download app/Support/Invoices/InvoicePdfSocketClient.php InvoicePdfSocketClient.php 03b52818d35c5d88e3377d1744b57ba9c58878b8
 download support/invoice-pdf-v2/container/socket-smoke.php socket-smoke.php 5d652a9633a552ff354686a4143b1168537f7acb
 python3 -I - "$STAGE/socket-broker.py" <<'PY'
@@ -89,6 +91,7 @@ INSTALLED_ROOT=1
 install -o root -g 62000 -m 0440 "$STAGE/socket-broker.py" "$ROOT/socket-broker.py"
 install -o root -g 62000 -m 0440 "$STAGE/InvoicePdfSocketClient.php" "$ROOT/InvoicePdfSocketClient.php"
 install -o root -g 62000 -m 0440 "$STAGE/socket-smoke.php" "$ROOT/socket-smoke.php"
+install -o root -g root -m 0700 "$STAGE/runtime-directory.sh" "$ROOT/runtime-directory.sh"
 install -o root -g root -m 0644 "$STAGE/bambodia-invoice-renderer.service" "$UNIT"
 INSTALLED_UNIT=1
 systemd-analyze verify "$UNIT"
@@ -114,7 +117,8 @@ try:
         s.settimeout(2)
         s.connect(sys.argv[1])
         s.shutdown(socket.SHUT_WR)
-        assert s.recv(5)==b"\x01\x00\x00\x00\x00"
+        with s.makefile("rb") as f:
+            assert f.read(5)==b"\x01\x00\x00\x00\x00"
 except OSError as e:
     print("AUTHORIZED_PEER_CONNECT_ERRNO="+str(e.errno),flush=True)
     raise SystemExit(1)
@@ -149,11 +153,21 @@ PY
   setpriv --reuid=62000 --regid=62000 --clear-groups --no-new-privs \
     env -i PATH=/usr/bin:/bin HOME=/tmp "$PHP" "$ROOT/socket-smoke.php" "$SOCKET" "${DIGESTS[0]}" "${DIGESTS[1]}"
 }
-systemctl start "$SERVICE"
+if ! systemctl start "$SERVICE"; then
+  echo "RENDERER_STARTUP=FAILED"
+  systemctl show "$SERVICE" -p Result -p ExecMainCode -p ExecMainStatus --no-pager
+  journalctl -u "$SERVICE" -n 15 --no-pager -o short-iso
+  exit 1
+fi
 check
 echo "RESTRICTED_RENDERER_START=PASS"
 # Restart only the newly installed renderer, not Docker or existing services.
-systemctl restart "$SERVICE"
+if ! systemctl restart "$SERVICE"; then
+  echo "RENDERER_RESTART=FAILED"
+  systemctl show "$SERVICE" -p Result -p ExecMainCode -p ExecMainStatus --no-pager
+  journalctl -u "$SERVICE" -n 15 --no-pager -o short-iso
+  exit 1
+fi
 check
 echo "RESTRICTED_RENDERER_RESTART=PASS"
 echo "SHARED_PHP_RENDERER_ACCESS=DENIED"

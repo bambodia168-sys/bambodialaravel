@@ -3,6 +3,7 @@
 import os
 import resource
 import socket
+import signal
 import stat
 import struct
 import subprocess
@@ -74,6 +75,10 @@ def respond(conn):
             pass
 
 def main():
+    # PID 1 must explicitly handle SIGTERM for an orderly container stop.
+    def stop(_signum, _frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop)
     os.umask(0o117)
     if os.path.lexists(PATH):
         raise RuntimeError("socket path already exists")
