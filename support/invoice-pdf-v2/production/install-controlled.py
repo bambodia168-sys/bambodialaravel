@@ -55,7 +55,8 @@ def walk():
         p=stack.pop()
         rel=str(p.relative_to(S)) or "."
         st=p.lstat()
-        out[rel]=metadata(p)
+        gate(st.st_dev==S.stat().st_dev,"SITE_MOUNT_BOUNDARY")
+        out[rel]=[st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode),st.st_ino,st.st_dev,stat.S_IFMT(st.st_mode),st.st_nlink]
         if stat.S_ISDIR(st.st_mode):
             stack.extend(p.iterdir())
     return out
@@ -172,17 +173,59 @@ def wait_site_php():
         if not php_site_processes():return
         time.sleep(1)
     raise Block("EXISTING_SITE_PHP_PROCESS_STILL_ACTIVE")
-def validate_metadata():
-    cur=walk()
+# Only ordinary volatile Laravel state may differ from the accepted plan.
+# No blanket exception for storage, public uploads, .env, keys, or executable
+# bootstrap/cache and application source. Accepted runtime roots stay in place.
+VOLATILE_ROOTS=("storage/framework/cache","storage/framework/sessions","storage/framework/views","storage/logs")
+def volatile_descendant(rel):
+    return any(rel.startswith(root+"/") for root in VOLATILE_ROOTS)
+def validate_metadata(label):
+    # A live cache entry can disappear mid-enumeration; retry only that race.
+    for attempt in range(3):
+        try:
+            cur=walk()
+            break
+        except FileNotFoundError:
+            if attempt==2:raise Block("LIVE_RUNTIME_SCAN_RACE")
     expected={row["path"]:row for row in plan["rows"]}
-    gate(set(cur)==set(expected),"SITE_PATH_SET_DRIFT")
+    added=sorted(set(cur)-set(expected))
+    missing=sorted(set(expected)-set(cur))
+    changed=sorted(rel for rel in set(cur)&set(expected) if cur[rel]!=expected[rel]["old"]+[expected[rel]["inode"],expected[rel]["device"],expected[rel]["kind"],expected[rel]["links"]])
+    bad=[]
+    for rel in added+missing:
+        if not volatile_descendant(rel):bad.append(rel)
+    for rel in changed:
+        old=expected[rel]
+        oldmeta=old["old"]+[old["inode"],old["device"],old["kind"],old["links"]]
+        if rel in VOLATILE_ROOTS and cur[rel][:6]==oldmeta[:6] and cur[rel][5]==stat.S_IFDIR:continue
+        if not volatile_descendant(rel):bad.append(rel)
+    # Exact paths are retained privately; emit counts only, not customer names.
+    audit={"added":added,"missing":missing,"changed":changed,"unapproved":sorted(set(bad))}
+    (REC/("metadata-drift-"+label+".json")).write_text(json.dumps(audit,indent=2)+"\n")
+    emit("METADATA_"+label.upper()+"_ADDED="+str(len(added)))
+    emit("METADATA_"+label.upper()+"_MISSING="+str(len(missing)))
+    emit("METADATA_"+label.upper()+"_CHANGED="+str(len(changed)))
+    emit("METADATA_"+label.upper()+"_UNAPPROVED="+str(len(set(bad))))
+    gate(not bad,"NONVOLATILE_SITE_PATH_OR_METADATA_DRIFT")
+    rows=[]
     for rel,meta in cur.items():
-        row=expected[rel]
-        gate(meta==row["old"]+[row["inode"],row["device"],row["kind"],row["links"]],"SITE_METADATA_DRIFT")
         p=S/safe_rel(rel)
         gate(not os.listxattr(p,follow_symlinks=False),"NEW_SITE_XATTR")
-        if p.is_symlink():gate(rel=="public/storage" and os.readlink(p)==str(S/"storage/app/public"),"PUBLIC_LINK_DRIFT")
-    return cur
+        if volatile_descendant(rel):
+            uid,gid,mode,inode,dev,kind,links=meta
+            gate(uid in (0,1000) and gid in (0,1000) and dev==cur["."][4],"VOLATILE_OWNER_OR_DEVICE")
+            gate(kind in (stat.S_IFDIR,stat.S_IFREG) and (kind==stat.S_IFDIR or links==1),"VOLATILE_UNSAFE_TYPE_OR_LINK")
+            gate(not mode&0o7022,"VOLATILE_UNSAFE_MODE")
+            # No new executable files or permission expansions. Existing
+            # compiled views are regular PHP cache artifacts, not app source.
+            gate(kind==stat.S_IFDIR or not mode&0o111 or (rel in expected and meta==expected[rel]["old"]+[expected[rel]["inode"],expected[rel]["device"],expected[rel]["kind"],expected[rel]["links"]]),"VOLATILE_EXECUTABLE_DRIFT")
+            newmode=0o700 if kind==stat.S_IFDIR or mode&0o100 else 0o600
+            rows.append({"path":rel,"old":meta[:3],"new":[U,U,newmode],"class":"private-runtime"})
+        else:
+            row=expected[rel]
+            if p.is_symlink():gate(rel=="public/storage" and os.readlink(p)==str(S/"storage/app/public"),"PUBLIC_LINK_DRIFT")
+            rows.append(row)
+    return cur,rows
 def cron_text():
     return run(["crontab","-u","root","-l"],"READ_ROOT_CRONTAB")
 def cron_site_line(raw):
@@ -273,8 +316,8 @@ pause_lines=list(old_lines);pause_lines[idx]=b"# BAMBODIA_PHASE5C4C3_PAUSED "+ol
 paused=b"".join(pause_lines)
 future_lines=list(old_lines);future_lines[idx]=new_lines[new_idx]
 future=b"".join(future_lines)
-baseline=validate_metadata()
 db_seal=disabled_gate_report("www")
+baseline,migration_rows=validate_metadata("live")
 gate(sha(S/".env")==ENV_HASH,"ENVIRONMENT_DRIFT")
 # Store exact old metadata, vhost and cron plus affected source and config backups.
 for name,data in {"metadata.json":json.dumps(baseline).encode(),"vhost.original":original_vhost,"cron.original":old_cron,"cron.paused":paused,"cron.candidate":future,"wrapper.original":WPATH.read_bytes(),"env.original":(S/".env").read_bytes(),"php-fpm.original":F.read_bytes(),"fastcgi.original":N.read_bytes()}.items():
@@ -431,15 +474,28 @@ try:
     set_cron(paused)
     set_vhost(maint.encode());reload_edge();origin(["503"]*3);wait_site_php()
     record("SITE_WRITERS_QUIESCENT=PASS")
-    # Fresh strict metadata and rollback check after quiescence, before modifying ownership.
-    fresh=validate_metadata()
-    gate(fresh==baseline and all(sha(REC/n)==h for n,h in seal.items()),"QUIESCENT_ROLLBACK_DRIFT")
+    # Reconcile only allowed runtime churn after draining writers. Capture the
+    # actual quiescent metadata before the first ownership change.
+    gate(all(sha(REC/n)==h for n,h in seal.items()),"QUIESCENT_ROLLBACK_SEAL_DRIFT")
+    fresh,fresh_rows=validate_metadata("quiescent")
+    gate(walk()==fresh,"QUIESCENT_SITE_METADATA_UNSTABLE")
+    (REC/"metadata.quiescent.json").write_text(json.dumps(fresh)+"\n")
+    (REC/"migration.quiescent.json").write_text(json.dumps(fresh_rows)+"\n")
+    fresh_seal=dict(seal)
+    for name in ("metadata.quiescent.json","migration.quiescent.json"):
+        fresh_seal[name]=sha(REC/name)
+    (REC/"rollback-quiescent-sha256.json").write_text(json.dumps(fresh_seal,indent=2)+"\n")
+    gate(all(sha(REC/n)==h for n,h in fresh_seal.items()),"QUIESCENT_ROLLBACK_SEAL")
+    baseline,migration_rows=fresh,fresh_rows
+    emit("QUIESCENT_ROLLBACK_SHA256="+sha(REC/"rollback-quiescent-sha256.json"))
+    emit("QUIESCENT_MIGRATION_ENTRIES="+str(len(migration_rows)))
+    gate(walk()==baseline,"QUIESCENT_SITE_METADATA_UNSTABLE")
     metadata_started=True
-    for row in plan["rows"]:
+    for row in migration_rows:
         p=S/safe_rel(row["path"])
         uid,gid,mode=row["new"]
         restore_mode(p,uid,gid,mode if mode is not None else row["old"][2])
-    for row in plan["rows"]:
+    for row in migration_rows:
         meta=metadata(S/safe_rel(row["path"]))
         uid,gid,mode=row["new"]
         gate(meta[:2]==[uid,gid] and (mode is None or meta[2]==mode),"OWNERSHIP_READBACK")
