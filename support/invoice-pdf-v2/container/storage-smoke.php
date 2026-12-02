@@ -27,7 +27,7 @@ function rejects(callable $f, string $label): void {
 }
 
 $root = $argv[3];
-gate(preg_match('#^/run/bambodia-invoice-renderer-[a-zA-Z0-9]+/storage$#D', $root) === 1, 'unsafe fixture root');
+gate(preg_match('#^/run/bambodia-invoice-renderer-[a-zA-Z0-9]+/fixture/storage$#D', $root) === 1, 'unsafe fixture root');
 gate(!file_exists($root) && !is_link($root), 'fixture root must not exist');
 $app = new Container;
 Container::setInstance($app);
