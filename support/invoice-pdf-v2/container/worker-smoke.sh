@@ -88,7 +88,7 @@ for path,expected in {
     "app/Support/Invoices/InvoicePdfSocketClient.php":"03b52818d35c5d88e3377d1744b57ba9c58878b8",
     "support/invoice-pdf-v2/container/socket-broker.py":"2591c429e8dd569e01acc5678ff88e5fbbc47e7f",
     "tests/Support/InvoiceLifecycleFixture.php":"809e3f976355179f6fd47b0c998c61daa238cd5a",
-    "support/invoice-pdf-v2/container/worker-smoke.php":"8252645c9aed14a0e2cc4bb7d81d289737a57c62",
+    "support/invoice-pdf-v2/container/worker-smoke.php":"1280c2a871121a21f07ac8f200dd691291aa7209",
 }.items():
     data=read(path);assert blob(data)==expected,path
     dest=app/path;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
@@ -170,11 +170,16 @@ unshare --mount --net --pid --fork --kill-child --mount-proc bash -c '
     echo "PHASE5C3C=FAILED"
     echo "PRIVATE_LOG=$LOG"
     # Only synthetic marker lines, not arbitrary diagnostic payloads.
-    grep -E '^[A-Z0-9_]+=PASS$' "$LOG" || true
+    grep -E '^[A-Z0-9_]+=PASS$|^FAILED_ASSERTION=[A-Z0-9_]+$|^RETRY_(RESULT|STATE|ATTEMPTS)=[a-z0-9_]+$|^EXCEPTION_LINE=[0-9]+$' "$LOG" || true
     exit 1
  }
-grep -E '^[A-Z0-9_]+=PASS$' "$LOG"
-grep -Fxq PHASE5C3C_WORKER=PASS "$LOG"
+grep -E '^[A-Z0-9_]+=PASS$|^RETRY_(RESULT|STATE|ATTEMPTS)=[a-z0-9_]+$' "$LOG"
+grep -Fxq PHASE5C3C_WORKER=PASS "$LOG" || {
+    echo "PHASE5C3C=FAILED_MISSING_SUCCESS_MARKER"
+    echo "PRIVATE_LOG=$LOG"
+    grep -E '^FAILED_ASSERTION=[A-Z0-9_]+$|^RETRY_(RESULT|STATE|ATTEMPTS)=[a-z0-9_]+$' "$LOG" || true
+    exit 1
+}
 cleanup
 trap - EXIT
 chmod 0700 "$STAGE"
