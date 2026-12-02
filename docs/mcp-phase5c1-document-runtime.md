@@ -1,0 +1,18 @@
+# Phase 5C.1 — Complete document runtime and final two tools (development only)
+
+## Baseline
+Recheck after final acceptance: 49/49 connected names and exact connector definitions compared with support/operator/phase5b7-registry-final.json at 98085b7284fb0683ace68be8765e21422e67b30a; 31 READ / 18 WRITE. Authenticated overview and invoice list passed; zero visible invoices; permanent issue and void absent. Do not repeat the 1387 accepted assertions or deployment. Keep final environment seal aa9364d6cf131fa115354965d5a16eef7f3f20f9938dc05f02c1a8b27d5d63a1 and all nine prohibited flags unchanged until separately authorized.
+
+## Next development scope
+Finish the document pipeline so the eventual 51-tool release can expose bambodia_invoice_issue and bambodia_invoice_void (31 READ / 20 WRITE). Do not implement duplicate lifecycle logic; preserve existing services, immutable snapshots, numbering, exact amounts, idempotency, scope checks and append-only voids. Native UI issuance and delivery are independently gated and need not be activated with the MCP tools.
+
+Existing multilingual renderer blob e6587b17190c1387185d4b8d20189d0352394612 is pinned to Noble runtime (Pango 1.52.1, Cairo 1.18.0, Pycairo 1.25.1, PyGObject 3.48.2, PikePDF 8.7.1) and five approved Noto font files. Phase 5B.5A record confirms Jammy host, no installed runtime, ASCII-only v1 synthetic pass, and a private append-only console candidate. Do not install Noble packages on Jammy or replace system Python or shared libraries. Prior console candidate must be checked against live console baseline before installation; no full-file replacement.
+
+## Work sequence
+1. Read-only host capability inventory: distro, architecture, kernel, command availability and isolated execution capabilities; no package installation, service restart or access to Docker daemon. Select compatible runtime based on actual evidence.
+2. Prefer an isolated, digest-pinned Noble runtime with no network during rendering, read-only runtime/fonts, bounded stdin/stdout, unprivileged execution and no host database, credentials, socket or application tree mounts. Do not grant PHP worker root privileges or Docker socket/group access. The current hard-coded Python wrapper requires a separately reviewed additive adapter; if isolation is not feasible, evaluate a supported Jammy-native runtime with separately pinned dependency/font manifest and targeted synthetic rendering acceptance. Do not silently relax existing version checks.
+3. Synthetic-only original/void fixtures in English, Khmer, Thai and Chinese: one-page A4, exact extracted text, embedded fonts, deterministic hashes, rejection of invalid input and resource-limit failures; visually review Khmer shaping and long fields. Retain targeted evidence only.
+4. Isolated worker integration: private storage permissions and non-public path, immutable original and void objects, recovery without overwrite, retry/idempotency and no unintended delivery. Verify actual configured service identity. Use disposable fixtures only; no real invoice mutation or outbound mail.
+5. Prepare a minimal pinned release overlay and request separate deployment authorization. Preserve all existing 49 definitions; confirm exact two additions only when gated dependencies are accepted. Do not enable native issuance, multilingual recovery or delivery indiscriminately. Keep worker scheduling disabled until validated and explicitly authorized.
+
+No host changes, live MCP WRITE, production deployment, migration, or unrelated merge authorized by this development start. No new test result claimed. The next concrete gate is host runtime selection; avoid broad repeated acceptance exercises.
