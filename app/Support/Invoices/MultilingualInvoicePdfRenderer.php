@@ -11,15 +11,16 @@ final class MultilingualInvoicePdfRenderer
     public const MAX_BYTES=2097152;
 
     // Dedicated worker composition explicitly supplies the approved socket client.
-    // Existing direct renderer remains available for the established isolated CI.
-    public function __construct(private readonly ?InvoicePdfSocketClient $socket = null) {}
+    // A union with a scalar default prevents automatic container construction of
+    // the socket client in ordinary web requests. Direct rendering is testing-only.
+    public function __construct(private readonly InvoicePdfSocketClient|false $socket = false) {}
 
     public function render(array $snapshot): string
     {
-        if ($this->socket !== null) {
+        if ($this->socket !== false) {
             return $this->socket->render($snapshot);
         }
-        if (app()->environment('production')) {
+        if (!app()->environment('testing')) {
             throw new RuntimeException('Isolated rendering transport required.');
         }
         // No database, credentials, URL, path or command supplied by the snapshot.

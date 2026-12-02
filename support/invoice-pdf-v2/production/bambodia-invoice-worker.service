@@ -1,0 +1,19 @@
+[Unit]
+Description=Bambodia bounded invoice PDF worker
+Requires=bambodia-invoice-renderer.service
+After=bambodia-invoice-renderer.service
+
+[Service]
+Type=oneshot
+User=bambodia-invoice
+Group=bambodia-invoice
+WorkingDirectory=/www/wwwroot/bambodia-staging-qa
+ExecStart=/www/server/php/85/bin/php /opt/bambodia-invoice-renderer/production-worker.php --run
+TimeoutStartSec=150
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/www/wwwroot/bambodia-staging-qa/storage /www/wwwroot/bambodia-staging-qa/bootstrap/cache

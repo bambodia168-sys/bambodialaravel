@@ -1,0 +1,11 @@
+[Unit]
+Description=Process one Bambodia invoice PDF intent per interval
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=20s
+AccuracySec=2s
+Unit=bambodia-invoice-worker.service
+
+[Install]
+WantedBy=timers.target
