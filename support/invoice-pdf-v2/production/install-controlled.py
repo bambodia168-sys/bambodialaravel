@@ -307,10 +307,10 @@ if "try_files $uri =404" in directives:edge=edge.replace("    proxy_pass","    t
 gwunit=(A/"bambodia-http-gateway.service").read_text()
 gwunit=gwunit.replace("StateDirectory=bambodia-http-gateway\nStateDirectoryMode=0750\n","")
 gwunit=gwunit.replace("ExecStart=/www/server/nginx/sbin/nginx","ExecStartPre=/usr/bin/install -d -o root -g www -m 0710 /run/bambodia-http-gateway/edge\nExecStart=/www/server/nginx/sbin/nginx -p /var/lib/bambodia-http-gateway/")
-gwunit=gwunit.replace("ExecStartPost=/usr/bin/chown www:www /run/bambodia-http-gateway/http.sock","ExecStartPost=/bin/sh -c 'i=0; while [ \"$i\" -lt 50 ]; do [ -S "+HTTP+" ] && exit 0; i=$((i+1)); sleep .1; done; exit 1'\nExecStartPost=/usr/bin/chown www:www "+HTTP)
+gwunit=gwunit.replace("ExecStartPost=/usr/bin/chown www:www /run/bambodia-http-gateway/http.sock","ExecStartPost=/bin/sh -c 'i=0; while [ \"$$i\" -lt 50 ]; do [ -S "+HTTP+" ] && exit 0; i=$$((i+1)); sleep .1; done; exit 1'\nExecStartPost=/usr/bin/chown www:www "+HTTP)
 gwunit=gwunit.replace("ExecStartPost=/usr/bin/chmod 0600 /run/bambodia-http-gateway/http.sock","ExecStartPost=/usr/bin/chmod 0600 "+HTTP)
 # Root-managed deployment, with automatic rollback while safe.
-created=[]; installed_units=[]; accounts=[]; metadata_started=False; cron_state=old_cron; vhost_state=original_vhost; opened=False
+created=[]; installed_units=[]; started_units=[]; enabled_units=[]; accounts=[]; metadata_started=False; cron_state=old_cron; vhost_state=original_vhost; opened=False
 def record(label): (REC/"state").write_text(label+"\n");emit(label)
 def put(p,data,uid=0,gid=0,mode=0o600):
     gate(noentry(p),"DESTINATION_COLLISION")
@@ -341,16 +341,18 @@ def rollback():
     if opened:
         set_vhost(maint.encode());reload_edge();origin(["503"]*3)
     if cron_state!=old_cron and cron_state!=paused:set_cron(paused)
-    if metadata_started:wait_site_php()
-    for name in reversed(installed_units):
-        sc("stop",name,code="ROLLBACK_STOP_NEW_SERVICE",timeout=60)
+    for name in reversed(enabled_units):
         sc("disable",name,code="ROLLBACK_DISABLE_NEW_SERVICE")
+    for name in reversed(started_units):
+        sc("stop",name,code="ROLLBACK_STOP_NEW_SERVICE",timeout=60)
     if metadata_started:
+        wait_site_php()
         # Keep data created by normal requests or bootstrap; revert safe new runtime metadata only.
         current=walk()
         extra=set(current)-set(baseline)
         for rel in extra:
             if rel==str(CLIENT.relative_to(S)) or rel==str(DISK.relative_to(S)):continue
+            gate(not rel.startswith("storage/app/private/invoice-pdfs/"),"ROLLBACK_NEW_INVOICE_DATA_RETAINED")
             gate(rel.startswith("storage/") or rel.startswith("bootstrap/cache/"),"ROLLBACK_NEW_NONRUNTIME_PATH")
             p=S/safe_rel(rel);st=p.lstat()
             gate(not p.is_symlink() and (p.is_dir() or (p.is_file() and st.st_nlink==1)),"ROLLBACK_NEW_UNSAFE_PATH")
@@ -445,11 +447,13 @@ try:
     access("bambodia-gateway",["test","-r",str(S/".env")],False)
     gate(disabled_gate_report("bambodia-invoice")==db_seal,"DATABASE_OR_GATE_CONTEXT_DRIFT")
     record("APPLICATION_IDENTITY_AND_PRIVATE_STORAGE=PASS")
+    started_units.append("bambodia-php-fpm.service")
     sc("start","bambodia-php-fpm.service",code="DEDICATED_FPM_START")
     for _ in range(50):
         if pathlib.Path(FAST).is_socket():break
         time.sleep(.1)
     socketmeta(FAST,G,G,0o600)
+    started_units.append("bambodia-http-gateway.service")
     sc("start","bambodia-http-gateway.service",code="DEDICATED_GATEWAY_START")
     socketmeta(HTTP,1000,1000,0o600)
     access("www",["test","-w",FAST],False)
@@ -464,6 +468,7 @@ try:
     out=run(local_user("bambodia-invoice",[PHP,str(R/"production-worker.php"),"--check"]),"PRODUCTION_WORKER_COMPOSITION",60,cwd=S)
     for marker in (b"WORKER_COMPOSITION=PASS",b"PDF_ENABLED=NO",b"WORKER_GATE=NO",b"OUTBOX_NOT_PROCESSED=YES"):
         gate(marker in out,"DISABLED_WORKER_CHECK")
+    started_units.append("bambodia-invoice-worker.service")
     sc("start","bambodia-invoice-worker.service",code="DISABLED_WORKER_SERVICE",timeout=160)
     gate(sc("show","bambodia-invoice-worker.service","-p","Result","--value",code="DISABLED_WORKER_RESULT").strip()==b"success","DISABLED_WORKER_RESULT")
     gate(result(["systemctl","is-active","--quiet","bambodia-invoice-worker.timer"])!=0,"WORKER_TIMER_ACTIVE")
@@ -472,7 +477,8 @@ try:
     set_vhost(candidate.encode());opened=True;reload_edge();origin(before_codes)
     gate(code_origin("/bambodia-phase5c4c3-nonexistent.php")=="404","UNEXPECTED_PHP_ROUTE")
     gate(sha(S/".env")==ENV_HASH and sha(F)==plan["config_sources"][str(F)] and sha(N)==plan["config_sources"][str(N)],"SHARED_CONFIGURATION_OR_ENV_DRIFT")
-    sc("enable","bambodia-php-fpm.service","bambodia-http-gateway.service",code="SITE_SERVICES_BOOT_ENABLEMENT")
+    enabled_units.extend(["bambodia-php-fpm.service","bambodia-http-gateway.service"])
+    sc("enable",*enabled_units,code="SITE_SERVICES_BOOT_ENABLEMENT")
     set_cron(future)
     record("SCHEDULER_TRANSITION=PASS")
     record("PHASE5C4C3_INSTALLATION=PASS")
