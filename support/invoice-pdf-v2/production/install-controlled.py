@@ -101,11 +101,14 @@ gate(blob(R/"socket-broker.py")=="55dfa0c515e69c01375f926f9de8dfa952cc040d","BRO
 gate(blob(R/"runtime-directory.sh")=="477974cc0f9e10a7e46c883f7e8b93769ce3c5be","HELPER_DRIFT")
 gate(blob(UNIT/"bambodia-invoice-renderer.service")=="5a6e225bf883c5e823b3735bf345e6b38bb88a5a","RENDERER_UNIT_DRIFT")
 gate(subprocess.check_output(["systemctl","is-active","bambodia-invoice-renderer.service"]).strip()==b"active","RENDERER_NOT_ACTIVE")
-gate(S.resolve()==S and all(noentry(p) for p in (CFG,EDGE,CLIENT,DISK,R/"production-worker.php",pathlib.Path("/run/bambodia-php-fpm"),pathlib.Path("/run/bambodia-http-gateway"),pathlib.Path("/var/lib/bambodia-http-gateway"),pathlib.Path("/var/log/bambodia-http-gateway"),*[UNIT/n for n in SERVICES])),"INSTALL_DESTINATION_EXISTS")
+gate(S.resolve()==S and all(noentry(p) for p in (CFG,EDGE,CLIENT,DISK,R/"production-worker.php",pathlib.Path("/run/bambodia-php-fpm"),pathlib.Path("/run/bambodia-http-gateway"),pathlib.Path("/var/lib/bambodia-http-gateway"),*[UNIT/n for n in SERVICES])),"INSTALL_DESTINATION_EXISTS")
 # Reuse only the exact locked accounts retained by the known successful rollback.
 PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-kyyevdp5")
 check_seal(PRIOR,"rollback-sha256.json","3a48af6124ee7f46b12be8022a258fcce6b9b50bce4fbf2475c86f7d80c192dd")
 gate((PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","PRIOR_ROLLBACK_STATE")
+LATEST_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-x0ee19je")
+check_seal(LATEST_PRIOR,"rollback-sha256.json","f426ca7442f426eaa5bd9b8121f0d6ac37164f40c03c9b278f9dcf10de652309")
+gate((LATEST_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","LATEST_PRIOR_ROLLBACK_STATE")
 def check_account(name,ident):
     try:
         pw=pwd.getpwnam(name)
@@ -129,16 +132,24 @@ for p in pathlib.Path("/proc").iterdir():
     except (FileNotFoundError,ProcessLookupError,PermissionError):pass
 emit("RETAINED_LOCKED_IDENTITIES=VERIFIED")
 FPMLOG=pathlib.Path("/var/log/bambodia-php-fpm")
-def check_retained_fpm_log():
-    if noentry(FPMLOG):return
-    st=FPMLOG.lstat()
-    gate(stat.S_ISDIR(st.st_mode) and FPMLOG.resolve()==FPMLOG and st.st_uid==0 and st.st_gid==0 and not stat.S_IMODE(st.st_mode)&0o7027,"RETAINED_FPM_LOG_DIRECTORY_UNSAFE")
-    for p in FPMLOG.iterdir():
+GWLOG=pathlib.Path("/var/log/bambodia-http-gateway")
+GWRUN=pathlib.Path("/run/bambodia-http-gateway")
+def check_retained_log(root,names,label):
+    if noentry(root):return
+    st=root.lstat()
+    gate(stat.S_ISDIR(st.st_mode) and root.resolve()==root and st.st_uid==0 and st.st_gid==0 and not stat.S_IMODE(st.st_mode)&0o7027,"RETAINED_"+label+"_LOG_DIRECTORY_UNSAFE")
+    for p in root.iterdir():
         st=p.lstat()
-        gate(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==0 and st.st_gid==0 and not stat.S_IMODE(st.st_mode)&0o7022,"RETAINED_FPM_LOG_ENTRY_UNSAFE")
-        gate(p.name in ("master.log","slow.log","access.log"),"RETAINED_FPM_LOG_ENTRY_REVIEW")
+        gate(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==0 and st.st_gid==0 and not stat.S_IMODE(st.st_mode)&0o7022,"RETAINED_"+label+"_LOG_ENTRY_UNSAFE")
+        gate(p.name in names,"RETAINED_"+label+"_LOG_ENTRY_REVIEW")
+def check_retained_fpm_log():
+    check_retained_log(FPMLOG,("master.log","slow.log","access.log"),"FPM")
+def check_retained_gateway_log():
+    check_retained_log(GWLOG,("bootstrap.log","error.log"),"GATEWAY")
 check_retained_fpm_log()
+check_retained_gateway_log()
 emit("RETAINED_FPM_LOG_DIRECTORY=VALIDATED")
+emit("RETAINED_GATEWAY_LOG_DIRECTORY=VALIDATED")
 gate(all(os.access(p,os.X_OK) for p in (NG,PHP,FPM)),"RUNTIME_BINARY")
 gate(subprocess.check_output(["id","-u","www"]).strip()==b"1000","SHARED_UID_DRIFT")
 gate(subprocess.check_output(["id","-g","www"]).strip()==b"1000","SHARED_GID_DRIFT")
@@ -493,7 +504,8 @@ try:
     if noentry(FPMLOG):mkdir(FPMLOG,0,0,0o750)
     # Nginx opens its prefix error log before reading the explicit error_log.
     mkdir(pathlib.Path("/var/lib/bambodia-http-gateway/logs"),0,0,0o750)
-    mkdir(pathlib.Path("/var/log/bambodia-http-gateway"),0,0,0o750)
+    check_retained_gateway_log()
+    if noentry(GWLOG):mkdir(GWLOG,0,0,0o750)
     put(CFG/"php-fpm.conf",(A/"php-fpm.conf").read_bytes())
     put(CFG/"http-gateway.conf",gw.encode())
     put(EDGE,edge.encode())
@@ -505,8 +517,23 @@ try:
     access("www",["test","-r",str(CFG/"http-gateway.conf")],False)
     access("bambodia-invoice",["test","-r",str(EDGE)],False)
     run([FPM,"--test","--fpm-config",str(CFG/"php-fpm.conf")],"DEDICATED_FPM_SYNTAX")
-    run([NG,"-t","-e","/var/log/bambodia-http-gateway/bootstrap.log","-p","/var/lib/bambodia-http-gateway/","-c",str(CFG/"http-gateway.conf")],"DEDICATED_GATEWAY_SYNTAX")
+    # nginx -t opens its configured PID file, before systemd RuntimeDirectory
+    # exists. Create the exact root-owned runtime parent for the test only.
+    # No running gateway is expected; never delete a populated PID or socket.
+    mkdir(GWRUN,0,0,0o755)
+    test_pid=GWRUN/"nginx.pid"
+    try:
+        run([NG,"-t","-e","/var/log/bambodia-http-gateway/bootstrap.log","-p","/var/lib/bambodia-http-gateway/","-c",str(CFG/"http-gateway.conf")],"DEDICATED_GATEWAY_SYNTAX")
+    finally:
+        if not noentry(test_pid):
+            st=test_pid.lstat()
+            gate(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and st.st_nlink==1 and st.st_size==0,"GATEWAY_TEST_PID_UNEXPECTED")
+            test_pid.unlink()
+        gate(not any(GWRUN.iterdir()),"GATEWAY_TEST_RUNTIME_UNEXPECTED")
+        GWRUN.rmdir()
+        created.remove(GWRUN)
     emit("DEDICATED_GATEWAY_SYNTAX=PASS")
+    emit("GATEWAY_TEST_RUNTIME_CLEANUP=PASS")
     run(["systemd-analyze","verify",*[str(UNIT/n) for n in SERVICES]],"DEDICATED_UNIT_SYNTAX")
     sc("daemon-reload",code="DEDICATED_DAEMON_RELOAD")
     record("DEDICATED_CONFIGURATION_VALIDATION=PASS")
