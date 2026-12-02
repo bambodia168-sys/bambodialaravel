@@ -138,23 +138,49 @@ def renderer_ready():
     probe="import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(3); s.connect('/run/bambodia-invoice-renderer/ipc/render.sock'); s.shutdown(socket.SHUT_WR); data=b''\nwhile len(data)<5:\n b=s.recv(5-len(data)); assert b; data+=b\nassert data==b'\\x01\\x00\\x00\\x00\\x00'; s.close()"
     as_app(["python3","-I","-c",probe],"AUTHORIZED_RENDERER_HANDSHAKE",10)
     emit("RENDERER_RUNTIME_AND_HANDSHAKE=PASS")
+def journal_rows(*args):
+    # Current boot, dedicated unit only; raw output stays in the private log.
+    out=run(["journalctl","-b","-u",WORKER,"--no-pager","-o","json",*args],"WORKER_JOURNAL",20)
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+def worker_outcomes(rows):
+    boot=pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-","")
+    outcomes={}
+    for row in rows:
+        msg=row.get("MESSAGE")
+        if not isinstance(msg,str) or not msg.startswith("WORKER_RESULT="):continue
+        gate(row.get("_SYSTEMD_UNIT")==WORKER and row.get("_TRANSPORT")=="stdout" and row.get("_BOOT_ID")==boot,"WORKER_JOURNAL_PROVENANCE")
+        inv=row.get("_SYSTEMD_INVOCATION_ID","")
+        stamp=row.get("__MONOTONIC_TIMESTAMP","")
+        gate(isinstance(inv,str) and re.fullmatch(r"[0-9a-f]{32}",inv) and isinstance(stamp,str) and stamp.isdigit() and int(stamp)>0,"WORKER_JOURNAL_INVOCATION")
+        gate(inv not in outcomes,"WORKER_DUPLICATE_OUTCOME")
+        outcomes[inv]=(msg,int(stamp))
+    return outcomes
+def journal_checkpoint():
+    rows=journal_rows("-n","50")
+    gate(bool(rows),"WORKER_JOURNAL_EMPTY")
+    cursor=rows[-1].get("__CURSOR","")
+    gate(isinstance(cursor,str) and 0<len(cursor)<2048 and "\n" not in cursor and "\0" not in cursor,"WORKER_JOURNAL_CURSOR")
+    return cursor
+def wait_idle_evidence(cursor,timeout,exact_one):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        outcomes=worker_outcomes(journal_rows("--after-cursor="+cursor))
+        gate(all(msg=="WORKER_RESULT=idle" for msg,_ in outcomes.values()),"UNEXPECTED_WORKER_OUTCOME")
+        if outcomes and active(WORKER)=="inactive":
+            gate(not exact_one or len(outcomes)==1,"MANUAL_WORKER_INVOCATION_COUNT")
+            gate(prop(WORKER,"Result")=="success" and prop(WORKER,"ExecMainStatus")=="0","IDLE_WORKER_EXIT")
+            return outcomes
+        if active(WORKER)=="failed":raise Block("WORKER_EXECUTION_FAILED")
+        time.sleep(.5)
+    raise Block("WORKER_IDLE_JOURNAL_NOT_ESTABLISHED")
 def idle_worker():
-    since=time.time()
+    gate(active(TIMER)=="inactive" and enabled(TIMER)=="disabled" and active(WORKER)=="inactive","MANUAL_WORKER_BASELINE")
+    cursor=journal_checkpoint()
     sc("start",WORKER,code="IDLE_WORKER_START",timeout=160)
-    gate(prop(WORKER,"Result")=="success" and prop(WORKER,"ExecMainStatus")=="0","IDLE_WORKER_EXIT")
-    # Filter to the exact new invocation by its journal invocation ID.
-    # systemd may clear InvocationID on inactive oneshots; use its new
-    # monotonic start timestamp and a tight since-time fallback.
-    stamp=prop(WORKER,"ExecMainStartTimestampMonotonic")
-    gate(stamp.isdigit() and int(stamp)>0,"WORKER_START_TIMESTAMP")
-    j=run(["journalctl","-u",WORKER,"--since","@"+str(int(since)),"-o","json","--no-pager"],"IDLE_WORKER_JOURNAL",20)
-    matches=[]
-    for line in j.splitlines():
-        row=json.loads(line)
-        ts=row.get("__MONOTONIC_TIMESTAMP","0")
-        if str(ts).isdigit() and int(ts)>=int(stamp) and row.get("MESSAGE","").startswith("WORKER_RESULT="):matches.append(row["MESSAGE"])
-    gate(matches==["WORKER_RESULT=idle"],"WORKER_IDLE_RESULT_NOT_ESTABLISHED")
+    outcomes=wait_idle_evidence(cursor,15,True)
     emit("WORKER_RESULT=idle")
+    emit("MANUAL_WORKER_JOURNAL_INVOCATION=PASS")
+    return set(outcomes)
 def candidate_env(old):
     # The pinned accepted environment may omit disabled-by-default flags.
     # Change only simple existing assignments or append explicitly absent
@@ -210,6 +236,10 @@ try:
     verify_seal(PREV,"rollback-quiescent-sha256.json",PREV_SEAL)
     gate((PREV/"state").read_text().strip()=="PHASE5C4C3_INSTALLATION=PASS","INSTALLATION_STATE")
     emit("ACCEPTED_INSTALLATION_AND_RECOVERY=PASS")
+    last=pathlib.Path("/var/backups/bambodia-phase5c5a-rcu0e2jk")
+    verify_seal(last,"rollback-sha256.json","ed18593f458b3a425da6d7e5ebe777ef4f1398bbcd68d40c3f5a415ce2cd8f5a")
+    gate((last/"state").read_text().strip()=="ROLLBACK=PASS","PREVIOUS_ACTIVATION_ROLLBACK_STATE")
+    emit("PREVIOUS_ACTIVATION_ROLLBACK=VERIFIED")
     pins={
         UNITS/RENDER:"5a6e225bf883c5e823b3735bf345e6b38bb88a5a",
         UNITS/WORKER:"562c62bd5b9807161833485746263cb7cb7c46bb",
@@ -241,6 +271,11 @@ try:
     new=candidate_env(old)
     verify_candidate_env(old,new)
     renderer_ready();worker_check(False);health()
+    prior=worker_outcomes(journal_rows("-n","50"))
+    gate(bool(prior),"PREVIOUS_WORKER_JOURNAL_EVIDENCE_MISSING")
+    gate(all(msg in ("WORKER_RESULT=idle","WORKER_RESULT=disabled") for msg,_ in prior.values()),"PREVIOUS_WORKER_OUTCOME_REVIEW")
+    journal_checkpoint()
+    emit("WORKER_JOURNAL_EVIDENCE_PREFLIGHT=PASS")
     # Fresh recovery is limited to files/state changed by this activation;
     # no stale database restoration, no site ownership changes.
     for name,data in {"env.original":old,"renderer-unit.original":(UNITS/RENDER).read_bytes(),"activation-state.json":json.dumps({"env_sha256":OLD_HASH,"candidate_sha256":sha(new),"env_meta":[0,62000,0o640],"renderer_active":True,"renderer_enabled":False,"restart":"no","timer_active":False,"timer_enabled":False,"dropin_absent":True,"database_identity_sha256":db}).encode()}.items():
@@ -270,26 +305,21 @@ try:
     gate(app_report(True)==db,"DATABASE_CONTEXT_DRIFT")
     worker_check(True)
     health()
-    idle_worker()
+    manual_ids=idle_worker()
     gate(app_report(True)==db,"POST_IDLE_DATABASE_CONTEXT_DRIFT")
     record("PDF_GATES_AND_IDLE_WORKER=PASS")
-    manual_start=prop(WORKER,"ExecMainStartTimestampMonotonic")
+    timer_cursor=journal_checkpoint()
     timer_attempted=True
     sc("enable","--now",TIMER,code="WORKER_TIMER_ENABLE",timeout=60)
     gate(enabled(TIMER)=="enabled" and active(TIMER)=="active","WORKER_TIMER_STATE")
-    # Prove a timer-triggered idle run, without creating any test records.
-    first=manual_start
-    for _ in range(40):
-        if prop(WORKER,"ExecMainStartTimestampMonotonic")!=first and active(WORKER)=="inactive" and prop(WORKER,"Result")=="success":break
-        time.sleep(1)
-    gate(prop(WORKER,"ExecMainStartTimestampMonotonic")!=first and active(WORKER)=="inactive" and prop(WORKER,"Result")=="success" and prop(WORKER,"ExecMainStatus")=="0","TIMER_TRIGGERED_WORKER_NOT_VERIFIED")
-    stamp=prop(WORKER,"ExecMainStartTimestampMonotonic")
-    j=run(["journalctl","-u",WORKER,"--since","-2min","-o","json","--no-pager"],"TIMER_IDLE_JOURNAL",20)
-    outcomes=[]
-    for line in j.splitlines():
-        row=json.loads(line);ts=row.get("__MONOTONIC_TIMESTAMP","0")
-        if str(ts).isdigit() and int(ts)>=int(stamp) and row.get("MESSAGE","").startswith("WORKER_RESULT="):outcomes.append(row["MESSAGE"])
-    gate(outcomes==["WORKER_RESULT=idle"],"TIMER_IDLE_RESULT_NOT_ESTABLISHED")
+    # Do not depend on volatile properties of an unloaded oneshot.
+    outcomes=wait_idle_evidence(timer_cursor,45,False)
+    gate(not (manual_ids & set(outcomes)),"TIMER_WORKER_INVOCATION_NOT_NEW")
+    # An active timer retains its trigger timestamp. Use it only as
+    # corroboration of new journal evidence, never as a worker start time.
+    trigger=prop(TIMER,"LastTriggerUSecMonotonic")
+    gate(trigger.isdigit() and int(trigger)>0 and any(stamp>=int(trigger) for _,stamp in outcomes.values()),"TIMER_TRIGGER_EVIDENCE")
+    emit("TIMER_WORKER_JOURNAL_INVOCATION=PASS")
     gate(app_report(True)==db and ENV.read_bytes()==new,"FINAL_GATE_CONTEXT_DRIFT")
     for p,h in pins.items():gate(blob(p)==h,"PROTECTED_RUNTIME_FILE_DRIFT")
     gate(all(sha(p.read_bytes())==h for p,h in unchanged.items()),"SITE_CONFIGURATION_DRIFT")
