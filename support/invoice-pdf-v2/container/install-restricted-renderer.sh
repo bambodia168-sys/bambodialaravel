@@ -58,6 +58,11 @@ cleanup() {
       rmdir "$ROOT" || true
     fi
     echo "RESTRICTED_RENDERER_INSTALL=FAILED_OR_BLOCKED"
+    if test ! -e "$ROOT" && test ! -e "$UNIT" && test ! -e /run/bambodia-invoice-renderer && test -z "$(docker ps -aq --filter 'name=^/bambodia-invoice-renderer$')"; then
+      echo "RESTRICTED_RENDERER_CLEANUP=PASS"
+    else
+      echo "RESTRICTED_RENDERER_CLEANUP=REVIEW_REQUIRED"
+    fi
   fi
   rm -rf --one-file-system -- "$STAGE"
   exit "$rc"
@@ -69,7 +74,7 @@ download() {
   test "$(git hash-object --no-filters "$STAGE/$file")" = "$blob"
 }
 download support/invoice-pdf-v2/container/socket-broker-restricted.py socket-broker.py c153da555b02e19283ecfb9247ac846fb98b6581
-download support/invoice-pdf-v2/container/bambodia-invoice-renderer.service bambodia-invoice-renderer.service 49cbec9c8233684ac55f7f22bbe7d65d9b628260
+download support/invoice-pdf-v2/container/bambodia-invoice-renderer.service bambodia-invoice-renderer.service e250e136a8cc00e4f7199a59b9d1c46f1627bac7
 download app/Support/Invoices/InvoicePdfSocketClient.php InvoicePdfSocketClient.php 03b52818d35c5d88e3377d1744b57ba9c58878b8
 download support/invoice-pdf-v2/container/socket-smoke.php socket-smoke.php 5d652a9633a552ff354686a4143b1168537f7acb
 python3 -I - "$STAGE/socket-broker.py" <<'PY'
@@ -95,10 +100,52 @@ check() {
     sleep .2
   done
   systemctl is-active --quiet "$SERVICE"
+  # Inspect effective permissions AFTER systemd launches the main process.
+  stat -c 'RUNTIME_PATH=%n UID=%u GID=%g MODE=%a' /run/bambodia-invoice-renderer /run/bambodia-invoice-renderer/ipc "$SOCKET"
+  test "$(stat -c '%u:%g:%a' /run/bambodia-invoice-renderer)" = 0:62000:710
+  test "$(stat -c '%u:%g:%a' /run/bambodia-invoice-renderer/ipc)" = 65532:62000:710
   test "$(stat -c '%u:%g:%a' "$SOCKET")" = 65532:62000:660
+  echo "EFFECTIVE_RUNTIME_PERMISSIONS=PASS"
+  setpriv --reuid=62000 --regid=62000 --clear-groups --no-new-privs \
+    python3 -I - "$SOCKET" <<'PY'
+import socket,sys
+try:
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+        s.settimeout(2)
+        s.connect(sys.argv[1])
+        s.shutdown(socket.SHUT_WR)
+        assert s.recv(5)==b"\x01\x00\x00\x00\x00"
+except OSError as e:
+    print("AUTHORIZED_PEER_CONNECT_ERRNO="+str(e.errno),flush=True)
+    raise SystemExit(1)
+print("AUTHORIZED_PEER_CONNECT=PASS")
+PY
+  # A process with the socket group but wrong UID must still be rejected.
+  setpriv --reuid=65534 --regid=62000 --clear-groups --no-new-privs \
+    python3 -I - "$SOCKET" <<'PY'
+import socket,sys
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+    s.settimeout(2)
+    s.connect(sys.argv[1])
+    try:
+        data=s.recv(1)
+    except ConnectionResetError:
+        data=b""
+    assert data==b""
+print("WRONG_UID_REJECTED=PASS")
+PY
   if setpriv --reuid=1000 --regid=1000 --init-groups --no-new-privs test -w "$SOCKET"; then
     echo "BLOCKER=SHARED_PHP_SOCKET_ACCESS"; exit 1
   fi
+  setpriv --reuid=62000 --regid=62000 --clear-groups --no-new-privs \
+    env -i PATH=/usr/bin:/bin HOME=/tmp "$PHP" -r '
+      $s=@stream_socket_client("unix://".$argv[1],$errno,$error,2);
+      if($s===false){echo "PHP_CONNECT_ERRNO=".(int)$errno."\n";exit(1);}
+      stream_socket_shutdown($s,STREAM_SHUT_WR);
+      stream_set_timeout($s,2);
+      fclose($s);
+      echo "PHP_CONNECT=PASS\n";
+    ' "$SOCKET"
   setpriv --reuid=62000 --regid=62000 --clear-groups --no-new-privs \
     env -i PATH=/usr/bin:/bin HOME=/tmp "$PHP" "$ROOT/socket-smoke.php" "$SOCKET" "${DIGESTS[0]}" "${DIGESTS[1]}"
 }

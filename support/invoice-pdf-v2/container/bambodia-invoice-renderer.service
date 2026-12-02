@@ -8,9 +8,9 @@ StartLimitBurst=3
 [Service]
 Type=simple
 RuntimeDirectory=bambodia-invoice-renderer
-RuntimeDirectoryMode=0700
-ExecStartPre=/usr/bin/chown root:62000 /run/bambodia-invoice-renderer
-ExecStartPre=/usr/bin/chmod 0710 /run/bambodia-invoice-renderer
+User=root
+Group=62000
+RuntimeDirectoryMode=0710
 ExecStartPre=/usr/bin/install -d -o 65532 -g 62000 -m 0710 /run/bambodia-invoice-renderer/ipc
 ExecStartPre=/usr/bin/test ! -e /run/bambodia-invoice-renderer/ipc/render.sock
 ExecStart=/usr/bin/docker run --rm --name bambodia-invoice-renderer --label org.bambodia.purpose=restricted-renderer --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --user=65532:62000 --memory=1g --memory-swap=1g --cpus=1 --pids-limit=64 --tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m --log-driver=none --mount type=bind,src=/run/bambodia-invoice-renderer/ipc,dst=/ipc --mount type=bind,src=/opt/bambodia-invoice-renderer/socket-broker.py,dst=/socket-broker.py,readonly --entrypoint /usr/bin/python3 sha256:d8f831bceca144aa68c299353d6f3966f5df975bed4b050c36f2d235f4bf4cc9 -I /socket-broker.py
