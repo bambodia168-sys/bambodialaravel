@@ -60,8 +60,9 @@ def safe_rel(rel):
     p=pathlib.PurePosixPath(rel)
     gate(not p.is_absolute() and ".." not in p.parts,"UNSAFE_MANIFEST_PATH")
     return p
-def walk():
-    # Do not follow the one public storage symlink.
+def walk(inspect_xattrs=False):
+    # Do not follow the one public storage symlink. Inspect xattrs as each
+    # path is visited rather than after enumerating the entire live tree.
     out={}
     stack=[S]
     while stack:
@@ -69,6 +70,8 @@ def walk():
         rel=str(p.relative_to(S)) or "."
         st=p.lstat()
         gate(st.st_dev==S.stat().st_dev,"SITE_MOUNT_BOUNDARY")
+        if inspect_xattrs:
+            gate(not os.listxattr(p,follow_symlinks=False),"NEW_SITE_XATTR")
         out[rel]=[st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode),st.st_ino,st.st_dev,stat.S_IFMT(st.st_mode),st.st_nlink]
         if stat.S_ISDIR(st.st_mode):
             stack.extend(p.iterdir())
@@ -627,13 +630,29 @@ VOLATILE_ROOTS=("storage/framework/cache","storage/framework/sessions","storage/
 def volatile_descendant(rel):
     return any(rel.startswith(root+"/") for root in VOLATILE_ROOTS)
 def validate_metadata(label):
-    # A live cache entry can disappear mid-enumeration; retry only that race.
-    for attempt in range(3):
+    # Restart the whole validation, not just enumeration, if an approved
+    # live-runtime descendant vanishes. Never skip a path or waive xattrs.
+    # After maintenance, any disappearance is a quiescence failure.
+    gate(label in ("live","quiescent"),"METADATA_VALIDATION_LABEL")
+    for attempt in range(8 if label=="live" else 1):
         try:
-            cur=walk()
-            break
-        except FileNotFoundError:
-            if attempt==2:raise Block("LIVE_RUNTIME_SCAN_RACE")
+            return validate_metadata_once(label)
+        except FileNotFoundError as exc:
+            rel=None
+            if exc.filename:
+                try:rel=pathlib.Path(os.fsdecode(exc.filename)).relative_to(S).as_posix()
+                except (ValueError,TypeError):pass
+            approved=rel is not None and volatile_descendant(rel) and ".." not in pathlib.PurePosixPath(rel).parts
+            with (REC/"metadata-scan-races.jsonl").open("a") as audit:
+                audit.write(json.dumps({"phase":label,"attempt":attempt+1,"path":rel,"approved_runtime":approved})+"\n")
+            gate(approved,"NONVOLATILE_OR_UNKNOWN_PATH_DISAPPEARED")
+            gate(label=="live","QUIESCENT_SITE_METADATA_UNSTABLE")
+            emit("LIVE_METADATA_RETRY="+str(attempt+1))
+            if attempt==7:raise Block("LIVE_RUNTIME_SCAN_RACE")
+            time.sleep(.1)
+    raise Block("METADATA_VALIDATION_NOT_ESTABLISHED")
+def validate_metadata_once(label):
+    cur=walk(inspect_xattrs=True)
     expected={row["path"]:row for row in plan["rows"]}
     added=sorted(set(cur)-set(expected))
     missing=sorted(set(expected)-set(cur))
@@ -657,7 +676,6 @@ def validate_metadata(label):
     rows=[]
     for rel,meta in cur.items():
         p=S/safe_rel(rel)
-        gate(not os.listxattr(p,follow_symlinks=False),"NEW_SITE_XATTR")
         if volatile_descendant(rel):
             uid,gid,mode,inode,dev,kind,links=meta
             gate(uid in (0,1000) and gid in (0,1000) and dev==cur["."][4],"VOLATILE_OWNER_OR_DEVICE")
@@ -670,7 +688,7 @@ def validate_metadata(label):
             rows.append({"path":rel,"old":meta[:3],"new":[U,U,newmode],"class":"private-runtime"})
         else:
             row=expected[rel]
-            if p.is_symlink():gate(rel=="public/storage" and os.readlink(p)==str(S/"storage/app/public"),"PUBLIC_LINK_DRIFT")
+            if meta[5]==stat.S_IFLNK:gate(rel=="public/storage" and os.readlink(p)==str(S/"storage/app/public"),"PUBLIC_LINK_DRIFT")
             rows.append(row)
     return cur,rows
 def cron_text():
