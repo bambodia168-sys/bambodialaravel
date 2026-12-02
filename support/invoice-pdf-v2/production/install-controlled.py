@@ -86,6 +86,8 @@ def check_seal(root,filename,digest):
     return m
 def build_gateway(token):
     gw=(A/"http-gateway.conf").read_text()
+    # Keep any compiled-in lock-file default out of the shared Nginx instance.
+    gw=exact_replace(gw,r"^pid /run/bambodia-http-gateway/nginx\.pid;$","pid /run/bambodia-http-gateway/nginx.pid;\nlock_file /run/bambodia-http-gateway/nginx.lock;","GATEWAY_LOCK_PATH")
     gw=exact_replace(gw,r"^http \{[ \t]*$","http {\n    map_hash_bucket_size 128;","GATEWAY_MAP_HASH_CONFIGURATION")
     gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 0;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
     gw=gw.replace("    server {",'''    map $http_x_bambodia_edge_token $bambodia_edge_ok {
@@ -150,13 +152,37 @@ def validate_gateway_only():
         check([*args,"-t"],"STANDALONE_GATEWAY_SYNTAX")
         remove_test_socket(sock)
         remove_empty_test_pid(pid)
-        proc=subprocess.Popen([*args,"-g","daemon off;"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        # Keep stderr and all dedicated logs until startup/shutdown are resolved.
+        # Unlike the previous DEVNULL launch, a failure yields actual diagnostics.
+        console=logs/"master-console.log"
+        def startup_evidence(code,rc=None):
+            evidence=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-gateway-diagnostic-",dir="/var/tmp"))
+            report=[]
+            for p in (console,logs/"bootstrap.log",logs/"error.log",prefix/"logs/error.log"):
+                if not p.is_file() or p.is_symlink():continue
+                with p.open("rb") as f:
+                    f.seek(max(0,p.stat().st_size-16384))
+                    content=f.read().decode(errors="replace")
+                content=re.sub(r"(?i)\b[0-9a-f]{64}\b","[REDACTED]",content.replace(token,"[REDACTED]"))
+                report.append("=== "+str(p.relative_to(w))+" ===\n"+content)
+            text="\n".join(report)
+            (evidence/"startup.log").write_text("BLOCKER="+code+"\nEXIT_CODE="+str(rc)+"\n"+text)
+            emit("GATEWAY_DIAGNOSTIC_DIRECTORY="+str(evidence))
+            emit("GATEWAY_EXIT_CODE="+str(rc))
+            print(text[-7000:] if text.strip() else "NO_STARTUP_LOG_OUTPUT",flush=True)
+        with console.open("wb") as stream:
+            proc=subprocess.Popen([*args,"-g","daemon off;"],stdout=stream,stderr=subprocess.STDOUT,start_new_session=True)
         try:
-            for _ in range(100):
+            ready=False
+            for _ in range(150):
                 if proc.poll() is not None:raise Block("STANDALONE_GATEWAY_EARLY_EXIT")
-                if sock.is_socket():break
+                if sock.is_socket() and pid.is_file():
+                    # PID belongs to this launch; a bound socket alone is not readiness.
+                    if pid.read_text().strip()==str(proc.pid):
+                        ready=True
+                        break
                 time.sleep(.05)
-            gate(sock.is_socket(),"STANDALONE_GATEWAY_SOCKET_MISSING")
+            gate(ready,"STANDALONE_GATEWAY_NOT_READY")
             os.chown(sock,1000,1000);os.chmod(sock,0o600)
             emit("STANDALONE_GATEWAY_STARTUP=PASS")
             def http(headers=None):
@@ -169,6 +195,9 @@ def validate_gateway_only():
             headers=('header = "X-Bambodia-Edge-Token: '+token+'"\nheader = "X-Bambodia-Edge-Scheme: https"\nheader = "X-Bambodia-Edge-Server-Port: 443"\nheader = "X-Bambodia-Edge-IP: 127.0.0.1"\nheader = "X-Bambodia-Edge-Port: 443"\n').encode()
             gate(http(headers)==b"502","STANDALONE_GATEWAY_AUTHENTICATED_UPSTREAM")
             emit("STANDALONE_AUTHENTICATED_UPSTREAM=502_EXPECTED")
+        except BaseException as exc:
+            startup_evidence(str(exc) if isinstance(exc,Block) else type(exc).__name__,proc.poll())
+            raise
         finally:
             if proc.poll() is None:
                 proc.send_signal(signal.SIGQUIT)
@@ -179,7 +208,9 @@ def validate_gateway_only():
                     except subprocess.TimeoutExpired:
                         os.killpg(proc.pid,signal.SIGKILL);proc.wait(timeout=10)
             # TemporaryDirectory cleans only this invocation's isolated files.
-        gate(proc.returncode==0,"STANDALONE_GATEWAY_SHUTDOWN")
+        if proc.returncode!=0:
+            startup_evidence("STANDALONE_GATEWAY_SHUTDOWN",proc.returncode)
+            raise Block("STANDALONE_GATEWAY_SHUTDOWN")
     emit("STANDALONE_GATEWAY_VALIDATION=PASS")
     emit("PRODUCTION_CHANGES=0")
 def remove_test_socket(path):
@@ -202,7 +233,11 @@ gate(os.geteuid()==0 and sys.argv[1:] in (["--apply"],["--validate-gateway"]),"E
 lock=open("/var/lock/bambodia-phase5c4c3.lock","a+")
 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 if sys.argv[1:]==["--validate-gateway"]:
-    validate_gateway_only()
+    try:
+        validate_gateway_only()
+    except BaseException:
+        emit("PRODUCTION_CHANGES=0")
+        raise
     sys.exit(0)
 check_seal(ST,"stage-sha256.json","1a6824c92f22c332270dbaaecee195b2bfc6064a7386af9ecf37d1ab30c07f36")
 check_seal(PL,"plan-sha256.json","fc7507d2a31933102310bb8bc0b0e1e03c10687b2021b69b03b4704217dc5449")
