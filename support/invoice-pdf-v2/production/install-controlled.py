@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Phase 5C.4C.3: site-only controlled cutover, invoice gates stay disabled."""
-import os, sys, pathlib, hashlib, json, stat, subprocess, re, time, secrets, shutil, tempfile, signal, fcntl, pwd, grp
+import os, sys, pathlib, hashlib, json, stat, subprocess, re, time, secrets, shutil, tempfile, signal, fcntl, pwd, grp, socket, errno
 os.umask(0o077)
 S=pathlib.Path("/www/wwwroot/bambodia-staging-qa")
 ST=pathlib.Path("/var/tmp/bambodia-phase5c4c2-stage.cs87q0rj")
@@ -84,9 +84,126 @@ def check_seal(root,filename,digest):
         p=root/safe_rel(rel)
         gate(p.resolve()==p and p.is_file() and sha(p)==h,"SEALED_FILE_DRIFT")
     return m
-gate(os.geteuid()==0 and sys.argv[1:]==["--apply"],"EXPLICIT_APPLY_REQUIRED")
+def build_gateway(token):
+    gw=(A/"http-gateway.conf").read_text()
+    gw=exact_replace(gw,r"^http \{[ \t]*$","http {\n    map_hash_bucket_size 128;","GATEWAY_MAP_HASH_CONFIGURATION")
+    gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 0;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
+    gw=gw.replace("    server {",'''    map $http_x_bambodia_edge_token $bambodia_edge_ok {
+            default 0;
+            "'''+token+'''" 1;
+        }
+        map $http_x_bambodia_edge_scheme $bambodia_https {
+            default "";
+            https on;
+        }
+        map $http_x_bambodia_edge_scheme $bambodia_scheme {
+            default "";
+            http http;
+            https https;
+        }
+        map $host $bambodia_host_ok {
+            default 0;
+            bambodia.com 1;
+            www.bambodia.com 1;
+        }
+        server {''',1)
+    gw=gw.replace("        location / {","        location / {\n            if ($bambodia_edge_ok = 0) { return 403; }\n            if ($bambodia_host_ok = 0) { return 403; }\n            if ($bambodia_scheme = \"\") { return 403; }")
+    gw=gw.replace("fastcgi_param SERVER_PORT 443;","fastcgi_param SERVER_PORT $http_x_bambodia_edge_server_port;").replace("fastcgi_param REQUEST_SCHEME https;","fastcgi_param REQUEST_SCHEME $bambodia_scheme;").replace("fastcgi_param HTTPS on;","fastcgi_param HTTPS $bambodia_https if_not_empty;")
+    gw=gw.replace('fastcgi_param HTTP_X_BAMBODIA_EDGE_PORT "";','fastcgi_param HTTP_X_BAMBODIA_EDGE_PORT "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_TOKEN "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_SCHEME "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_SERVER_PORT "";\n            fastcgi_param HTTP_X_FORWARDED_FOR "";\n            fastcgi_param HTTP_X_FORWARDED_HOST "";\n            fastcgi_param HTTP_X_FORWARDED_PROTO "";\n            fastcgi_param HTTP_FORWARDED "";')
+    return gw
+
+def validate_gateway_only():
+    # Uses the same gateway generator as apply, but replaces all instance paths.
+    # No service registration, application boot, vhost edit, cron edit or DB access.
+    check_seal(ST,"stage-sha256.json","1a6824c92f22c332270dbaaecee195b2bfc6064a7386af9ecf37d1ab30c07f36")
+    gate(pwd.getpwnam("bambodia-gateway").pw_uid==G and grp.getgrnam("bambodia-gateway").gr_gid==G,"GATEWAY_IDENTITY_DRIFT")
+    gate(subprocess.check_output(["id","-G","bambodia-gateway"]).split()==[str(G).encode()],"GATEWAY_GROUP_DRIFT")
+    gate(subprocess.check_output(["id","-u","www"]).strip()==b"1000" and subprocess.check_output(["id","-g","www"]).strip()==b"1000","SHARED_IDENTITY_DRIFT")
+    gate(all(noentry(p) for p in (CFG,pathlib.Path("/run/bambodia-http-gateway"),pathlib.Path("/run/bambodia-php-fpm"))),"LIVE_INSTANCE_PRESENT")
+    token=secrets.token_hex(32)
+    with tempfile.TemporaryDirectory(prefix="bambodia-gwtest-",dir="/run") as name:
+        w=pathlib.Path(name)
+        os.chmod(w,0o711)
+        runtime=w/"runtime";runtime.mkdir(mode=0o755);os.chmod(runtime,0o755)
+        edge_dir=runtime/"edge";edge_dir.mkdir(mode=0o710);os.chown(edge_dir,0,1000);os.chmod(edge_dir,0o710)
+        prefix=w/"state";prefix.mkdir(mode=0o750);os.chown(prefix,0,G);os.chmod(prefix,0o750)
+        for sub in ("client","fastcgi","proxy","scgi","uwsgi"):
+            p=prefix/sub;p.mkdir(mode=0o700);os.chown(p,G,G)
+        (prefix/"logs").mkdir(mode=0o750)
+        logs=w/"logs";logs.mkdir(mode=0o700)
+        cfg=w/"gateway.conf"
+        sock=edge_dir/"http.sock";pid=runtime/"nginx.pid"
+        # Backend intentionally absent: authenticated requests must reach FastCGI
+        # and receive 502, not 403. No live application or database contacted.
+        gw=build_gateway(token)
+        gw=gw.replace("/run/bambodia-http-gateway",str(runtime)).replace("/var/lib/bambodia-http-gateway",str(prefix)).replace("/var/log/bambodia-http-gateway",str(logs)).replace(FAST,str(w/"absent-backend.sock"))
+        cfg.write_text(gw);os.chmod(cfg,0o600)
+        args=[NG,"-e",str(logs/"bootstrap.log"),"-p",str(prefix)+"/","-c",str(cfg)]
+        def check(args,marker):
+            result=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+            if result.returncode:
+                # Do not disclose the temporary authentication token.
+                err=(result.stdout+result.stderr).decode(errors="replace").replace(token,"[REDACTED]")
+                print(err[-3000:],flush=True)
+                raise Block(marker)
+            emit(marker+"=PASS")
+        check([*args,"-t"],"STANDALONE_GATEWAY_SYNTAX")
+        remove_test_socket(sock)
+        remove_empty_test_pid(pid)
+        proc=subprocess.Popen([*args,"-g","daemon off;"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        try:
+            for _ in range(100):
+                if proc.poll() is not None:raise Block("STANDALONE_GATEWAY_EARLY_EXIT")
+                if sock.is_socket():break
+                time.sleep(.05)
+            gate(sock.is_socket(),"STANDALONE_GATEWAY_SOCKET_MISSING")
+            os.chown(sock,1000,1000);os.chmod(sock,0o600)
+            emit("STANDALONE_GATEWAY_STARTUP=PASS")
+            def http(headers=None):
+                cmd=["curl","--noproxy","*","-sS","--unix-socket",str(sock),"--max-time","10","-o","/dev/null","-w","%{http_code}","http://bambodia.com/"]
+                if headers is None:
+                    return subprocess.check_output(local_user("www",cmd),timeout=15).strip()
+                return subprocess.check_output([*cmd,"--config","-"],input=headers,timeout=15).strip()
+            gate(http()==b"403","STANDALONE_GATEWAY_UNAUTHENTICATED")
+            emit("STANDALONE_UNAUTHENTICATED_HTTP=403")
+            headers=('header = "X-Bambodia-Edge-Token: '+token+'"\nheader = "X-Bambodia-Edge-Scheme: https"\nheader = "X-Bambodia-Edge-Server-Port: 443"\nheader = "X-Bambodia-Edge-IP: 127.0.0.1"\nheader = "X-Bambodia-Edge-Port: 443"\n').encode()
+            gate(http(headers)==b"502","STANDALONE_GATEWAY_AUTHENTICATED_UPSTREAM")
+            emit("STANDALONE_AUTHENTICATED_UPSTREAM=502_EXPECTED")
+        finally:
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGQUIT)
+                try:proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                    try:proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(proc.pid,signal.SIGKILL);proc.wait(timeout=10)
+            # TemporaryDirectory cleans only this invocation's isolated files.
+        gate(proc.returncode==0,"STANDALONE_GATEWAY_SHUTDOWN")
+    emit("STANDALONE_GATEWAY_VALIDATION=PASS")
+    emit("PRODUCTION_CHANGES=0")
+def remove_test_socket(path):
+    if noentry(path):return
+    st=path.lstat()
+    gate(stat.S_ISSOCK(st.st_mode) and st.st_uid==0 and st.st_gid==0,"GATEWAY_TEST_SOCKET_UNEXPECTED")
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
+        conn.settimeout(1)
+        try:conn.connect(str(path))
+        except OSError as exc:gate(exc.errno==errno.ECONNREFUSED,"GATEWAY_TEST_SOCKET_STATE")
+        else:raise Block("GATEWAY_TEST_SOCKET_ACTIVE")
+    path.unlink()
+def remove_empty_test_pid(path):
+    if noentry(path):return
+    st=path.lstat()
+    gate(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and st.st_nlink==1 and st.st_size==0,"GATEWAY_TEST_PID_UNEXPECTED")
+    path.unlink()
+
+gate(os.geteuid()==0 and sys.argv[1:] in (["--apply"],["--validate-gateway"]),"EXPLICIT_MODE_REQUIRED")
 lock=open("/var/lock/bambodia-phase5c4c3.lock","a+")
 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+if sys.argv[1:]==["--validate-gateway"]:
+    validate_gateway_only()
+    sys.exit(0)
 check_seal(ST,"stage-sha256.json","1a6824c92f22c332270dbaaecee195b2bfc6064a7386af9ecf37d1ab30c07f36")
 check_seal(PL,"plan-sha256.json","fc7507d2a31933102310bb8bc0b0e1e03c10687b2021b69b03b4704217dc5449")
 plan=json.loads((PL/"identity-plan.json").read_text())
@@ -109,6 +226,9 @@ gate((PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","PRIOR_ROLLBACK_STATE"
 LATEST_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-x0ee19je")
 check_seal(LATEST_PRIOR,"rollback-sha256.json","f426ca7442f426eaa5bd9b8121f0d6ac37164f40c03c9b278f9dcf10de652309")
 gate((LATEST_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","LATEST_PRIOR_ROLLBACK_STATE")
+MOST_RECENT=pathlib.Path("/var/backups/bambodia-phase5c4c3-zb_f12po")
+check_seal(MOST_RECENT,"rollback-sha256.json","eaaf7a375ea1104ab82f9d238703bc0dd407d170ca6751f41481800c0b7b9c04")
+gate((MOST_RECENT/"state").read_text().strip()=="ROLLBACK=PASS","MOST_RECENT_ROLLBACK_STATE")
 def check_account(name,ident):
     try:
         pw=pwd.getpwnam(name)
@@ -377,31 +497,7 @@ emit("ROLLBACK_SHA256="+sha(REC/"rollback-sha256.json"))
 emit("PRECONDITIONS_AND_BASELINE=PASS")
 # Generate private gateway secret; never place it in arguments, public files or logs visible to other users.
 token=secrets.token_hex(32)
-gw=(A/"http-gateway.conf").read_text()
-gw=exact_replace(gw,r"^http \{[ \t]*$","http {\n    map_hash_bucket_size 128;","GATEWAY_MAP_HASH_CONFIGURATION")
-gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 0;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
-gw=gw.replace("    server {",'''    map $http_x_bambodia_edge_token $bambodia_edge_ok {
-        default 0;
-        "'''+token+'''" 1;
-    }
-    map $http_x_bambodia_edge_scheme $bambodia_https {
-        default "";
-        https on;
-    }
-    map $http_x_bambodia_edge_scheme $bambodia_scheme {
-        default "";
-        http http;
-        https https;
-    }
-    map $host $bambodia_host_ok {
-        default 0;
-        bambodia.com 1;
-        www.bambodia.com 1;
-    }
-    server {''',1)
-gw=gw.replace("        location / {","        location / {\n            if ($bambodia_edge_ok = 0) { return 403; }\n            if ($bambodia_host_ok = 0) { return 403; }\n            if ($bambodia_scheme = \"\") { return 403; }")
-gw=gw.replace("fastcgi_param SERVER_PORT 443;","fastcgi_param SERVER_PORT $http_x_bambodia_edge_server_port;").replace("fastcgi_param REQUEST_SCHEME https;","fastcgi_param REQUEST_SCHEME $bambodia_scheme;").replace("fastcgi_param HTTPS on;","fastcgi_param HTTPS $bambodia_https if_not_empty;")
-gw=gw.replace('fastcgi_param HTTP_X_BAMBODIA_EDGE_PORT "";','fastcgi_param HTTP_X_BAMBODIA_EDGE_PORT "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_TOKEN "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_SCHEME "";\n            fastcgi_param HTTP_X_BAMBODIA_EDGE_SERVER_PORT "";\n            fastcgi_param HTTP_X_FORWARDED_FOR "";\n            fastcgi_param HTTP_X_FORWARDED_HOST "";\n            fastcgi_param HTTP_X_FORWARDED_PROTO "";\n            fastcgi_param HTTP_FORWARDED "";')
+gw=build_gateway(token)
 edge=(A/"edge-http-proxy.conf").read_text().replace("/run/bambodia-http-gateway/http.sock",HTTP)
 edge=edge.replace('proxy_set_header Host $host;','proxy_set_header Host $host;\n    proxy_set_header X-Bambodia-Edge-Token "'+token+'";\n    proxy_set_header X-Bambodia-Edge-Scheme $scheme;\n    proxy_set_header X-Bambodia-Edge-Server-Port $server_port;\n    proxy_read_timeout 600s;\n    proxy_send_timeout 600s;')
 if "try_files $uri =404" in directives:edge=edge.replace("    proxy_pass","    try_files $uri =404;\n    proxy_pass",1)
@@ -517,18 +613,19 @@ try:
     access("www",["test","-r",str(CFG/"http-gateway.conf")],False)
     access("bambodia-invoice",["test","-r",str(EDGE)],False)
     run([FPM,"--test","--fpm-config",str(CFG/"php-fpm.conf")],"DEDICATED_FPM_SYNTAX")
-    # nginx -t opens its configured PID file, before systemd RuntimeDirectory
-    # exists. Create the exact root-owned runtime parent for the test only.
-    # No running gateway is expected; never delete a populated PID or socket.
+    # nginx -t opens the PID and binds the Unix socket. Prepare both parents
+    # exactly as the service does, then remove only verified inactive artifacts.
     mkdir(GWRUN,0,0,0o755)
+    test_edge=GWRUN/"edge"
+    mkdir(test_edge,0,1000,0o710)
     test_pid=GWRUN/"nginx.pid"
     try:
         run([NG,"-t","-e","/var/log/bambodia-http-gateway/bootstrap.log","-p","/var/lib/bambodia-http-gateway/","-c",str(CFG/"http-gateway.conf")],"DEDICATED_GATEWAY_SYNTAX")
     finally:
-        if not noentry(test_pid):
-            st=test_pid.lstat()
-            gate(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and st.st_nlink==1 and st.st_size==0,"GATEWAY_TEST_PID_UNEXPECTED")
-            test_pid.unlink()
+        remove_test_socket(pathlib.Path(HTTP))
+        remove_empty_test_pid(test_pid)
+        gate(not any(test_edge.iterdir()),"GATEWAY_TEST_EDGE_UNEXPECTED")
+        test_edge.rmdir();created.remove(test_edge)
         gate(not any(GWRUN.iterdir()),"GATEWAY_TEST_RUNTIME_UNEXPECTED")
         GWRUN.rmdir()
         created.remove(GWRUN)
