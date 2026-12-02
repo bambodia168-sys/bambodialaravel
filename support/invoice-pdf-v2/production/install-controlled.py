@@ -84,11 +84,87 @@ def check_seal(root,filename,digest):
         p=root/safe_rel(rel)
         gate(p.resolve()==p and p.is_file() and sha(p)==h,"SEALED_FILE_DRIFT")
     return m
+def trusted_library_path(p):
+    # Resolve the actual path, never interpolate symlinks or arbitrary config.
+    p=p.resolve(strict=True)
+    for parent in (p,*p.parents):
+        st=parent.lstat()
+        gate(st.st_uid==0 and not stat.S_IMODE(st.st_mode)&0o022,"LUA_LIBRARY_ANCESTOR_NOT_ROOT_CONTROLLED")
+    return p
+def gateway_lua_package_path():
+    # The shared Nginx is already operational. Read only its Lua search
+    # directives from the effective configuration, never import Lua hooks,
+    # vhost includes or other sites' settings. Do not print nginx -T.
+    q=subprocess.run([NG,"-T"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+    gate(q.returncode==0,"EXISTING_NGINX_CONFIGURATION_CHECK")
+    config=q.stdout.decode(errors="replace")
+    roots=[]
+    allowed_prefixes=tuple(pathlib.Path(p) for p in (
+        "/www/server/nginx","/www/server/openresty","/www/server/luajit",
+        "/www/server/lua","/www/server/ngx_lua","/usr/local/openresty",
+        "/usr/local/share/lua","/usr/local/lib/lua","/usr/share/lua",
+        "/usr/lib/lua","/usr/local/share/luajit-2.1.0-beta3"))
+    def add(raw):
+        p=pathlib.Path(raw)
+        if not p.is_absolute() or not p.is_dir():return
+        p=p.resolve(strict=True)
+        if not any(p==base or base in p.parents for base in allowed_prefixes):return
+        if not re.fullmatch(r"/[A-Za-z0-9_./+-]+",str(p)):return
+        # Limit the search paths to directories containing the required Lua modules.
+        if not ((p/"resty/core.lua").is_file() or (p/"resty/lrucache.lua").is_file()):return
+        if p not in roots:roots.append(p)
+    for m in re.finditer(r'(?m)^[ \t]*lua_package_path[ \t]+(?:"([^"\n]+)"|\'([^\'\n]+)\'|([^;\s]+))\s*;',config):
+        value=next(x for x in m.groups() if x is not None)
+        value=value.replace("$"+"{prefix}","/www/server/nginx/").replace("$prefix","/www/server/nginx/")
+        for part in value.split(";"):
+            for suffix in ("/?.lua","/?/init.lua"):
+                if part.endswith(suffix):add(part[:-len(suffix)])
+    for p in ("/www/server/nginx/lib/lua","/www/server/nginx/lualib",
+              "/www/server/nginx/lua","/www/server/nginx/lua/lib",
+              "/www/server/nginx/lib","/www/server/openresty/lualib",
+              "/usr/local/openresty/lualib","/usr/local/share/lua/5.1",
+              "/usr/local/lib/lua","/usr/share/lua/5.1",
+              "/usr/local/share/luajit-2.1.0-beta3"):
+        add(p)
+    def has(rel):return any((p/rel).is_file() for p in roots)
+    # Fallback for aaPanel installations with an alternate library layout.
+    # Bounded traversal of known software installation roots, no site trees.
+    if not (has("resty/core.lua") and has("resty/lrucache.lua")):
+        for base in allowed_prefixes:
+            if not base.is_dir():continue
+            for directory,dirs,files in os.walk(base,followlinks=False):
+                p=pathlib.Path(directory)
+                dirs[:]=[d for d in dirs if d not in ("logs","log","cache","html","client_body_temp","proxy_temp","fastcgi_temp","scgi_temp","uwsgi_temp",".git") and not (p/d).is_symlink()]
+                if len(p.relative_to(base).parts)>=6:dirs[:]=[]
+                if p.name=="resty" and ("core.lua" in files or "lrucache.lua" in files):add(str(p.parent))
+    gate(has("resty/core.lua"),"INSTALLED_RESTY_CORE_NOT_FOUND")
+    gate(has("resty/lrucache.lua"),"INSTALLED_RESTY_LRUCACHE_NOT_FOUND")
+    # Select the first actual core and lrucache roots, preferring the existing
+    # nginx search path. Do not blend alternate resty.core versions.
+    selected=[]
+    for module in ("resty/core.lua","resty/lrucache.lua"):
+        p=next(p for p in roots if (p/module).is_file())
+        if p not in selected:selected.append(p)
+    for root in selected:
+        trusted_library_path(root)
+        # Every reachable library in the selected search tree must be root
+        # controlled. Reject symlinked library trees/files and special files.
+        for directory,dirs,files in os.walk(root,followlinks=False):
+            p=pathlib.Path(directory)
+            for item in [p,*[p/x for x in dirs+files]]:
+                st=item.lstat()
+                gate(not item.is_symlink() and st.st_uid==0 and not stat.S_IMODE(st.st_mode)&0o022 and (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)),"LUA_LIBRARY_TREE_UNSAFE")
+        emit("TRUSTED_LUA_LIBRARY_ROOT="+str(root))
+    emit("RESTY_CORE_AND_LRUCACHE=FOUND")
+    # Explicit absolute Lua paths: no current-directory lookup, no unrelated
+    # init_by_lua hooks, no package installation or global configuration edit.
+    return ";".join(str(p)+suffix for p in selected for suffix in ("/?.lua","/?/init.lua"))
 def build_gateway(token):
     gw=(A/"http-gateway.conf").read_text()
     # Keep any compiled-in lock-file default out of the shared Nginx instance.
     gw=exact_replace(gw,r"^pid /run/bambodia-http-gateway/nginx\.pid;$","pid /run/bambodia-http-gateway/nginx.pid;\nlock_file /run/bambodia-http-gateway/nginx.lock;","GATEWAY_LOCK_PATH")
-    gw=exact_replace(gw,r"^http \{[ \t]*$","http {\n    map_hash_bucket_size 128;","GATEWAY_MAP_HASH_CONFIGURATION")
+    lua_path=gateway_lua_package_path()
+    gw=exact_replace(gw,r"^http \{[ \t]*$","http {\n    map_hash_bucket_size 128;\n    lua_package_path \""+lua_path+"\";","GATEWAY_MAP_HASH_CONFIGURATION")
     gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 0;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
     gw=gw.replace("    server {",'''    map $http_x_bambodia_edge_token $bambodia_edge_ok {
             default 0;
