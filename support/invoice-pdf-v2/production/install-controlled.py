@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Phase 5C.4C.3: site-only controlled cutover, invoice gates stay disabled."""
-import os, sys, pathlib, hashlib, json, stat, subprocess, re, time, secrets, shutil, tempfile, signal, fcntl, pwd, grp, socket, errno
+import os, sys, pathlib, hashlib, json, stat, subprocess, re, time, secrets, shutil, tempfile, signal, fcntl, pwd, grp, socket, errno, struct
 os.umask(0o077)
 S=pathlib.Path("/www/wwwroot/bambodia-staging-qa")
 ST=pathlib.Path("/var/tmp/bambodia-phase5c4c2-stage.cs87q0rj")
@@ -159,6 +159,117 @@ def gateway_lua_package_path():
     # Explicit absolute Lua paths: no current-directory lookup, no unrelated
     # init_by_lua hooks, no package installation or global configuration edit.
     return ";".join(str(p)+suffix for p in selected for suffix in ("/?.lua","/?/init.lua"))
+
+def shared_fpm_status():
+    # Exact existing pool, not an HTTP endpoint; no application script executes.
+    # The accepted config is pinned by the plan in both modes.
+    p=pathlib.Path("/tmp/php-cgi-85.sock")
+    st=p.lstat()
+    gate(stat.S_ISSOCK(st.st_mode) and [st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode)]==[1000,1000,0o600],"SHARED_FPM_SOCKET_DRIFT")
+    conf=F.read_text()
+    paths=re.findall(r"(?m)^[ \t]*pm\.status_path[ \t]*=[ \t]*([^\s;#]+)[ \t]*(?:;[^\n]*)?$",conf)
+    gate(len(paths)==1 and re.fullmatch(r"/[A-Za-z0-9_/-]+",paths[0]),"FPM_STATUS_PATH_REVIEW")
+    status=paths[0]
+    gate(not re.search(r"(?m)^[ \t]*pm\.status_listen[ \t]*=",conf),"FPM_SEPARATE_STATUS_LISTENER_REVIEW")
+    master=int(pathlib.Path("/www/server/php/85/var/run/php-fpm.pid").read_text().strip())
+    gate(master>1 and (pathlib.Path("/proc")/str(master)/"comm").read_text().strip().startswith("php-fpm"),"SHARED_FPM_MASTER_DRIFT")
+    def record(typ,data=b""):
+        return struct.pack("!BBHHBB",1,typ,1,len(data),0,0)+data
+    params={"REQUEST_METHOD":"GET","SCRIPT_NAME":status,"SCRIPT_FILENAME":status,
+            "REQUEST_URI":status+"?json&full","QUERY_STRING":"json&full",
+            "SERVER_PROTOCOL":"HTTP/1.1","GATEWAY_INTERFACE":"CGI/1.1",
+            "SERVER_NAME":"localhost","SERVER_ADDR":"127.0.0.1",
+            "SERVER_PORT":"80","REMOTE_ADDR":"127.0.0.1","REMOTE_PORT":"0",
+            "DOCUMENT_ROOT":"/","CONTENT_LENGTH":"0","REDIRECT_STATUS":"200"}
+    enc=lambda n:bytes([n]) if n<128 else struct.pack("!I",n|0x80000000)
+    payload=b"".join(enc(len(k))+enc(len(v))+k.encode()+v.encode() for k,v in params.items())
+    deadline=time.monotonic()+8
+    output=bytearray();err=bytearray()
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
+        conn.settimeout(8);conn.connect(str(p))
+        conn.sendall(record(1,b"\x00\x01\x00"+b"\x00"*5)+record(4,payload)+record(4)+record(5))
+        def exact(n):
+            out=bytearray()
+            while len(out)<n:
+                left=deadline-time.monotonic()
+                gate(left>0,"FPM_STATUS_TIMEOUT")
+                conn.settimeout(left)
+                part=conn.recv(n-len(out))
+                gate(bool(part),"FPM_STATUS_TRUNCATED")
+                out.extend(part)
+            return bytes(out)
+        while True:
+            ver,typ,rid,n,pad,_=struct.unpack("!BBHHBB",exact(8))
+            gate(ver==1 and rid==1 and typ in (3,6,7),"FPM_STATUS_PROTOCOL")
+            data=exact(n);exact(pad)
+            if typ==3:
+                gate(len(data)==8 and data[:5]==b"\x00"*5,"FPM_STATUS_END_REQUEST")
+                break
+            (output if typ==6 else err).extend(data)
+            gate(len(output)+len(err)<=2*1024*1024,"FPM_STATUS_SIZE")
+    gate(not err,"FPM_STATUS_STDERR")
+    header,sep,body=bytes(output).partition(b"\r\n\r\n")
+    if not sep:header,sep,body=bytes(output).partition(b"\n\n")
+    gate(bool(sep) and b"application/json" in header.lower() and not re.search(rb"(?im)^status:\s*[45]",header),"FPM_STATUS_HTTP_RESPONSE")
+    data=json.loads(body)
+    rows=data.get("processes")
+    gate(isinstance(rows,list) and 0<len(rows)<=1000 and len(rows)==data.get("total processes"),"FPM_STATUS_PROCESS_LIST")
+    seen={}
+    for row in rows:
+        pid=row.get("pid");state=row.get("state");script=row.get("script");uri=row.get("request uri")
+        gate(isinstance(pid,int) and pid>1 and pid not in seen and isinstance(state,str) and isinstance(script,str) and isinstance(uri,str),"FPM_STATUS_ROW")
+        seen[pid]=row
+    gate(isinstance(data.get("listen queue"),int) and data["listen queue"]>=0,"FPM_STATUS_QUEUE")
+    return master,status,seen,data["listen queue"]
+def classify_site_php():
+    # Never log status response, request URLs, auth-user fields or full argv.
+    master,status,rows,queued=shared_fpm_status()
+    blocked=set();idle=set();other=set();probe=set()
+    site=str(S)
+    def target(path):return path==site or path.startswith(site+"/")
+    for p in pathlib.Path("/proc").iterdir():
+        if not p.name.isdigit():continue
+        try:
+            comm=(p/"comm").read_text().strip()
+            if not comm.startswith("php"):continue
+            cwd=os.readlink(p/"cwd");cmd=(p/"cmdline").read_bytes()
+            match=target(cwd) or (site+"/").encode() in cmd
+            if not match:continue
+            pid=int(p.name)
+            info=(p/"status").read_text()
+            parent=re.search(r"(?m)^PPid:\s*(\d+)",info)
+            uid=re.search(r"(?m)^Uid:\s*(\d+)\s+(\d+)",info)
+            row=rows.get(pid)
+            shared=parent and int(parent.group(1))==master and uid and uid.group(2)=="1000" and b"php-fpm: pool" in cmd
+            if not shared or row is None:blocked.add(pid);continue
+            # Idle is authoritative; stale cwd is not proof of an active job.
+            if row["state"]=="Idle":idle.add(pid);continue
+            # The status request itself has no application script. Do not
+            # mistake our private GET json&full probe for a Bambodia request.
+            if row["script"]=="-" and row["request uri"]==status+"?json&full" and row.get("request method")=="GET":probe.add(pid);continue
+            # Active matching worker, even if it retained a previous cwd:
+            # conservatively wait, rather than infer it belongs elsewhere.
+            blocked.add(pid)
+        except (FileNotFoundError,ProcessLookupError):continue
+        except PermissionError:raise Block("PHP_PROCESS_INSPECTION_DENIED")
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT,errno.ESRCH):continue
+            raise Block("PHP_PROCESS_INSPECTION_FAILED")
+    # Also catch active site scripts whose worker cwd has not yet changed.
+    for pid,row in rows.items():
+        if row["state"]!="Idle" and target(row["script"]):blocked.add(pid)
+        # Reading request stage may precede identification of its script.
+        if row["state"]!="Idle" and row["script"] in ("-","") and not (row["request uri"]==status+"?json&full" and row.get("request method")=="GET"):blocked.add(pid)
+    return blocked,idle,probe,queued
+def print_fpm_snapshot():
+    blocked,idle,probe,queued=classify_site_php()
+    emit("SHARED_FPM_STATUS=PASS")
+    emit("STALE_CWD_IDLE_WORKERS="+str(len(idle)))
+    emit("STATUS_PROBE_WORKERS="+str(len(probe)))
+    emit("MATCHING_OR_UNKNOWN_ACTIVE_PHP="+str(len(blocked)))
+    emit("SHARED_FPM_LISTEN_QUEUE="+str(queued))
+    return blocked,queued
+
 def build_gateway(token):
     gw=(A/"http-gateway.conf").read_text()
     # Keep any compiled-in lock-file default out of the shared Nginx instance.
@@ -305,7 +416,7 @@ def remove_empty_test_pid(path):
     gate(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and st.st_nlink==1 and st.st_size==0,"GATEWAY_TEST_PID_UNEXPECTED")
     path.unlink()
 
-gate(os.geteuid()==0 and sys.argv[1:] in (["--apply"],["--validate-gateway"]),"EXPLICIT_MODE_REQUIRED")
+gate(os.geteuid()==0 and sys.argv[1:] in (["--apply"],["--validate-gateway"],["--validate-fpm-status"]),"EXPLICIT_MODE_REQUIRED")
 lock=open("/var/lock/bambodia-phase5c4c3.lock","a+")
 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 if sys.argv[1:]==["--validate-gateway"]:
@@ -317,6 +428,13 @@ if sys.argv[1:]==["--validate-gateway"]:
     sys.exit(0)
 check_seal(ST,"stage-sha256.json","1a6824c92f22c332270dbaaecee195b2bfc6064a7386af9ecf37d1ab30c07f36")
 check_seal(PL,"plan-sha256.json","fc7507d2a31933102310bb8bc0b0e1e03c10687b2021b69b03b4704217dc5449")
+if sys.argv[1:]==["--validate-fpm-status"]:
+    accepted=json.loads((PL/"identity-plan.json").read_text())
+    gate(sha(F)==accepted["config_sources"][str(F)],"SHARED_FPM_CONFIG_DRIFT")
+    print_fpm_snapshot()
+    emit("FPM_STATUS_INTERFACE_VALIDATED=PASS")
+    emit("PRODUCTION_CHANGES=0")
+    sys.exit(0)
 plan=json.loads((PL/"identity-plan.json").read_text())
 gate(plan["source"]==str(S) and len(plan["rows"])==38312 and not plan["review"],"PLAN_SHAPE")
 for p,h in plan["config_sources"].items():
@@ -340,6 +458,9 @@ gate((LATEST_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","LATEST_PRIOR_R
 MOST_RECENT=pathlib.Path("/var/backups/bambodia-phase5c4c3-zb_f12po")
 check_seal(MOST_RECENT,"rollback-sha256.json","eaaf7a375ea1104ab82f9d238703bc0dd407d170ca6751f41481800c0b7b9c04")
 gate((MOST_RECENT/"state").read_text().strip()=="ROLLBACK=PASS","MOST_RECENT_ROLLBACK_STATE")
+DRAIN_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-fyc_lp36")
+check_seal(DRAIN_PRIOR,"rollback-sha256.json","eb2bbd4f6667d671c73bf635d3cf5ab647baa05cdecf504ca81b63c82b69adf8")
+gate((DRAIN_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","DRAIN_PRIOR_ROLLBACK_STATE")
 def check_account(name,ident):
     try:
         pw=pwd.getpwnam(name)
@@ -433,22 +554,22 @@ def reload_edge(wait=True):
     run([NG,"-s","reload"],"PUBLIC_NGINX_GRACEFUL_RELOAD")
     if wait:wait_old(workers)
     gate(nginx_workers()[0]==pid,"UNEXPECTED_SHARED_NGINX_RESTART")
-def php_site_processes():
-    found=[]
-    for p in pathlib.Path("/proc").iterdir():
-        if not p.name.isdigit():continue
-        try:
-            comm=(p/"comm").read_text().strip()
-            if not comm.startswith("php"):continue
-            cwd=os.readlink(p/"cwd")
-            cmd=(p/"cmdline").read_bytes()
-            if cwd==str(S) or cwd.startswith(str(S)+"/") or (str(S)+"/").encode() in cmd:found.append(int(p.name))
-        except (OSError,ProcessLookupError):pass
-    return found
 def wait_site_php():
-    for _ in range(90):
-        if not php_site_processes():return
+    # Called only after existing site routing/scheduler have been quiesced;
+    # shared FPM remains available for unrelated sites. Require consecutive
+    # clean observations; never signal shared workers or relax on error.
+    consecutive=0
+    deadline=time.monotonic()+90
+    while time.monotonic()<deadline:
+        blocked,queued=classify_site_php()
+        if not blocked and queued==0:
+            consecutive+=1
+            if consecutive>=3:
+                emit("SHARED_FPM_SITE_DRAIN=PASS")
+                return
+        else:consecutive=0
         time.sleep(1)
+    print_fpm_snapshot()
     raise Block("EXISTING_SITE_PHP_PROCESS_STILL_ACTIVE")
 # Only ordinary volatile Laravel state may differ from the accepted plan.
 # No blanket exception for storage, public uploads, .env, keys, or executable
@@ -605,6 +726,7 @@ seal={p.name:sha(p) for p in REC.iterdir() if p.is_file() and p!=LOG}
 (REC/"rollback-sha256.json").write_text(json.dumps(seal,indent=2)+"\n")
 gate(all(sha(REC/n)==h for n,h in seal.items()),"ROLLBACK_SEAL")
 emit("ROLLBACK_SHA256="+sha(REC/"rollback-sha256.json"))
+print_fpm_snapshot()
 emit("PRECONDITIONS_AND_BASELINE=PASS")
 # Generate private gateway secret; never place it in arguments, public files or logs visible to other users.
 token=secrets.token_hex(32)
