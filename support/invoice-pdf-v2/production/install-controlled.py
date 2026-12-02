@@ -23,6 +23,13 @@ FAST="/run/bambodia-php-fpm/php.sock"
 ENV_HASH="aa9364d6cf131fa115354965d5a16eef7f3f20f9938dc05f02c1a8b27d5d63a1"
 U=62000; G=62001
 class Block(Exception): pass
+# Preflight blocks are reported without a traceback; cutover failures retain the existing rollback handler.
+def report_uncaught(kind,exc,tb):
+    if isinstance(exc,Block):
+        print("INSTALLATION_PREFLIGHT_BLOCKER="+str(exc),flush=True)
+    else:
+        sys.__excepthook__(kind,exc,tb)
+sys.excepthook=report_uncaught
 def gate(ok,code):
     if not ok: raise Block(code)
 def emit(s): print(s,flush=True)
@@ -236,11 +243,15 @@ gate("fastcgi_pass" not in re.sub(r"(?m)^\s*#[^\n]*","",candidate),"ADDITIONAL_F
 allconfig=run([NG,"-T"],"EFFECTIVE_PUBLIC_NGINX_CONFIGURATION",30).decode(errors="replace")
 gate(allconfig.count(str(S))==vtext.count(str(S)),"ADDITIONAL_SITE_NGINX_REFERENCE")
 gate(not re.search(r"(?m)^\s*error_log\s+[^;]*\bdebug\s*;",allconfig),"DEBUG_LOG_SECRET_RISK")
-# Keep existing edge upload restrictions; ensure the internal gateway ceiling is not smaller.
-for val in re.findall(r"(?m)^\s*client_max_body_size\s+([0-9]+[kKmMgG]?)\s*;",allconfig):
-    m=re.fullmatch(r"([0-9]+)([kKmMgG]?)",val)
-    count=int(m.group(1))*{"":1,"k":1024,"m":1048576,"g":1073741824}[m.group(2).lower()]
-    gate(0<count<=1073741824,"UPLOAD_LIMIT_REVIEW")
+# The existing public edge is the authoritative HTTP body-size boundary.
+# Its http/server/location directives and includes are retained unchanged.
+# Do not infer a site-specific ceiling from other vhosts in nginx -T.
+# The token-authenticated, permission-restricted Unix gateway does not impose
+# a second conflicting body limit; PHP retains its existing upload settings.
+gate(re.findall(r"(?m)^[ \t]*client_max_body_size[ \t]+[^;\n]+;",candidate)==re.findall(r"(?m)^[ \t]*client_max_body_size[ \t]+[^;\n]+;",vtext),"SITE_UPLOAD_DIRECTIVE_DRIFT")
+gate("client_max_body_size" not in (A/"edge-http-proxy.conf").read_text(),"EDGE_UPLOAD_OVERRIDE")
+emit("PUBLIC_EDGE_UPLOAD_POLICY=PRESERVED")
+emit("PRIVATE_GATEWAY_BODY_LIMIT=DELEGATED_TO_AUTHENTICATED_EDGE")
 # Detect processes with the shared UID and effective ptrace privilege (no command lines printed).
 for p in pathlib.Path("/proc").iterdir():
     if not p.name.isdigit():continue
@@ -278,7 +289,7 @@ emit("PRECONDITIONS_AND_BASELINE=PASS")
 # Generate private gateway secret; never place it in arguments, public files or logs visible to other users.
 token=secrets.token_hex(32)
 gw=(A/"http-gateway.conf").read_text()
-gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 1g;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
+gw=gw.replace("listen unix:/run/bambodia-http-gateway/http.sock;","listen unix:"+HTTP+";").replace("client_max_body_size 0;","client_max_body_size 0;\n    fastcgi_read_timeout 600s;\n    fastcgi_send_timeout 600s;")
 gw=gw.replace("    server {",'''    map $http_x_bambodia_edge_token $bambodia_edge_ok {
         default 0;
         "'''+token+'''" 1;
