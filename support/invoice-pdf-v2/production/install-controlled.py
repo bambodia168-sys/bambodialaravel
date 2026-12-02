@@ -23,12 +23,25 @@ FAST="/run/bambodia-php-fpm/php.sock"
 ENV_HASH="aa9364d6cf131fa115354965d5a16eef7f3f20f9938dc05f02c1a8b27d5d63a1"
 U=62000; G=62001
 class Block(Exception): pass
+class StatusSampleUnavailable(Block): pass
+
+def exception_location(exc):
+    # Never print exception arguments, request data, PHP status bodies or secrets.
+    tb=exc.__traceback__;frames=[]
+    while tb is not None:
+        frames.append({"function":tb.tb_frame.f_code.co_name,"line":tb.tb_lineno})
+        tb=tb.tb_next
+    return {"class":type(exc).__name__,"frames":frames}
+def report_exception_location(exc):
+    for frame in exception_location(exc)["frames"]:
+        emit("EXCEPTION_LOCATION="+frame["function"]+":"+str(frame["line"]))
 # Preflight blocks are reported without a traceback; cutover failures retain the existing rollback handler.
 def report_uncaught(kind,exc,tb):
     if isinstance(exc,Block):
         print("INSTALLATION_PREFLIGHT_BLOCKER="+str(exc),flush=True)
     else:
-        sys.__excepthook__(kind,exc,tb)
+        print("INSTALLATION_PREFLIGHT_EXCEPTION="+type(exc).__name__,flush=True)
+        report_exception_location(exc)
 sys.excepthook=report_uncaught
 def gate(ok,code):
     if not ok: raise Block(code)
@@ -171,7 +184,9 @@ def shared_fpm_status():
     gate(len(paths)==1 and re.fullmatch(r"/[A-Za-z0-9_/-]+",paths[0]),"FPM_STATUS_PATH_REVIEW")
     status=paths[0]
     gate(not re.search(r"(?m)^[ \t]*pm\.status_listen[ \t]*=",conf),"FPM_SEPARATE_STATUS_LISTENER_REVIEW")
-    master=int(pathlib.Path("/www/server/php/85/var/run/php-fpm.pid").read_text().strip())
+    master_text=pathlib.Path("/www/server/php/85/var/run/php-fpm.pid").read_text().strip()
+    gate(re.fullmatch(r"[1-9][0-9]{0,9}",master_text) is not None,"SHARED_FPM_MASTER_PID_INVALID")
+    master=int(master_text)
     gate(master>1 and (pathlib.Path("/proc")/str(master)/"comm").read_text().strip().startswith("php-fpm"),"SHARED_FPM_MASTER_DRIFT")
     def record(typ,data=b""):
         return struct.pack("!BBHHBB",1,typ,1,len(data),0,0)+data
@@ -211,15 +226,26 @@ def shared_fpm_status():
     header,sep,body=bytes(output).partition(b"\r\n\r\n")
     if not sep:header,sep,body=bytes(output).partition(b"\n\n")
     gate(bool(sep) and b"application/json" in header.lower() and not re.search(rb"(?im)^status:\s*[45]",header),"FPM_STATUS_HTTP_RESPONSE")
-    data=json.loads(body)
+    # A changing scoreboard or malformed JSON is not an idle observation.
+    # Retry only this well-defined sample failure, never accept it as drained.
+    try:
+        data=json.loads(body)
+    except (ValueError,UnicodeError) as exc:
+        report_exception_location(exc)
+        raise StatusSampleUnavailable("FPM_STATUS_JSON_INVALID") from None
+    gate(isinstance(data,dict),"FPM_STATUS_ROOT_TYPE")
     rows=data.get("processes")
-    gate(isinstance(rows,list) and 0<len(rows)<=1000 and len(rows)==data.get("total processes"),"FPM_STATUS_PROCESS_LIST")
+    gate(isinstance(rows,list) and 0<len(rows)<=1000,"FPM_STATUS_PROCESS_LIST")
+    if len(rows)!=data.get("total processes"):
+        raise StatusSampleUnavailable("FPM_STATUS_SCOREBOARD_CHURN")
     seen={}
     for row in rows:
+        gate(isinstance(row,dict),"FPM_STATUS_ROW_TYPE")
         pid=row.get("pid");state=row.get("state");script=row.get("script");uri=row.get("request uri")
         gate(isinstance(pid,int) and pid>1 and pid not in seen and isinstance(state,str) and isinstance(script,str) and isinstance(uri,str),"FPM_STATUS_ROW")
         seen[pid]=row
     gate(isinstance(data.get("listen queue"),int) and data["listen queue"]>=0,"FPM_STATUS_QUEUE")
+    gate(pathlib.Path("/www/server/php/85/var/run/php-fpm.pid").read_text().strip()==master_text,"SHARED_FPM_MASTER_CHANGED_DURING_SAMPLE")
     return master,status,seen,data["listen queue"]
 def classify_site_php():
     # Never log status response, request URLs, auth-user fields or full argv.
@@ -431,7 +457,18 @@ check_seal(PL,"plan-sha256.json","fc7507d2a31933102310bb8bc0b0e1e03c10687b2021b6
 if sys.argv[1:]==["--validate-fpm-status"]:
     accepted=json.loads((PL/"identity-plan.json").read_text())
     gate(sha(F)==accepted["config_sources"][str(F)],"SHARED_FPM_CONFIG_DRIFT")
-    print_fpm_snapshot()
+    # Validate consecutive snapshots without requiring live requests to be absent.
+    valid=0
+    for attempt in range(12):
+        try:
+            print_fpm_snapshot()
+            valid+=1
+        except StatusSampleUnavailable as exc:
+            emit("FPM_STATUS_SAMPLE_UNAVAILABLE="+str(exc));valid=0
+        if valid>=5:break
+        time.sleep(1)
+    gate(valid>=5,"FPM_STATUS_STABILITY_NOT_ESTABLISHED")
+    emit("FPM_STATUS_CONSECUTIVE_VALID_SAMPLES=5")
     emit("FPM_STATUS_INTERFACE_VALIDATED=PASS")
     emit("PRODUCTION_CHANGES=0")
     sys.exit(0)
@@ -461,6 +498,9 @@ gate((MOST_RECENT/"state").read_text().strip()=="ROLLBACK=PASS","MOST_RECENT_ROL
 DRAIN_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-fyc_lp36")
 check_seal(DRAIN_PRIOR,"rollback-sha256.json","eb2bbd4f6667d671c73bf635d3cf5ab647baa05cdecf504ca81b63c82b69adf8")
 gate((DRAIN_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","DRAIN_PRIOR_ROLLBACK_STATE")
+STATUS_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-kxr_aigh")
+check_seal(STATUS_PRIOR,"rollback-sha256.json","b1337964500af5aa930e551cdeb3acd7daf0a064ef451077f7dd7331213ffa7e")
+gate((STATUS_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","STATUS_PRIOR_ROLLBACK_STATE")
 def check_account(name,ident):
     try:
         pw=pwd.getpwnam(name)
@@ -561,7 +601,14 @@ def wait_site_php():
     consecutive=0
     deadline=time.monotonic()+90
     while time.monotonic()<deadline:
-        blocked,queued=classify_site_php()
+        try:
+            blocked,queued=classify_site_php()
+        except StatusSampleUnavailable as exc:
+            emit("DRAIN_SAMPLE_UNAVAILABLE="+str(exc))
+            consecutive=0
+            time.sleep(1)
+            continue
+        emit("DRAIN_SAMPLE_BLOCKED="+str(len(blocked))+";QUEUE="+str(queued))
         if not blocked and queued==0:
             consecutive+=1
             if consecutive>=3:
@@ -569,8 +616,7 @@ def wait_site_php():
                 return
         else:consecutive=0
         time.sleep(1)
-    print_fpm_snapshot()
-    raise Block("EXISTING_SITE_PHP_PROCESS_STILL_ACTIVE")
+    raise Block("SITE_PHP_DRAIN_NOT_ESTABLISHED")
 # Only ordinary volatile Laravel state may differ from the accepted plan.
 # No blanket exception for storage, public uploads, .env, keys, or executable
 # bootstrap/cache and application source. Accepted runtime roots stay in place.
@@ -868,7 +914,9 @@ try:
     sc("daemon-reload",code="DEDICATED_DAEMON_RELOAD")
     record("DEDICATED_CONFIGURATION_VALIDATION=PASS")
     set_cron(paused)
-    set_vhost(maint.encode());reload_edge();origin(["503"]*3);wait_site_php()
+    set_vhost(maint.encode());reload_edge();origin(["503"]*3)
+    emit("SITE_PHP_DRAIN_BEGIN=YES")
+    wait_site_php()
     record("SITE_WRITERS_QUIESCENT=PASS")
     # Reconcile only allowed runtime churn after draining writers. Capture the
     # actual quiescent metadata before the first ownership change.
@@ -953,9 +1001,11 @@ try:
     emit("POST_INSTALL_CONNECTED_49_TOOL_VERIFICATION=REQUIRED")
 except BaseException as exc:
     emit("INSTALLATION_BLOCKER="+(str(exc) if isinstance(exc,Block) else type(exc).__name__))
+    report_exception_location(exc)
     try:rollback()
     except BaseException as e:
         emit("ROLLBACK=MANUAL_REVIEW_REQUIRED")
         emit("ROLLBACK_BLOCKER="+(str(e) if isinstance(e,Block) else type(e).__name__))
+        report_exception_location(e)
         emit("KEEP_SITE_QUIESCENT_AND_USE_PRIVATE_RECOVERY_DIRECTORY")
     sys.exit(1)
