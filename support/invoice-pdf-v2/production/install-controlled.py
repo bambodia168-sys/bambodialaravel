@@ -501,6 +501,9 @@ gate((DRAIN_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","DRAIN_PRIOR_ROL
 STATUS_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-kxr_aigh")
 check_seal(STATUS_PRIOR,"rollback-sha256.json","b1337964500af5aa930e551cdeb3acd7daf0a064ef451077f7dd7331213ffa7e")
 gate((STATUS_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","STATUS_PRIOR_ROLLBACK_STATE")
+TUPLE_PRIOR=pathlib.Path("/var/backups/bambodia-phase5c4c3-_060u3z_")
+check_seal(TUPLE_PRIOR,"rollback-sha256.json","aba8563481fa524b3cc5e3a100229daa31ac0190f915ca6888c72fa1a3805834")
+gate((TUPLE_PRIOR/"state").read_text().strip()=="ROLLBACK=PASS","TUPLE_PRIOR_ROLLBACK_STATE")
 def check_account(name,ident):
     try:
         pw=pwd.getpwnam(name)
@@ -602,7 +605,7 @@ def wait_site_php():
     deadline=time.monotonic()+90
     while time.monotonic()<deadline:
         try:
-            blocked,queued=classify_site_php()
+            blocked,idle,probe,queued=classify_site_php()
         except StatusSampleUnavailable as exc:
             emit("DRAIN_SAMPLE_UNAVAILABLE="+str(exc))
             consecutive=0
