@@ -156,13 +156,53 @@ def idle_worker():
     gate(matches==["WORKER_RESULT=idle"],"WORKER_IDLE_RESULT_NOT_ESTABLISHED")
     emit("WORKER_RESULT=idle")
 def candidate_env(old):
+    # The pinned accepted environment may omit disabled-by-default flags.
+    # Change only simple existing assignments or append explicitly absent
+    # keys. The installed Dotenv parser independently verifies semantics.
     result=old
     for key in GATES:
-        pat=rb"(?m)^([ \t]*"+key.encode()+rb"[ \t]*=[ \t]*)false([ \t]*\r?)$"
+        k=key.encode()
+        assignment=rb"(?m)^[ \t]*(?:export[ \t]+)?"+k+rb"[ \t]*="
+        matches=list(re.finditer(assignment,old))
+        gate(len(matches)<=1,"PDF_ENV_FLAG_DUPLICATE_"+key)
+        if not matches:
+            newline=b"\r\n" if b"\r\n" in old and b"\n" not in old.replace(b"\r\n",b"") else b"\n"
+            result+=(b"" if not result or result.endswith(b"\n") else newline)+k+b"=true"+newline
+            emit("PDF_ENV_FLAG_ADDED="+key)
+            continue
+        pat=rb"(?mi)^([ \t]*(?:export[ \t]+)?"+re.escape(k)+rb"[ \t]*=[ \t]*)(?:false|\(false\)|\"(?:false|\(false\))\"|'(?:false|\(false\))')([ \t]*(?:#[^\r\n]*)?\r?)$"
         result,n=re.subn(pat,lambda m:m.group(1)+b"true"+m.group(2),result)
         gate(n==1,"PDF_ENV_FLAG_SHAPE_"+key)
-        gate(len(re.findall(rb"(?m)^[ \t]*(?:export[ \t]+)?"+key.encode()+rb"[ \t]*=",old))==1,"PDF_ENV_FLAG_DUPLICATE")
+        emit("PDF_ENV_FLAG_REPLACED="+key)
     return result
+def verify_candidate_env(old,new):
+    # Send both private byte strings via stdin, not command arguments,
+    # environment variables, temporary public files or terminal output.
+    # Compare the complete parsed map, not just the three selected flags.
+    php=r'''
+require "vendor/autoload.php";
+try {
+    $input=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
+    $old=\Dotenv\Dotenv::parse($input["old"]);
+    $new=\Dotenv\Dotenv::parse($input["new"]);
+    foreach(["INVOICES_PDF_ENABLED","INVOICES_PDF_MULTILINGUAL_ENABLED","INVOICES_PDF_WORKER_ENABLED"] as $key){
+        if(array_key_exists($key,$old) && !in_array(strtolower((string)$old[$key]),["false","(false)"],true))exit(51);
+        if(!array_key_exists($key,$new) || strtolower((string)$new[$key])!=="true")exit(52);
+        unset($old[$key],$new[$key]);
+    }
+    ksort($old);ksort($new);
+    if($old!==$new)exit(53);
+    echo "DOTENV_ONLY_APPROVED_KEYS_CHANGED\n";
+}catch(\Throwable $e){exit(54);}
+'''
+    payload=json.dumps({"old":old.decode("utf-8"),"new":new.decode("utf-8")}).encode()
+    try:
+        r=subprocess.run(["runuser","-u","bambodia-invoice","--",PHP,"-r",php],input=payload,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,cwd=S)
+    except (OSError,subprocess.TimeoutExpired):raise Block("DOTENV_SEMANTIC_CHECK_FAILED") from None
+    # Do not save raw parser errors: they can contain a secret assignment.
+    gate(r.returncode==0 and r.stdout.strip()==b"DOTENV_ONLY_APPROVED_KEYS_CHANGED","DOTENV_SEMANTIC_CHECK_"+str(r.returncode))
+    emit("DOTENV_ONLY_APPROVED_KEYS_CHANGED=PASS")
+
 env_changed=False;drop_created=False;dir_created=False;renderer_enable_attempted=False;renderer_restart_attempted=False;timer_attempted=False
 def signal_block(*_):raise Block("OPERATOR_INTERRUPTED")
 signal.signal(signal.SIGTERM,signal_block);signal.signal(signal.SIGINT,signal_block)
@@ -197,8 +237,10 @@ try:
     unchanged={p:sha(p.read_bytes()) for p in unchanged_paths}
     meta=checked_file(ENV);gate([meta.st_uid,meta.st_gid,stat.S_IMODE(meta.st_mode)]==[0,62000,0o640] and not os.listxattr(ENV,follow_symlinks=False),"ENVIRONMENT_METADATA_DRIFT")
     old=ENV.read_bytes();gate(sha(old)==OLD_HASH,"ENVIRONMENT_BASELINE_DRIFT")
+    db=app_report(False)
     new=candidate_env(old)
-    db=app_report(False);renderer_ready();worker_check(False);health()
+    verify_candidate_env(old,new)
+    renderer_ready();worker_check(False);health()
     # Fresh recovery is limited to files/state changed by this activation;
     # no stale database restoration, no site ownership changes.
     for name,data in {"env.original":old,"renderer-unit.original":(UNITS/RENDER).read_bytes(),"activation-state.json":json.dumps({"env_sha256":OLD_HASH,"candidate_sha256":sha(new),"env_meta":[0,62000,0o640],"renderer_active":True,"renderer_enabled":False,"restart":"no","timer_active":False,"timer_enabled":False,"dropin_absent":True,"database_identity_sha256":db}).encode()}.items():
