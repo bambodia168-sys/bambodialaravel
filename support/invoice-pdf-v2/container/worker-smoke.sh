@@ -30,27 +30,104 @@ cleanup() {
     if mountpoint -q "$RUN/fixture"; then return 1; fi
   }
   rm -rf --one-file-system -- "$RUN" "$STAGE/app" "$STAGE/.git"
+  chown root:root "$STAGE"; chmod 0700 "$STAGE"
 }
 trap cleanup EXIT
+trap 'echo "BLOCKED_AT_LINE=$LINENO" >&2' ERR
 echo "EVIDENCE=$STAGE"
 chown root:1000 "$RUN"; chmod 0710 "$RUN"
 install -d -o 65532 -g 1000 -m 0710 "$RUN/ipc"
 install -d -o root -g 1000 -m 0710 "$RUN/fixture"
-# Pin a clean git commit, no live .env or source overlay.
+# Use the previously accepted source/lock, not the repository's differing Composer baseline.
+SEALED=/var/tmp/bambodia-phase4f7a-review.oMzjSQ8L
+test "$(stat -c '%u:%a' "$SEALED")" = 0:700
+test ! -L "$SEALED"
+echo "5f7dd732b6ec9369a87f94ebd6a5b8fd7476d2d8f9c28aaccc2db152bfeb3af0  $SEALED/manifest.sha256" | sha256sum --strict -c -
+test "$(wc -l < "$SEALED/manifest.sha256")" = 713
+test -z "$(find "$SEALED/source" "$SEALED/candidate" "$SEALED/verified" -type l -print -quit)"
+(cd "$SEALED"; find source candidate verified -type f -print0 | sort -z | xargs -0 sha256sum | cmp -s - manifest.sha256)
+echo "ACCEPTED_SOURCE_MANIFEST=713/713"
 git -C "$STAGE" init -q
 git -C "$STAGE" fetch --quiet --depth=1 "https://github.com/$REPO.git" "$COMMIT"
 test "$(git -C "$STAGE" rev-parse FETCH_HEAD)" = "$COMMIT"
-mkdir "$STAGE/app"
-git -C "$STAGE" archive "$COMMIT" | tar -x -C "$STAGE/app"
 APP="$STAGE/app"
+mkdir "$APP"
+cp -a "$SEALED/source/." "$APP/"
 test ! -e "$APP/.env"
 test ! -e "$APP/bootstrap/cache/config.php"
 test ! -e "$APP/vendor"
-cmp -s "$APP/composer.json" "$SITE/composer.json" || { echo "BLOCKER=VENDOR_COMPOSER_BASELINE_MISMATCH"; exit 1; }
-if [ -f "$APP/composer.lock" ]; then cmp -s "$APP/composer.lock" "$SITE/composer.lock" || { echo "BLOCKER=VENDOR_LOCK_MISMATCH"; exit 1; }; fi
-test -z "$(find "$SITE/vendor" -type l -print -quit)"
-cp -a --reflink=auto "$SITE/vendor" "$APP/vendor"
+test -f "$APP/composer.lock"
+# Only read the 29 live files already accepted in 5B.7; exact blob required.
+# This avoids relying on repository versions of the derived OAuth controller.
+python3 -I - "$STAGE" "$APP" "$COMMIT" "$SITE" <<'PY'
+import json,pathlib,subprocess,sys
+stage,app=map(pathlib.Path,sys.argv[1:3]);commit=sys.argv[3];site=pathlib.Path(sys.argv[4])
+def read(path):
+    return subprocess.check_output(["git","-C",str(stage),"show",commit+":"+path])
+def blob(data):
+    return subprocess.check_output(["git","hash-object","--stdin"],input=data).decode().strip()
+manifest=read("support/operator/phase5b4-release-manifest.json")
+assert blob(manifest)=="39ef615fe75ea17b36e7de9ecc3599f7ace4f6b2"
+rows=json.loads(manifest)["files"]
+assert len(rows)==29
+for row in rows:
+    path=row["path"];src=site/path;dest=app/path
+    assert src.is_file() and not src.is_symlink() and src.resolve()==src,path
+    data=src.read_bytes()
+    assert blob(data)==row["after"],"LIVE_ACCEPTED_BLOB_DRIFT:"+path
+    assert not dest.is_symlink()
+    if dest.exists():
+        assert blob(dest.read_bytes()) in (row["before"],row["after"]),path
+    else:
+        assert row["before"]=="-",path
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    dest.write_bytes(data)
+print("ACCEPTED_OVERLAY=29/29",flush=True)
+for path,expected in {
+    "app/Support/Invoices/MultilingualInvoicePdfRenderer.php":"fb1a770aaf893b6830b548413cbd513fc13c38e0",
+    "app/Support/Invoices/InvoicePdfSocketClient.php":"03b52818d35c5d88e3377d1744b57ba9c58878b8",
+    "support/invoice-pdf-v2/container/socket-broker.py":"2591c429e8dd569e01acc5678ff88e5fbbc47e7f",
+    "tests/Support/InvoiceLifecycleFixture.php":"809e3f976355179f6fd47b0c998c61daa238cd5a",
+    "support/invoice-pdf-v2/container/worker-smoke.php":"8252645c9aed14a0e2cc4bb7d81d289737a57c62",
+}.items():
+    data=read(path);assert blob(data)==expected,path
+    dest=app/path;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
+print("TARGETED_WORKER_COMPONENTS=5/5",flush=True)
+PY
 test -z "$(find "$APP" -type l -print -quit)"
+test -f /usr/bin/composer
+test ! -L /usr/bin/composer
+COMPOSER_SHA="$(sha256sum "$APP/composer.json" | cut -d' ' -f1)"
+LOCK_SHA="$(sha256sum "$APP/composer.lock" | cut -d' ' -f1)"
+mkdir -p "$APP/.composer-home" "$APP/.composer-cache" "$APP/bootstrap/cache"
+CUID=62000
+while getent passwd "$CUID" >/dev/null || getent group "$CUID" >/dev/null; do
+  CUID=$((CUID+1)); test "$CUID" -lt 63000
+done
+chown root:"$CUID" "$STAGE"; chmod 0710 "$STAGE"
+chown -hR "$CUID:$CUID" "$APP"
+unshare --mount --pid --fork --kill-child --mount-proc bash -c '
+  set -Eeuo pipefail
+  mount --make-rprivate /
+  for target in /www/wwwroot /tmp /www/server/data /www/server/mysql/data /run; do
+    if test -d "$target"; then mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs "$target"; fi
+  done
+  cd "$1"
+  exec setpriv --reuid="$2" --regid="$2" --clear-groups --no-new-privs \
+    env -i PATH=/usr/bin:/bin HOME="$1" APP_ENV=testing \
+    COMPOSER_HOME="$1/.composer-home" COMPOSER_CACHE_DIR="$1/.composer-cache" COMPOSER_NO_INTERACTION=1 \
+    "$3" -d include_path=/usr/share/php:. /usr/bin/composer install \
+      --no-scripts --no-plugins --prefer-dist --no-interaction --no-progress
+' _ "$APP" "$CUID" "$PHP" >"$STAGE/composer.log" 2>&1 || {
+  echo "BLOCKER=PRIVATE_LOCKED_COMPOSER_INSTALL"
+  echo "PRIVATE_LOG=$STAGE/composer.log"
+  exit 1
+}
+test "$(sha256sum "$APP/composer.json" | cut -d' ' -f1)" = "$COMPOSER_SHA"
+test "$(sha256sum "$APP/composer.lock" | cut -d' ' -f1)" = "$LOCK_SHA"
+test -f "$APP/vendor/autoload.php"
+test -z "$(find "$APP" -type l -print -quit)"
+echo "LOCKED_PRIVATE_DEPENDENCIES=PASS"
 test "$(git hash-object --no-filters "$APP/support/invoice-pdf-v2/container/socket-broker.py")" = 2591c429e8dd569e01acc5678ff88e5fbbc47e7f
 install -o root -g 1000 -m 0440 "$APP/support/invoice-pdf-v2/container/socket-broker.py" "$RUN/socket-broker.py"
 for f in InvoicePdfSocketClient MultilingualInvoicePdfRenderer InvoicePdfStorage InvoicePdfService; do "$PHP" -l "$APP/app/Support/Invoices/$f.php"; done
@@ -77,7 +154,13 @@ test "$(stat -c '%u:%g:%a' "$RUN/ipc/render.sock")" = 65532:1000:660
 echo "PRIVATE_SOCKET_READY=PASS"
 KEY="base64:$(openssl rand -base64 32)"
 # No TCP network. Filesystem Unix socket remains available. No production env or DB.
-unshare --net -- setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs \
+unshare --mount --net --pid --fork --kill-child --mount-proc bash -c '
+ mount --make-rprivate / || exit 97
+ for target in /www/wwwroot /tmp /www/server/data /www/server/mysql/data /run/mysqld /run/mysql; do
+   if test -d "$target"; then mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs "$target" || exit 97; fi
+ done
+ exec "$@"
+' _ setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs \
  env -i PATH=/usr/bin:/bin HOME=/tmp APP_ENV=testing APP_KEY="$KEY" APP_DEBUG=false \
  APP_URL=http://localhost DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= \
  CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array \
