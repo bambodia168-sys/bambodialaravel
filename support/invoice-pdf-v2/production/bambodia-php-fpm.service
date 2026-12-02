@@ -1,0 +1,22 @@
+[Unit]
+Description=Bambodia dedicated PHP 8.5 FPM instance
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=bambodia-php-fpm
+RuntimeDirectoryMode=0755
+LogsDirectory=bambodia-php-fpm
+LogsDirectoryMode=0750
+ExecStart=/www/server/php/85/sbin/php-fpm --nodaemonize --fpm-config /etc/bambodia/php-fpm.conf
+ExecReload=/bin/kill -USR2 $MAINPID
+KillSignal=SIGQUIT
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=5s
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target
