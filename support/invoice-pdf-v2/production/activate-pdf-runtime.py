@@ -173,6 +173,40 @@ def wait_idle_evidence(cursor,timeout,exact_one):
         if active(WORKER)=="failed":raise Block("WORKER_EXECUTION_FAILED")
         time.sleep(.5)
     raise Block("WORKER_IDLE_JOURNAL_NOT_ESTABLISHED")
+def timer_bus_property(key):
+    return run(["busctl","--system","get-property","org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1/unit/bambodia_2dinvoice_2dworker_2etimer",
+        "org.freedesktop.systemd1.Timer",key],"TIMER_DBUS_"+key,10).decode().strip()
+def timer_trigger_us():
+    raw=timer_bus_property("LastTriggerUSecMonotonic")
+    match=re.fullmatch(r"t ([0-9]+)",raw)
+    gate(match is not None,"TIMER_DBUS_TIMESTAMP_TYPE")
+    value=int(match.group(1))
+    gate(0<=value<=time.monotonic_ns()//1000,"TIMER_DBUS_TIMESTAMP_RANGE")
+    return value
+def timer_preflight():
+    gate(timer_bus_property("Unit")=='s "'+WORKER+'"',"TIMER_TARGET_UNIT")
+    prior=timer_trigger_us()
+    emit("TIMER_DBUS_INTERFACE=PASS")
+    return prior
+def wait_timer_idle(cursor,manual_ids,baseline,started_us):
+    deadline=time.monotonic()+55
+    while time.monotonic()<deadline:
+        trigger=timer_trigger_us()
+        outcomes=worker_outcomes(journal_rows("--after-cursor="+cursor))
+        gate(not (manual_ids & set(outcomes)),"TIMER_WORKER_INVOCATION_NOT_NEW")
+        gate(all(msg=="WORKER_RESULT=idle" for msg,_ in outcomes.values()),"UNEXPECTED_TIMER_WORKER_OUTCOME")
+        if active(WORKER)=="failed":raise Block("TIMER_WORKER_EXECUTION_FAILED")
+        if trigger>baseline and trigger>=started_us and any(stamp>=trigger for _,stamp in outcomes.values()) and active(WORKER)=="inactive":
+            gate(prop(WORKER,"Result")=="success" and prop(WORKER,"ExecMainStatus")=="0","TIMER_WORKER_EXIT")
+            emit("TIMER_DBUS_TRIGGER_ADVANCED=YES")
+            emit("TIMER_WORKER_JOURNAL_INVOCATION=PASS")
+            return
+        time.sleep(.5)
+    emit("TIMER_TRIGGER_ADVANCED="+str(trigger>baseline))
+    emit("TIMER_TRIGGER_AFTER_ENABLE_BOUNDARY="+str(trigger>=started_us))
+    emit("TIMER_FRESH_IDLE_INVOCATIONS="+str(len(outcomes)))
+    raise Block("TIMER_TRIGGER_AND_IDLE_EVIDENCE_NOT_ESTABLISHED")
 def idle_worker():
     gate(active(TIMER)=="inactive" and enabled(TIMER)=="disabled" and active(WORKER)=="inactive","MANUAL_WORKER_BASELINE")
     cursor=journal_checkpoint()
@@ -239,6 +273,9 @@ try:
     last=pathlib.Path("/var/backups/bambodia-phase5c5a-rcu0e2jk")
     verify_seal(last,"rollback-sha256.json","ed18593f458b3a425da6d7e5ebe777ef4f1398bbcd68d40c3f5a415ce2cd8f5a")
     gate((last/"state").read_text().strip()=="ROLLBACK=PASS","PREVIOUS_ACTIVATION_ROLLBACK_STATE")
+    last_timer=pathlib.Path("/var/backups/bambodia-phase5c5a-4hmwhyc_")
+    verify_seal(last_timer,"rollback-sha256.json","ed18593f458b3a425da6d7e5ebe777ef4f1398bbcd68d40c3f5a415ce2cd8f5a")
+    gate((last_timer/"state").read_text().strip()=="ROLLBACK=PASS","PREVIOUS_TIMER_ROLLBACK_STATE")
     emit("PREVIOUS_ACTIVATION_ROLLBACK=VERIFIED")
     pins={
         UNITS/RENDER:"5a6e225bf883c5e823b3735bf345e6b38bb88a5a",
@@ -276,6 +313,7 @@ try:
     gate(all(msg in ("WORKER_RESULT=idle","WORKER_RESULT=disabled") for msg,_ in prior.values()),"PREVIOUS_WORKER_OUTCOME_REVIEW")
     journal_checkpoint()
     emit("WORKER_JOURNAL_EVIDENCE_PREFLIGHT=PASS")
+    timer_preflight()
     # Fresh recovery is limited to files/state changed by this activation;
     # no stale database restoration, no site ownership changes.
     for name,data in {"env.original":old,"renderer-unit.original":(UNITS/RENDER).read_bytes(),"activation-state.json":json.dumps({"env_sha256":OLD_HASH,"candidate_sha256":sha(new),"env_meta":[0,62000,0o640],"renderer_active":True,"renderer_enabled":False,"restart":"no","timer_active":False,"timer_enabled":False,"dropin_absent":True,"database_identity_sha256":db}).encode()}.items():
@@ -309,17 +347,12 @@ try:
     gate(app_report(True)==db,"POST_IDLE_DATABASE_CONTEXT_DRIFT")
     record("PDF_GATES_AND_IDLE_WORKER=PASS")
     timer_cursor=journal_checkpoint()
+    baseline=timer_preflight()
+    started_us=time.monotonic_ns()//1000
     timer_attempted=True
     sc("enable","--now",TIMER,code="WORKER_TIMER_ENABLE",timeout=60)
     gate(enabled(TIMER)=="enabled" and active(TIMER)=="active","WORKER_TIMER_STATE")
-    # Do not depend on volatile properties of an unloaded oneshot.
-    outcomes=wait_idle_evidence(timer_cursor,45,False)
-    gate(not (manual_ids & set(outcomes)),"TIMER_WORKER_INVOCATION_NOT_NEW")
-    # An active timer retains its trigger timestamp. Use it only as
-    # corroboration of new journal evidence, never as a worker start time.
-    trigger=prop(TIMER,"LastTriggerUSecMonotonic")
-    gate(trigger.isdigit() and int(trigger)>0 and any(stamp>=int(trigger) for _,stamp in outcomes.values()),"TIMER_TRIGGER_EVIDENCE")
-    emit("TIMER_WORKER_JOURNAL_INVOCATION=PASS")
+    wait_timer_idle(timer_cursor,manual_ids,baseline,started_us)
     gate(app_report(True)==db and ENV.read_bytes()==new,"FINAL_GATE_CONTEXT_DRIFT")
     for p,h in pins.items():gate(blob(p)==h,"PROTECTED_RUNTIME_FILE_DRIFT")
     gate(all(sha(p.read_bytes())==h for p,h in unchanged.items()),"SITE_CONFIGURATION_DRIFT")
