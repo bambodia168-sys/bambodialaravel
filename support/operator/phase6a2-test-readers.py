@@ -109,25 +109,57 @@ def main():
         for rel in ("bootstrap/cache","storage/framework/cache/data","storage/framework/sessions","storage/framework/views","storage/logs"):
             (app/rel).mkdir(parents=True,exist_ok=True)
         need(regular(app/"composer.json") and regular(app/"composer.lock"),"LOCKED_COMPOSER_SOURCE_MISSING")
+        composerhash=hashlib.sha256((app/"composer.json").read_bytes()).hexdigest()
         lockhash=hashlib.sha256((app/"composer.lock").read_bytes()).hexdigest()
+        composer_spec=json.loads((app/"composer.json").read_bytes())
+        locked=json.loads((app/"composer.lock").read_bytes())
+        need("phpunit/phpunit" in composer_spec.get("require-dev",{}),"SEALED_COMPOSER_PHPUNIT_DEV_REQUIREMENT_MISSING")
+        phpunit_lock=[p for p in locked.get("packages-dev",[]) if p.get("name")=="phpunit/phpunit"]
+        need(len(phpunit_lock)==1,"SEALED_LOCK_PHPUNIT_DEV_PACKAGE_MISSING")
+        version=phpunit_lock[0].get("version","")
+        need(re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?",version) is not None,"UNEXPECTED_LOCKED_PHPUNIT_VERSION")
+        print("LOCKED_PHPUNIT_VERSION="+version,flush=True)
         for rel in candidate:
             need(subprocess.run([PHP,"-n","-l",str(app/rel)],stdout=subprocess.DEVNULL).returncode==0,"PHP_LINT_FAILED="+rel)
         print("CANDIDATE_SYNTAX=PASS",flush=True)
-        composer=shutil.which("composer")
-        need(composer is not None,"COMPOSER_NOT_AVAILABLE")
+        # Match the host-accepted Phase 5B.2D/5C.3C Composer entry and include path.
+        composer=pathlib.Path("/usr/bin/composer")
+        need(regular(composer),"COMPOSER_PHP_ENTRY_MISSING")
+        need(re.search(rb"(?:\A|\n)<\?php\b",composer.read_bytes()[:1024]) is not None,"COMPOSER_NOT_PHP")
+        print("COMPOSER_PHP_ENTRY=PASS",flush=True)
         home=work/"home";home.mkdir()
         for p in [work,*work.rglob("*")]:
             os.chown(p,user.pw_uid,user.pw_gid)
             if p.is_dir():p.chmod(0o700)
-        env=["env","-i","PATH=/www/server/php/85/bin:/usr/local/bin:/usr/bin:/bin","HOME="+str(home),"COMPOSER_HOME="+str(home/"composer"),"COMPOSER_NO_INTERACTION=1","APP_ENV=testing","DB_CONNECTION=sqlite","DB_DATABASE=:memory:","DB_URL=","CACHE_STORE=array","SESSION_DRIVER=array","QUEUE_CONNECTION=sync","MAIL_MAILER=array","LOG_CHANNEL=stderr","APP_KEY=base64:"+__import__("base64").b64encode(os.urandom(32)).decode()]
+        env=["env","-i","PATH=/www/server/php/85/bin:/usr/local/bin:/usr/bin:/bin","HOME="+str(home),"COMPOSER_HOME="+str(home/"composer"),"COMPOSER_NO_INTERACTION=1","COMPOSER_NO_DEV=0","APP_ENV=testing","DB_CONNECTION=sqlite","DB_DATABASE=:memory:","DB_URL=","CACHE_STORE=array","SESSION_DRIVER=array","QUEUE_CONNECTION=sync","MAIL_MAILER=array","LOG_CHANNEL=stderr","APP_KEY=base64:"+__import__("base64").b64encode(os.urandom(32)).decode()]
         run=["runuser","-u",user.pw_name,"--",*env]
+        composer_cmd=[*run,PHP,"-d","include_path=/usr/share/php:.",str(composer)]
+        version_log=work/"composer-version.log"
+        with version_log.open("wb") as out:
+            rc=subprocess.run([*composer_cmd,"--version","--no-ansi"],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
+        need(rc==0 and re.search(r"(?m)^Composer version \d+\.\d+\.\d+\b",version_log.read_text(errors="replace")) is not None,"COMPOSER_EXECUTION_NOT_CONFIRMED; PRIVATE_LOG="+str(version_log))
+        print("COMPOSER_EXECUTION=PASS",flush=True)
         log=work/"composer.log"
         with log.open("wb") as out:
-            rc=subprocess.run([*run,PHP,composer,"install","--working-dir="+str(app),"--no-scripts","--no-plugins","--prefer-dist","--no-progress","--no-interaction"],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
+            rc=subprocess.run([*composer_cmd,"install","--working-dir="+str(app),"--no-scripts","--no-plugins","--prefer-dist","--no-progress","--no-interaction","--no-ansi"],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
         need(rc==0,"LOCKED_DEPENDENCY_INSTALL_FAILED; PRIVATE_LOG="+str(log))
+        need(hashlib.sha256((app/"composer.json").read_bytes()).hexdigest()==composerhash,"COMPOSER_SPEC_CHANGED")
         need(hashlib.sha256((app/"composer.lock").read_bytes()).hexdigest()==lockhash,"LOCKFILE_CHANGED")
+        installed_file=app/"vendor/composer/installed.json"
+        need(regular(installed_file),"COMPOSER_INSTALLED_METADATA_MISSING; PRIVATE_LOG="+str(log))
+        installed=json.loads(installed_file.read_bytes())
+        need(isinstance(installed,dict) and installed.get("dev") is True,"COMPOSER_DEV_INSTALL_NOT_CONFIRMED; PRIVATE_LOG="+str(log))
+        package=[p for p in installed.get("packages",[]) if p.get("name")=="phpunit/phpunit"]
+        need(len(package)==1 and package[0].get("version")==version,"LOCKED_PHPUNIT_NOT_INSTALLED; PRIVATE_LOG="+str(log))
+        need((app/"vendor/bin/phpunit").is_file() and regular(app/"vendor/autoload.php"),"PHPUNIT_BINARY_OR_AUTOLOAD_MISSING; PRIVATE_LOG="+str(log))
         print("LOCKED_DEPENDENCIES=PASS",flush=True)
-        need((app/"vendor/bin/phpunit").is_file(),"PHPUNIT_NOT_AVAILABLE")
+        print("LOCKED_PHPUNIT_INSTALLED=PASS",flush=True)
+        # Prove actual executable availability with the same isolated test environment.
+        v_log=work/"phpunit-version.log"
+        with v_log.open("wb") as out:
+            rc=subprocess.run(["unshare","--net","--pid","--fork","--kill-child",*run,PHP,str(app/"vendor/bin/phpunit"),"--version"],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
+        need(rc==0 and re.search(r"(?m)^PHPUnit "+re.escape(version.lstrip("v"))+r"\b",v_log.read_text(errors="replace")) is not None,"PHPUNIT_VERSION_CHECK_FAILED; PRIVATE_LOG="+str(v_log))
+        print("PHPUNIT_RUNTIME_VERSION=PASS",flush=True)
         log=work/"phpunit.log"
         # No network; no live DB credentials; test itself asserts in-memory SQLite.
         with log.open("wb") as out:
