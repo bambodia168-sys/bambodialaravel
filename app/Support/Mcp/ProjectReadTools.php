@@ -170,18 +170,23 @@ final class ProjectReadTools
         return $result;
     }
 
-    private function contracts(User $actor,string $role='both'): Builder
+    /** Native participant visibility shared by the existing and operational READ tools. */
+    public static function contractScope(User $actor,string $role='both'): Builder
     {
-        // Native contract visibility: client sees draft; freelancer only after offer.
-        return FreelanceContract::query()->select(['id','public_id','client_id','freelancer_id','title','status',
-            'currency','agreed_budget','offered_at','accepted_at','completed_at','cancelled_at'])
+        return FreelanceContract::query()
             ->whereIn('status',self::CONTRACT_STATUSES)
             ->where(function (Builder $q) use ($actor,$role): void {
                 if ($role==='client') $q->where('client_id',$actor->id);
                 elseif ($role==='freelancer') $q->where('freelancer_id',$actor->id)->where('status','!=','draft');
                 else $q->where('client_id',$actor->id)->orWhere(fn (Builder $f)=>$f
                     ->where('freelancer_id',$actor->id)->where('status','!=','draft'));
-            })
+            });
+    }
+
+    private function contracts(User $actor,string $role='both'): Builder
+    {
+        return self::contractScope($actor,$role)->select(['id','public_id','client_id','freelancer_id','title','status',
+            'currency','agreed_budget','offered_at','accepted_at','completed_at','cancelled_at'])
             ->withCount(['milestones','milestones as accepted_milestones_count'=>fn (Builder $q)=>$q->where('status','accepted')]);
     }
 
