@@ -1,0 +1,55 @@
+{
+  "phase": "6A.6C",
+  "status": "GATE_OFF_INSTALLATION_ACCEPTED_AUTHENTICATED_BASELINE_PENDING",
+  "application_candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "installation_operator_commit": "5579ccc39a625f8fd92b9fe9a2f92f66b91647fb",
+  "installation_operator_blob": "9329916691e46d41e166d3b9eddf111b396577af",
+  "installation_readiness_blob": "adede589fc1f755846049a3bd9864d027523d423",
+  "authorization": "INSTALL_11_FILES_GATE_OFF_ONLY",
+  "accepted_tests": 8,
+  "accepted_assertions": 1528,
+  "prior_suites_rerun": false,
+  "package": {
+    "directory": "/var/tmp/bambodia-phase6a6-preparation-01jll16o",
+    "seal_sha256": "f9af23e48a111dce493b1fa9f83dca83eccd0befbca4f635f6dbe12fded9abe8"
+  },
+  "host_readiness_sha256": "f42ec1117a95b0d3a5f8fed53a5a5958bf289b51f29a7ce846b93192890a93fa",
+  "host_reported": {
+    "operator_checksum": "PASS",
+    "operator_syntax": "PASS",
+    "runtime_gate_off_guards": "PASS",
+    "pinned_readiness_and_package": "PASS",
+    "approved_split_evidence": "PASS",
+    "preinstall_raw_local_51_unchanged": "PASS",
+    "postinstall_raw_local_51_unchanged": "PASS",
+    "gate_off_install_11": "PASS",
+    "operational_read_gate": "OFF",
+    "production_settings_changes": 0,
+    "rollback_required": false
+  },
+  "installed_candidate": {
+    "files": 11,
+    "add": 9,
+    "replace": 2,
+    "tools": 57,
+    "read": 37,
+    "write": 20
+  },
+  "connected_registry": {
+    "count": 51,
+    "read": 31,
+    "write": 20,
+    "unchanged": true,
+    "baseline_blob": "2609637011172f3d558713b66fa1e74ac24ac6ec",
+    "tool_invocations": 0
+  },
+  "authenticated_raw_51": "REQUIRED_BEFORE_ACTIVATION",
+  "activation_authorized": false,
+  "limitations": [
+    "Host terminal evidence accepted; actual live source and private package not independently fetched.",
+    "Connector inventory comparison is not a fresh raw upstream authenticated tools/list response.",
+    "Post-install local definition equality and unauthenticated origin discovery do not establish authenticated FPM request-level code parity.",
+    "Read-only database guard is not an independent audit of bootstrap effects."
+  ],
+  "next": "Obtain authenticated raw 51-tool verification before activation using existing authorized credentials; no new credentials or extraction. Obtain separate explicit activation authorization."
+}
