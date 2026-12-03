@@ -1,0 +1,115 @@
+{
+  "phase": "6A.6D",
+  "status": "REVISED_CONNECTED_AUTHENTICATION_ACCEPTED_READY_FOR_EXPLICIT_ACTIVATION_AUTHORIZATION",
+  "candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "installation_closure": "cf58c486db5fe4324c5abfa8538a3a1bf24b685b",
+  "installation_record_blob": "19ae43b666dd2c257471079f88361e423e3016ae",
+  "prior_readiness_blob": "85438dab2c91ddcf5caecf8dd8ef8c046a4d50f1",
+  "registry_delta_blob": "ba8bed74361ab768eb54db461fdd9b7a4fe62409",
+  "accepted_assertions": 1528,
+  "accepted_tests": 8,
+  "prior_suites_rerun": false,
+  "package": {
+    "directory": "/var/tmp/bambodia-phase6a6-preparation-01jll16o",
+    "seal_sha256": "f9af23e48a111dce493b1fa9f83dca83eccd0befbca4f635f6dbe12fded9abe8"
+  },
+  "host_readiness_sha256": "f42ec1117a95b0d3a5f8fed53a5a5958bf289b51f29a7ce846b93192890a93fa",
+  "approved_policy": {
+    "date": "2026-12-03",
+    "manual_raw_oauth_requirement": "REPLACED_BY_EXPLICIT_USER_APPROVAL",
+    "required_evidence": [
+      "accepted local raw pre/post-install registry equality",
+      "exact connected baseline definition equality",
+      "targeted authenticated existing-connection READ responses"
+    ],
+    "raw_authenticated_jsonrpc_schema_equality": "NOT_ESTABLISHED",
+    "manual_operator": "NOT_REQUIRED_UNDER_REVISED_POLICY",
+    "credentials_created_or_extracted": false
+  },
+  "connected_registry": {
+    "count": 51,
+    "read": 31,
+    "write": 20,
+    "unchanged": true,
+    "baseline_blob": "2609637011172f3d558713b66fa1e74ac24ac6ec",
+    "missing": [],
+    "changed": [],
+    "added": []
+  },
+  "live_read_checks": [
+    {
+      "name": "bambodia_overview",
+      "arguments": {},
+      "result": "PASS",
+      "site": "https://bambodia.com"
+    },
+    {
+      "name": "bambodia_review_queue",
+      "arguments": {},
+      "result": "PASS",
+      "generated_at": "2026-12-03T15:22:47+00:00",
+      "media_pending": 133,
+      "listings_pending_or_in_review": 0,
+      "jobs_pending_or_in_review": 0,
+      "creator_applications_pending": 0
+    },
+    {
+      "name": "bambodia_support_summary",
+      "arguments": {
+        "days": 7
+      },
+      "result": "PASS",
+      "generated_at": "2026-12-03T15:22:48+00:00",
+      "current_unresolved": 1
+    },
+    {
+      "name": "bambodia_invoices_summary",
+      "arguments": {
+        "days": 7,
+        "direction": "both"
+      },
+      "result": "PASS",
+      "as_of_utc": "2026-12-03T15:22:49+00:00",
+      "visible_count": 0,
+      "review_required_count": 0,
+      "currency": "USD"
+    },
+    {
+      "name": "bambodia_contracts_list",
+      "arguments": {
+        "page": 1,
+        "role": "both"
+      },
+      "result": "PASS",
+      "visible_total": 0,
+      "returned_records": 0
+    }
+  ],
+  "read_calls": 5,
+  "write_calls": 0,
+  "operational_gate": "OFF_PER_ACCEPTED_INSTALLATION_AND_CONNECTED_INVENTORY",
+  "expected_activation": {
+    "count": 57,
+    "read": 37,
+    "write": 20,
+    "additions": [
+      "bambodia_review_queue_list",
+      "bambodia_review_queue_get",
+      "bambodia_support_tickets_list",
+      "bambodia_support_ticket_get",
+      "bambodia_invoice_pdf_status",
+      "bambodia_contract_get"
+    ],
+    "existing_definitions_must_remain_unchanged": true
+  },
+  "activation_decision": "READY_FOR_EXPLICIT_AUTHORIZATION_REVIEW",
+  "activation_authorized": false,
+  "production_changes_by_this_phase": 0,
+  "limitations": [
+    "Connected READ success proves actual functioning authorized connector operations, not exact upstream raw authenticated tools/list schema equality.",
+    "No fresh independent host file or effective FPM gate inspection; installation terminal evidence and unchanged connected inventory retained.",
+    "Empty visible invoices/contracts do not establish successful positive real-record detail access.",
+    "Connector responses may involve ordinary authentication/cache/log bookkeeping; zero MCP WRITE invocations is not an audit of every server-side write.",
+    "No activation operator executed or prepared by this acceptance record. Separate explicit approval required; before activation verify installed pins, effective gate, exact current environment and rollback scope. Preserve prior privacy limitations."
+  ]
+}
