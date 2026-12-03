@@ -1,0 +1,74 @@
+{
+  "phase": "6A.5",
+  "status": "ACCEPTED_ISOLATED_DEVELOPMENT",
+  "application_candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "acceptance_operator_commit": "4927c80e2f3024a28f83bb754957722ce8c122d0",
+  "acceptance_operator_blob": "560cea690d0f718dac98922d35648b45263c46d8",
+  "prior_acceptance": {
+    "commit": "1b3ccefe5e8b0caefee76e8295009dd78bed0e14",
+    "assertions": 1192,
+    "tests": 7,
+    "rerun": false
+  },
+  "host_reported_evidence": {
+    "workspace": "/var/tmp/bambodia-phase6a5-test-iqhfkobb",
+    "tests": 1,
+    "assertions": 336,
+    "exit_code": 0,
+    "phpunit": "12.5.43",
+    "composer": "2.2.6",
+    "sealed_source": 713,
+    "overlay": 30,
+    "review_candidate_pins": 6,
+    "support_candidate_pins": 3,
+    "pdf_candidate_pins": 3,
+    "contract_candidate_pins": 4,
+    "original_project_read_accepted": true,
+    "markers": [
+      "REGISTRY_57_AND_56_UNCHANGED",
+      "CONTRACT_PARTICIPANT_AND_DRAFT_SCOPE",
+      "CONTRACT_FINANCIAL_MILESTONE_AND_SEAL_METADATA",
+      "NATIVE_PROJECT_READ_AND_VERSION_PARITY",
+      "NO_PRIVATE_CONTRACT_TEXT_OR_RELATIONSHIPS",
+      "CONTRACT_GATE_AND_AUTHORIZATION_DENIAL",
+      "CONTRACT_SYNTHETIC_RECORDS_UNCHANGED",
+      "PHASE6A5_AUTHENTICATED_READ_ACCEPTANCE"
+    ],
+    "production_application_changes": 0,
+    "production_database_connections": 0
+  },
+  "cumulative_accepted_assertions": 1528,
+  "cumulative_accepted_tests": 8,
+  "accepted_development_registry": {
+    "count": 57,
+    "read": 37,
+    "write": 20,
+    "unchanged_prior_definitions": 56,
+    "additions": [
+      "bambodia_contract_get"
+    ],
+    "phase6a_additions": [
+      "bambodia_review_queue_list",
+      "bambodia_review_queue_get",
+      "bambodia_support_tickets_list",
+      "bambodia_support_ticket_get",
+      "bambodia_invoice_pdf_status",
+      "bambodia_contract_get"
+    ]
+  },
+  "connected_production_registry": {
+    "count": 51,
+    "unchanged": true,
+    "baseline": "c30f3ccda8ce30c84a1fb76927bfc87220b93497"
+  },
+  "limitations": [
+    "Host report accepted; private logs not independently retrieved.",
+    "Contract free-form text withheld; native terms digest and signed draft version computed internally. Amounts are contractual, not payment status.",
+    "Support text remains restricted to reviewed phrases; PDF status does not verify artifact bytes or outbox payload.",
+    "In-process Laravel HTTP kernel using synthetic Passport credentials and disposable SQLite; no live MySQL, socket HTTP, TLS/FPM parity.",
+    "Raw definition equality under isolated configuration, not live upstream JSON-RPC comparison.",
+    "No production activation or connected 57-tool discovery."
+  ],
+  "next_phase": "6A.6 combined 57-tool release preparation",
+  "deployment_authorized": false
+}
