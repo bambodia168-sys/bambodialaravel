@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\{Builder,Model};
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 
-/** Read-only queue projections. No controller registration in this preparation. */
+/** Read-only queue projections with canonical encrypted creator references. */
 final class OperationalReviewQueueReader
 {
     public const KINDS=['product','project','service','freelance','job','media','creator_application'];
@@ -75,6 +75,11 @@ final class OperationalReviewQueueReader
 
     private function creatorId(string $reference,User $actor): string
     {
+        // Laravel's encrypted string envelope is canonical standard Base64.
+        // Permissive decoding can discard invalid characters; strict decoding
+        // alone still accepts some noncanonical padding/whitespace variants.
+        $decoded=base64_decode($reference,true);
+        if($decoded===false||base64_encode($decoded)!==$reference)$this->missing();
         try{
             $d=json_decode(Crypt::decryptString($reference),true,16,JSON_THROW_ON_ERROR);
         }catch(\Throwable){$this->missing();}

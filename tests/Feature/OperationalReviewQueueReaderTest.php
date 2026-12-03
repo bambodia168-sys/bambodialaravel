@@ -117,6 +117,17 @@ final class OperationalReviewQueueReaderTest extends TestCase
         $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>$ref],User::findOrFail(2)));
         $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>'1']));
         $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>'!'.$ref]));
+        $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>$ref."\n"]));
+        $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>' '. $ref]));
+        $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>$ref.'=']));
+        // A canonically encoded envelope with a changed MAC must still fail
+        // Laravel authentication; canonical encoding is not authentication.
+        $envelope=json_decode(base64_decode($ref,true),true,16,JSON_THROW_ON_ERROR);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D',$envelope['mac']);
+        $envelope['mac'][0]=$envelope['mac'][0]==='0'?'1':'0';
+        $modified=base64_encode(json_encode($envelope,JSON_THROW_ON_ERROR));
+        $this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>$modified]));
+        self::assertSame('creator_application',$this->read('get',['kind'=>'creator_application','reference'=>$ref])['kind']);
         $this->travel(16)->minutes();
         try{$this->denied(fn()=>$this->read('get',['kind'=>'creator_application','reference'=>$ref]));}
         finally{$this->travelBack();}
