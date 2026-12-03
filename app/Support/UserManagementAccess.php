@@ -14,13 +14,15 @@ final class UserManagementAccess
         'marketplace_review'=>'Marketplace review queue',
         'marketplace_transfer'=>'Marketplace ownership transfers',
         'commerce_orders'=>'Marketplace order records',
+        'social_media_manager'=>'Social Media Manager',
+        'social_media_publish'=>'Social Media publishing authorization',
     ];
 
     public static function baseAllowed(User $user, string $permission): bool
     {
         return match($permission) {
             'badge_awards','support_center','marketplace_transfer','commerce_orders'=>in_array($user->role,['staff','admin','super_admin'],true),
-            'marketplace_review'=>in_array($user->role,['admin','super_admin'],true),
+            'marketplace_review','social_media_manager','social_media_publish'=>in_array($user->role,['admin','super_admin'],true),
             default=>false,
         };
     }
@@ -40,7 +42,7 @@ final class UserManagementAccess
         return self::baseAllowed($user, $permission)
             && match ($permission) {
                 'marketplace_transfer' => $user->role !== 'staff',
-                'commerce_orders' => $user->role === 'super_admin',
+                'commerce_orders','social_media_manager','social_media_publish' => $user->role === 'super_admin',
                 default => true,
             };
     }
