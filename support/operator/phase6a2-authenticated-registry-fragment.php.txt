@@ -1,0 +1,91 @@
+    /** Only this test is selected by the isolated Phase 6A.2F operator. */
+    public function test_operational_review_authenticated_registry(): void
+    {
+        $this->assertSame('sqlite',config('database.default'));
+        $this->assertSame(':memory:',config('database.connections.sqlite.database'));
+        $this->assertSame('sqlite',DB::connection()->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME));
+        foreach(DB::select('PRAGMA database_list') as $db)$this->assertSame('',$db->file);
+        $this->assertFalse(config('mcp_operational_read.enabled'));
+        config(['commerce.enabled'=>true,'invoices.enabled'=>true,'invoices.draft_writes_enabled'=>true,
+            'mcp.production_enabled'=>true,'mcp.production_writes_enabled'=>true,
+            'mcp_contract_drafts.milestone_writes_enabled'=>true,
+            'invoice_lifecycle.pdf_enabled'=>true,'invoice_lifecycle.pdf_multilingual_enabled'=>true,
+            'invoice_lifecycle.pdf_worker_enabled'=>false,'invoice_lifecycle.delivery_enabled'=>false,
+            'invoice_lifecycle.delivery_worker_enabled'=>false,'invoice_lifecycle.pdf_recovery_enabled'=>false,
+            'invoice_lifecycle.native_issuance_enabled'=>false]);
+        $this->lifecycleFlags(true);
+        $actor=$this->user();
+        $read=$this->authorizedBearer($actor,'mcp:use');
+        $this->nextMcpRateWindow();
+        // Only the class name is changed in the exact original controller copy.
+        // Compare the raw old schema/metadata with authenticated candidate discovery.
+        require_once base_path('support/phase6a2-original-controller.php');
+        $original=new \App\Http\Controllers\Api\Phase6A2OriginalMcpController();
+        $raw=(new \ReflectionMethod($original,'definitions'))->invoke($original,true);
+        $raw=(new \ReflectionMethod($original,'authorizeDefinitions'))->invoke($original,$raw);
+        $raw=json_decode(json_encode($raw,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR);
+        $originalMap=array_column($raw,null,'name');ksort($originalMap);
+        $expected=['bambodia_accounts_summary','bambodia_analytics','bambodia_categories','bambodia_content_metadata','bambodia_content_summary','bambodia_contract_milestone_create','bambodia_contract_milestone_delete','bambodia_contract_milestone_update','bambodia_contracts_list','bambodia_create_draft','bambodia_delete_draft','bambodia_draft_duplicate','bambodia_draft_media','bambodia_draft_preview','bambodia_draft_validate','bambodia_email_delivery_summary','bambodia_get','bambodia_invoice_document_get','bambodia_invoice_draft_create','bambodia_invoice_draft_discard','bambodia_invoice_draft_update','bambodia_invoice_get','bambodia_invoice_issue','bambodia_invoice_issue_preview','bambodia_invoice_source_preview','bambodia_invoice_void','bambodia_invoices_list','bambodia_invoices_summary','bambodia_license_get','bambodia_licenses_list','bambodia_list','bambodia_manage_site','bambodia_media_metadata','bambodia_media_search','bambodia_milestones_list','bambodia_notifications_summary','bambodia_order_get','bambodia_orders_list','bambodia_orders_summary','bambodia_overview','bambodia_receipt_get','bambodia_review_queue','bambodia_support_summary','bambodia_tracking_comment_create','bambodia_tracking_get','bambodia_tracking_list','bambodia_tracking_task_create','bambodia_tracking_task_update','bambodia_transactions_summary','bambodia_update_draft','bambodia_update_own_profile'];
+        $readNames=['bambodia_accounts_summary','bambodia_analytics','bambodia_categories','bambodia_content_summary','bambodia_contracts_list','bambodia_draft_preview','bambodia_draft_validate','bambodia_email_delivery_summary','bambodia_get','bambodia_invoice_document_get','bambodia_invoice_get','bambodia_invoice_issue_preview','bambodia_invoice_source_preview','bambodia_invoices_list','bambodia_invoices_summary','bambodia_license_get','bambodia_licenses_list','bambodia_list','bambodia_media_search','bambodia_milestones_list','bambodia_notifications_summary','bambodia_order_get','bambodia_orders_list','bambodia_orders_summary','bambodia_overview','bambodia_receipt_get','bambodia_review_queue','bambodia_support_summary','bambodia_tracking_get','bambodia_tracking_list','bambodia_transactions_summary'];
+        $writeNames=['bambodia_content_metadata','bambodia_contract_milestone_create','bambodia_contract_milestone_delete','bambodia_contract_milestone_update','bambodia_create_draft','bambodia_delete_draft','bambodia_draft_duplicate','bambodia_draft_media','bambodia_invoice_draft_create','bambodia_invoice_draft_discard','bambodia_invoice_draft_update','bambodia_invoice_issue','bambodia_invoice_void','bambodia_manage_site','bambodia_media_metadata','bambodia_tracking_comment_create','bambodia_tracking_task_create','bambodia_tracking_task_update','bambodia_update_draft','bambodia_update_own_profile'];
+        $off=$this->tools($read);
+        $this->assertCount(51,$off);
+        $this->assertSame($expected,array_keys($off));
+        $this->assertSame($originalMap,$off);
+        $this->assertCount(31,$readNames);$this->assertCount(20,$writeNames);
+        foreach($writeNames as $name)$this->assertSame(['mcp:use','mcp.write'],$off[$name]['securitySchemes'][0]['scopes']);
+        foreach($readNames as $name)$this->assertSame(['mcp:use'],$off[$name]['securitySchemes'][0]['scopes']);
+        echo "RAW_ACCEPTED_51_DEFINITIONS=PASS\n";
+        $listName='bambodia_review_queue_list';$getName='bambodia_review_queue_get';
+        $newNames=[$getName,$listName];
+        foreach([$listName=>['kind'=>'media'],$getName=>['kind'=>'media','reference'=>'123456789']] as $name=>$args)
+            $this->callRpc($read,$name,$args)->assertJsonPath('result.isError',true);
+        $pending=$this->media($actor,'pending');
+        $approved=$this->media($actor,'approved');
+        $before=[];
+        foreach(['marketplace_listings','marketplace_jobs','media_assets','creator_applications'] as $table)
+            $before[$table]=DB::table($table)->orderBy('id')->get()->toJson();
+        config(['mcp_operational_read.enabled'=>true]);
+        $on=$this->tools($read);
+        $this->assertCount(53,$on);
+        $this->assertSame($off,array_intersect_key($on,$off));
+        $this->assertSame($newNames,array_keys(array_diff_key($on,$off)));
+        foreach($newNames as $name){
+            $this->assertSame(['mcp:use'],$on[$name]['securitySchemes'][0]['scopes']);
+            $this->assertSame($on[$name]['securitySchemes'],$on[$name]['_meta']['securitySchemes']);
+            $this->assertSame(['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false],$on[$name]['annotations']);
+            $this->assertFalse($on[$name]['inputSchema']['additionalProperties']);
+        }
+        echo "GATE_ON_53_AND_51_UNCHANGED=PASS\n";
+        $this->callRpc($read,$listName,['kind'=>'media','page'=>1,'per_page'=>10])
+            ->assertJsonPath('result.isError',false)->assertJsonCount(1,'result.structuredContent.items')
+            ->assertJsonPath('result.structuredContent.items.0.reference',(string)$pending->public_id);
+        $detail=$this->callRpc($read,$getName,['kind'=>'media','reference'=>(string)$pending->public_id])
+            ->assertJsonPath('result.isError',false)->assertJsonPath('result.structuredContent.status','pending');
+        $this->assertArrayNotHasKey('storage_path',$detail->json('result.structuredContent'));
+        $this->callRpc($read,$getName,['kind'=>'media','reference'=>(string)$approved->public_id])
+            ->assertJsonPath('result.isError',true);
+        $this->callRpc($read,$listName,['kind'=>'media','approve'=>true])->assertJsonPath('result.isError',true);
+        // The new READ gate remains independent of existing global WRITE exposure.
+        config(['mcp.production_writes_enabled'=>false]);
+        $readOnly=$this->tools($read);
+        $this->assertCount(33,$readOnly);
+        foreach($newNames as $name)$this->assertSame($on[$name],$readOnly[$name]);
+        foreach($writeNames as $name)$this->assertArrayNotHasKey($name,$readOnly);
+        config(['mcp.production_writes_enabled'=>true,'mcp_operational_read.enabled'=>false]);
+        $this->assertSame($off,$this->tools($read));
+        $this->callRpc($read,$listName,['kind'=>'media'])->assertJsonPath('result.isError',true);
+        config(['mcp_operational_read.enabled'=>true]);
+        $this->deny('not-a-valid-oauth-bearer');
+        // Revocation fixture is isolated; no WRITE MCP tool is invoked.
+        DB::table('oauth_access_tokens')->where('id',$this->claims($read)['jti'])->update(['revoked'=>true]);
+        $this->deny($read);
+        foreach($before as $table=>$snapshot)$this->assertSame($snapshot,DB::table($table)->orderBy('id')->get()->toJson());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        echo "AUTHENTICATED_REVIEW_READ_DISPATCH=PASS\n";
+        echo "DISABLED_GATE_AND_REVOKED_BEARER_DENIAL=PASS\n";
+        echo "SYNTHETIC_QUEUE_RECORDS_UNCHANGED=PASS\n";
+        $this->travelBack();
+        echo "PHASE6A2F_AUTHENTICATED_REGISTRY=PASS\n";
+    }
