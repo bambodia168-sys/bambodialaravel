@@ -1,0 +1,50 @@
+{
+  "phase": "6A.6A",
+  "status": "TECHNICAL_READINESS_PASSED_AUTHENTICATED_BASELINE_PENDING",
+  "candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "source_preparation_commit": "3f803f34797b104e7fd415878badd26e70140799",
+  "operator_commit": "2c339440db72232748d4419c83b00952eb281489",
+  "operator_blob": "1117ddb758182b02ee1834e7dce4f91804654f3a",
+  "accepted_tests": 8,
+  "accepted_assertions": 1528,
+  "prior_suites_rerun": false,
+  "package": {
+    "directory": "/var/tmp/bambodia-phase6a6-preparation-01jll16o",
+    "seal_sha256": "f9af23e48a111dce493b1fa9f83dca83eccd0befbca4f635f6dbe12fded9abe8",
+    "recheck": "PASS"
+  },
+  "host_reported_evidence": {
+    "readiness_record": "/var/tmp/bambodia-phase6a6a-readiness-osx985d2.json",
+    "readiness_record_sha256": "f42ec1117a95b0d3a5f8fed53a5a5958bf289b51f29a7ce846b93192890a93fa",
+    "nginx_config_and_origin_discovery": "PASS",
+    "dedicated_fpm_config_and_identity": "PASS",
+    "observed_fpm_workers": 4,
+    "opcache": {
+      "enable": "On",
+      "revalidate_freq_seconds": 2,
+      "validate_timestamps": "On"
+    },
+    "required_schema_and_indexes": "PASS",
+    "effective_existing_flags_and_native_void_routes": "PASS",
+    "raw_local_51_definitions": "PASS",
+    "authenticated_raw_51": "NOT_PROVIDED",
+    "readiness_decision": "AUTHENTICATED_BASELINE_PENDING",
+    "production_application_changes": 0,
+    "production_settings_changes": 0,
+    "database_write_marker": "0_INTENDED_READ_ONLY_SESSION"
+  },
+  "independent_connector_inventory": {
+    "count": 51,
+    "unchanged": true,
+    "baseline_blob": "2609637011172f3d558713b66fa1e74ac24ac6ec",
+    "tool_invocations": 0
+  },
+  "limitations": [
+    "Private host readiness record not independently retrieved; host terminal report accepted.",
+    "Connector inventory equality is not a raw authenticated JSON-RPC response.",
+    "OPcache configuration and origin discovery are not actual post-install PHP-FPM code parity.",
+    "Database write marker indicates intended session guard; not an independently measured audit of all bootstrap effects."
+  ],
+  "deployment_authorized": false,
+  "remaining_requirement": "Authenticated raw 51-tool baseline using an existing authorized credential, or an explicitly approved revised acceptance plan; do not silently waive the requirement."
+}
