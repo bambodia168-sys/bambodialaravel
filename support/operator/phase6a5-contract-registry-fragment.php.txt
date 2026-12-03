@@ -1,0 +1,161 @@
+    public function test_contract_get_authenticated_registry(): void
+    {
+        $this->assertSame('sqlite',config('database.default'));
+        $this->assertSame(':memory:',config('database.connections.sqlite.database'));
+        $this->assertSame('sqlite',DB::connection()->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME));
+        foreach(DB::select('PRAGMA database_list') as $db)$this->assertSame('',$db->file);
+        $this->assertFalse(config('mcp_operational_read.enabled'));
+        config(['commerce.enabled'=>true,'invoices.enabled'=>true,'invoices.draft_writes_enabled'=>true,
+            'mcp.production_enabled'=>true,'mcp.production_writes_enabled'=>true,
+            'mcp_contract_drafts.milestone_writes_enabled'=>true,
+            'invoice_lifecycle.pdf_enabled'=>true,'invoice_lifecycle.pdf_multilingual_enabled'=>true,
+            'invoice_lifecycle.pdf_worker_enabled'=>false,'invoice_lifecycle.delivery_enabled'=>false,
+            'invoice_lifecycle.delivery_worker_enabled'=>false,'invoice_lifecycle.pdf_recovery_enabled'=>false,
+            'invoice_lifecycle.native_issuance_enabled'=>false]);
+        $this->lifecycleFlags(true);
+        $client=$this->user();$freelancer=$this->user();$outsider=$this->user();
+        $bearer=$this->authorizedBearer($client,'mcp:use');$this->nextMcpRateWindow();
+        $freelancerBearer=$this->authorizedBearer($freelancer,'mcp:use');$this->nextMcpRateWindow();
+        $foreignBearer=$this->authorizedBearer($outsider,'mcp:use');$this->nextMcpRateWindow();
+        $name='bambodia_contract_get';
+        $expected=['bambodia_accounts_summary','bambodia_analytics','bambodia_categories','bambodia_content_metadata','bambodia_content_summary','bambodia_contract_milestone_create','bambodia_contract_milestone_delete','bambodia_contract_milestone_update','bambodia_contracts_list','bambodia_create_draft','bambodia_delete_draft','bambodia_draft_duplicate','bambodia_draft_media','bambodia_draft_preview','bambodia_draft_validate','bambodia_email_delivery_summary','bambodia_get','bambodia_invoice_document_get','bambodia_invoice_draft_create','bambodia_invoice_draft_discard','bambodia_invoice_draft_update','bambodia_invoice_get','bambodia_invoice_issue','bambodia_invoice_issue_preview','bambodia_invoice_source_preview','bambodia_invoice_void','bambodia_invoices_list','bambodia_invoices_summary','bambodia_license_get','bambodia_licenses_list','bambodia_list','bambodia_manage_site','bambodia_media_metadata','bambodia_media_search','bambodia_milestones_list','bambodia_notifications_summary','bambodia_order_get','bambodia_orders_list','bambodia_orders_summary','bambodia_overview','bambodia_receipt_get','bambodia_review_queue','bambodia_support_summary','bambodia_tracking_comment_create','bambodia_tracking_get','bambodia_tracking_list','bambodia_tracking_task_create','bambodia_tracking_task_update','bambodia_transactions_summary','bambodia_update_draft','bambodia_update_own_profile'];
+        $off=$this->tools($bearer);$this->assertCount(51,$off);$this->assertSame($expected,array_keys($off));
+        $this->callRpc($bearer,$name,['contract_id'=>'123456789'])->assertJsonPath('result.isError',true);
+        config(['mcp_operational_read.enabled'=>true]);
+        require_once base_path('support/phase6a5-original-controller.php');
+        require_once base_path('support/phase6a5-original-project-read.php');
+        $this->assertSame(\App\Support\Mcp\Phase6A5OriginalProjectReadTools::definitions(),\App\Support\Mcp\ProjectReadTools::definitions());
+        $original=new \App\Http\Controllers\Api\Phase6A5OriginalMcpController();
+        $base=(new \ReflectionMethod($original,'definitions'))->invoke($original,true);
+        $base=[...$base,...\App\Support\Mcp\OperationalReviewQueueTools::definitions($client,true),
+            ...\App\Support\Mcp\OperationalSupportTools::definitions($client,true),
+            ...\App\Support\Mcp\OperationalInvoicePdfStatusTools::definitions($client,true)];
+        $base=(new \ReflectionMethod($original,'authorizeDefinitions'))->invoke($original,$base);
+        $base=json_decode(json_encode($base,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR);
+        $map=array_column($base,null,'name');ksort($map);
+        $this->assertCount(56,$map);$this->assertSame($off,array_intersect_key($map,$off));
+        $on=$this->tools($bearer);$this->assertCount(57,$on);
+        $this->assertSame($map,array_intersect_key($on,$map));
+        $this->assertSame([$name],array_keys(array_diff_key($on,$map)));
+        $this->assertSame(['mcp:use'],$on[$name]['securitySchemes'][0]['scopes']);
+        $this->assertSame($on[$name]['securitySchemes'],$on[$name]['_meta']['securitySchemes']);
+        $this->assertSame(['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false],$on[$name]['annotations']);
+        $this->assertFalse($on[$name]['inputSchema']['additionalProperties']);
+        echo "REGISTRY_57_AND_56_UNCHANGED=PASS\n";
+
+        // Existing native fixture factory, synthetic DB only. No WRITE tools.
+        $draft=$this->contract($client,$freelancer);
+        $draft->update(['agreed_budget'=>'150.25','title'=>'PRIVATE_TITLE qa-private@example.test']);
+        $draft->milestones()->firstOrFail()->update(['amount'=>'30.10','title'=>'PRIVATE_MILESTONE_TITLE']);
+        $draft->milestones()->create(['sequence'=>2,'title'=>'PRIVATE_SECOND_TITLE','description'=>'PRIVATE_SECRET',
+            'amount'=>'20.20','status'=>'planned','due_on'=>now()->addDays(2)]);
+        $incoming=$this->contract($freelancer,$client);
+        $active=$this->contract($client,$freelancer,'active');
+        $active->update(['offered_at'=>now()->subDays(2),'accepted_at'=>now()->subDay()]);
+        $active->milestones()->firstOrFail()->update(['amount'=>'33.33']);
+        $active->milestones()->create(['sequence'=>2,'title'=>'PRIVATE_SUBMISSION','description'=>'PRIVATE_TERMS_2',
+            'amount'=>'66.67','status'=>'submitted','due_on'=>now()->addDays(3)]);
+        $active->update(['terms_sha256'=>$active->termsDigest()]);
+        $completed=$this->contract($client,$freelancer,'completed');
+        $completed->milestones()->firstOrFail()->update(['status'=>'accepted','accepted_at'=>now()->subDay()]);
+        $completed->update(['offered_at'=>now()->subDays(3),'accepted_at'=>now()->subDays(2),
+            'completed_at'=>now(),'freelancer_completed_at'=>now()->subHour()]);
+        $completed->update(['terms_sha256'=>$completed->termsDigest()]);
+        $mismatch=$this->contract($client,$freelancer,'offered');
+        $mismatch->update(['offered_at'=>now(),'terms_sha256'=>str_repeat('0',64)]);
+        $cancelled=$this->contract($client,$freelancer,'cancelled');
+        $cancelled->update(['cancelled_at'=>now(),'terms_sha256'=>null]);
+        $foreign=$this->contract($freelancer,$outsider,'active');
+        $bounded=$this->contract($client,$freelancer);
+        $bounded->milestones()->firstOrFail()->update(['amount'=>'5.00']);
+        for($i=2;$i<=20;$i++)$bounded->milestones()->create(['sequence'=>$i,'title'=>'PRIVATE_BOUND','description'=>'PRIVATE_BOUND_TEXT','amount'=>'5.00','status'=>'planned']);
+        $excess=$this->contract($client,$freelancer);
+        for($i=2;$i<=21;$i++)$excess->milestones()->create(['sequence'=>$i,'title'=>'PRIVATE_EXCESS','description'=>'PRIVATE_EXCESS_TEXT','amount'=>'0.01','status'=>'planned']);
+        $tables=['freelance_contracts','contract_milestones','job_proposals','marketplace_jobs'];
+        $snapshot=fn()=>array_map(fn($t)=>hash('sha256',DB::table($t)->orderBy('id')->get()->toJson()),$tables);
+        $before=$snapshot();
+        $read=fn($c,$token=null)=>$this->callRpc($token??$bearer,$name,['contract_id'=>(string)$c->public_id])
+            ->assertJsonPath('result.isError',false)->json('result.structuredContent');
+        $deny=fn($c,$token=null)=>$this->callRpc($token??$bearer,$name,['contract_id'=>(string)$c->public_id])->assertJsonPath('result.isError',true);
+        // Existing authorized READ compatibility check only, no prior suite rerun.
+        $old=$this->resultData($bearer,'bambodia_milestones_list',['contract_id'=>(string)$draft->public_id]);
+        $oldReader=new \App\Support\Mcp\Phase6A5OriginalProjectReadTools();
+        $this->assertSame($oldReader->call('bambodia_milestones_list',['contract_id'=>(string)$draft->public_id],$client,true),$old);
+        $oldList=$this->resultData($bearer,'bambodia_contracts_list',['role'=>'both']);
+        $this->assertSame($oldReader->call('bambodia_contracts_list',['role'=>'both'],$client,true),$oldList);
+        $responses=[];
+        DB::enableQueryLog();DB::flushQueryLog();
+        try{
+            $r=$read($draft);$responses[]=$r;
+            $this->assertSame('client',$r['relationship']);$this->assertSame('draft',$r['status']);
+            $this->assertSame('USD',$r['currency']);$this->assertSame('150.25',$r['agreed_budget']);
+            $this->assertSame('50.30',$r['allocated_amount']);$this->assertSame('99.95',$r['unallocated_amount']);
+            $this->assertSame('0.00',$r['accepted_amount']);$this->assertFalse($r['allocation_matches_budget']);
+            $this->assertFalse($r['allocation_exceeds_budget']);$this->assertSame(2,$r['milestone_count']);
+            $this->assertSame(2,$r['milestone_status_counts']['planned']);$this->assertSame('50.30',$r['milestone_status_amounts']['planned']);
+            $this->assertSame([1,2],array_column($r['milestones'],'sequence'));
+            $this->assertSame(['30.10','20.20'],array_column($r['milestones'],'amount'));
+            $this->assertSame($old['version'],$r['version']);
+            $this->assertSame('not_applicable',$r['terms_seal_status']);$this->assertTrue($r['text_withheld']);
+            $deny($draft,$freelancerBearer);$deny($incoming);$deny($foreign);$deny($active,$foreignBearer);
+            $r=$read($active);$responses[]=$r;
+            $this->assertSame('active',$r['status']);$this->assertSame('100.00',$r['allocated_amount']);
+            $this->assertSame('33.33',$r['accepted_amount']);$this->assertSame(1,$r['accepted_milestone_count']);
+            $this->assertSame('66.67',$r['milestone_status_amounts']['submitted']);$this->assertTrue($r['allocation_matches_budget']);
+            $this->assertSame('matches',$r['terms_seal_status']);$this->assertNull($r['version']);
+            $this->assertNotNull($r['offered_at']);$this->assertNotNull($r['accepted_at']);
+            $asFreelancer=$read($active,$freelancerBearer);$responses[]=$asFreelancer;
+            $this->assertSame('freelancer',$asFreelancer['relationship']);
+            foreach(['agreed_budget','milestone_count','milestones','terms_seal_status','accepted_amount'] as $k)$this->assertSame($r[$k],$asFreelancer[$k]);
+            $r=$read($completed,$freelancerBearer);$responses[]=$r;
+            $this->assertSame('completed',$r['status']);$this->assertSame('100.00',$r['accepted_amount']);
+            $this->assertNotNull($r['completed_at']);$this->assertNotNull($r['freelancer_completed_at']);
+            $this->assertSame('matches',$r['terms_seal_status']);
+            $r=$read($mismatch);$responses[]=$r;$this->assertSame('review_required',$r['terms_seal_status']);
+            $r=$read($cancelled,$freelancerBearer);$responses[]=$r;$this->assertSame('cancelled',$r['status']);$this->assertNotNull($r['cancelled_at']);
+            $r=$read($bounded);$responses[]=$r;$this->assertCount(20,$r['milestones']);$this->assertSame('100.00',$r['allocated_amount']);
+            $deny($excess);
+            $encoded=json_encode($responses,JSON_THROW_ON_ERROR);
+            foreach(['PRIVATE_','qa-private@example.test','client_id','freelancer_id','job_proposal_id','terms_sha256','description','storage_path','milestone_id','"title"','"scope"','"terms"'] as $private)
+                $this->assertStringNotContainsString($private,$encoded);
+            $sql=strtolower(implode("\n",array_column(DB::getQueryLog(),'query')));
+            foreach(['contract_messages','milestone_submissions','milestone_reviews','contract_disputes','contract_consents','commerce_payments','job_proposals'] as $table)
+                $this->assertStringNotContainsString($table,$sql);
+        }finally{DB::disableQueryLog();DB::flushQueryLog();}
+        echo "CONTRACT_PARTICIPANT_AND_DRAFT_SCOPE=PASS\n";
+        echo "CONTRACT_FINANCIAL_MILESTONE_AND_SEAL_METADATA=PASS\n";
+        echo "NATIVE_PROJECT_READ_AND_VERSION_PARITY=PASS\n";
+        echo "NO_PRIVATE_CONTRACT_TEXT_OR_RELATIONSHIPS=PASS\n";
+        $this->nextMcpRateWindow();
+        foreach([['contract_id'=>(int)$draft->public_id],['contract_id'=>'!'.$draft->public_id],
+            ['contract_id'=>(string)$draft->public_id,'include_terms'=>true],[]] as $args)
+            $this->callRpc($bearer,$name,$args)->assertJsonPath('result.isError',true);
+        config(['commerce.enabled'=>false]);
+        $this->assertArrayHasKey($name,$this->tools($bearer));$this->assertSame('draft',$read($draft)['status']);
+        config(['commerce.enabled'=>true,'mcp.production_writes_enabled'=>false]);
+        $readOnly=$this->tools($bearer);$this->assertCount(37,$readOnly);$this->assertSame($on[$name],$readOnly[$name]);
+        config(['mcp.production_writes_enabled'=>true,'mcp_operational_read.enabled'=>false]);
+        $this->assertSame($off,$this->tools($bearer));$deny($draft);
+        config(['mcp_operational_read.enabled'=>true]);
+        $this->assertSame([], \App\Support\Mcp\OperationalContractTools::definitions($client,false));
+        $customer=$this->user('customer');
+        $this->assertSame([], \App\Support\Mcp\OperationalContractTools::definitions($customer,true));
+        $service=app(\App\Support\Mcp\OperationalContractTools::class);
+        foreach([[$client,false],[$customer,true]] as [$who,$mayRead]){
+            try{$service->call($name,['contract_id'=>(string)$draft->public_id],$who,$mayRead);$this->fail('Expected contract authorization rejection');}
+            catch(\Illuminate\Validation\ValidationException $e){$this->assertNotEmpty($e->errors());}
+        }
+        DB::table('users')->where('id',$client->id)->update(['account_status'=>'suspended']);
+        try{$service->call($name,['contract_id'=>(string)$draft->public_id],$client,true);$this->fail('Expected inactive actor rejection');}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertNotEmpty($e->errors());}
+        DB::table('users')->where('id',$client->id)->update(['account_status'=>'active']);
+        DB::table('oauth_access_tokens')->where('id',$this->claims($bearer)['jti'])->update(['revoked'=>true]);
+        $this->deny($bearer);
+        $this->assertSame($before,$snapshot());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        $this->travelBack();
+        echo "CONTRACT_GATE_AND_AUTHORIZATION_DENIAL=PASS\n";
+        echo "CONTRACT_SYNTHETIC_RECORDS_UNCHANGED=PASS\n";
+        echo "PHASE6A5_AUTHENTICATED_READ_ACCEPTANCE=PASS\n";
+    }
