@@ -135,8 +135,8 @@ final class OperationalReviewQueueReader
     {
         $actor=self::actor($owner,$mayRead);
         if(!$actor)$this->reject('access','Active authorized operational READ access required.');
-        if(!in_array($name,OperationalReadTools::READ,true))$this->reject('tool');
-        $list=$name===OperationalReadTools::READ[0];
+        if(!in_array($name,OperationalReviewQueueTools::READ,true))$this->reject('tool');
+        $list=$name===OperationalReviewQueueTools::READ[0];
         $allowed=$list?['kind','page','per_page','search']:['kind','reference'];
         if(array_diff(array_keys($args),$allowed))$this->reject('arguments');
         $kind=$args['kind']??null;

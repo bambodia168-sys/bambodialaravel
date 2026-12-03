@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Support\Mcp\{OperationalReadTools,OperationalReviewQueueReader};
+use App\Support\Mcp\{OperationalReviewQueueTools,OperationalReviewQueueReader};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\{Crypt,DB,Schema};
 use Illuminate\Validation\ValidationException;
@@ -13,7 +13,7 @@ use Tests\TestCase;
 final class OperationalReviewQueueReaderTest extends TestCase
 {
     private User $actor;
-    private OperationalReadTools $tools;
+    private OperationalReviewQueueTools $tools;
 
     protected function setUp(): void
     {
@@ -44,7 +44,7 @@ final class OperationalReviewQueueReaderTest extends TestCase
         }
         DB::table('users')->insert([['id'=>1,'role'=>'super_admin','account_status'=>'active'],['id'=>2,'role'=>'super_admin','account_status'=>'active'],['id'=>3,'role'=>'customer','account_status'=>'active']]);
         $this->actor=User::query()->findOrFail(1);
-        $this->tools=new OperationalReadTools(new OperationalReviewQueueReader);
+        $this->tools=new OperationalReviewQueueTools(new OperationalReviewQueueReader);
     }
 
     private function enable(): void {config(['mcp_operational_read.enabled'=>true]);}
@@ -57,13 +57,13 @@ final class OperationalReviewQueueReaderTest extends TestCase
     }
     public function test_gate_scope_role_and_schema(): void
     {
-        self::assertSame([],OperationalReadTools::definitions($this->actor,true));
+        self::assertSame([],OperationalReviewQueueTools::definitions($this->actor,true));
         $this->denied(fn()=>$this->read('list',['kind'=>'media']));
         $this->enable();
-        self::assertSame([],OperationalReadTools::definitions($this->actor,false));
-        self::assertSame([],OperationalReadTools::definitions(User::findOrFail(3),true));
-        $definitions=OperationalReadTools::definitions($this->actor,true);
-        self::assertSame(OperationalReadTools::READ,array_column($definitions,'name'));
+        self::assertSame([],OperationalReviewQueueTools::definitions($this->actor,false));
+        self::assertSame([],OperationalReviewQueueTools::definitions(User::findOrFail(3),true));
+        $definitions=OperationalReviewQueueTools::definitions($this->actor,true);
+        self::assertSame(OperationalReviewQueueTools::READ,array_column($definitions,'name'));
         foreach($definitions as $d){self::assertTrue($d['annotations']['readOnlyHint']);self::assertFalse($d['inputSchema']['additionalProperties']);}
         $this->denied(fn()=>$this->read('list',['kind'=>'media'],scope:false));
         foreach([['kind'=>'media','page'=>'1'],['kind'=>'media','per_page'=>null],['kind'=>'media','page'=>1001],['kind'=>'media','approve'=>true],['kind'=>'creator_application','search'=>'x']] as $args)
