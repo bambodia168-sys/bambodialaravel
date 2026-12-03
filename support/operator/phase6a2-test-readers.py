@@ -62,7 +62,7 @@ def main():
     need(regular(m) and hashlib.sha256(m.read_bytes()).hexdigest()==MANIFEST,"SEALED_MANIFEST_DRIFT")
     entries={}
     for line in m.read_text().splitlines():
-        match=re.fullmatch(r"([a-f0-9]{64}) [ *]((?:source|candidate)/[^\r\n]+)",line)
+        match=re.fullmatch(r"([a-f0-9]{64})  ((?:source|candidate|verified)/[^\r\n]+)",line)
         need(match is not None,"MANIFEST_ENTRY_UNEXPECTED")
         h,name=match.groups()
         parts=pathlib.PurePosixPath(name).parts
@@ -70,7 +70,7 @@ def main():
         entries[name]=h
     need(len(entries)==713,"MANIFEST_COUNT_DRIFT")
     actual=[]
-    for sub in ("source","candidate"):
+    for sub in ("source","candidate","verified"):
         root=STAGE/sub
         need(root.is_dir() and root.resolve()==root,"UNSAFE_SEALED_ROOT")
         for p in root.rglob("*"):
