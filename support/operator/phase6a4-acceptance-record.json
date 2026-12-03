@@ -1,0 +1,63 @@
+{
+  "phase": "6A.4",
+  "status": "ACCEPTED_ISOLATED_DEVELOPMENT",
+  "application_candidate": "4510b2ad57d91bcccbe095fd3bec0e1e5cf1ff16",
+  "acceptance_operator_commit": "fdab4bd33a873ee16a28a3919f66b8bc0e5d28c2",
+  "acceptance_operator_blob": "1f4bc090894619f95b018de43e0a3729645f3033",
+  "prior_acceptance": {
+    "commit": "fe8e2129d29fbb0caec59ce7902652633aaeec90",
+    "assertions": 638,
+    "tests": 6,
+    "rerun": false
+  },
+  "host_reported_evidence": {
+    "workspace": "/var/tmp/bambodia-phase6a4-test-5sfvdrkt",
+    "tests": 1,
+    "assertions": 554,
+    "exit_code": 0,
+    "phpunit": "12.5.43",
+    "composer": "2.2.6",
+    "sealed_source": 713,
+    "overlay": 30,
+    "review_candidate_pins": 6,
+    "support_candidate_pins": 3,
+    "pdf_candidate_pins": 3,
+    "markers": [
+      "REGISTRY_56_AND_55_UNCHANGED",
+      "PDF_STATES_AND_SAFE_METADATA",
+      "PDF_PARTICIPANT_AND_SEALED_INTEGRITY",
+      "NO_OUTBOX_PAYLOAD_LEASE_OR_STORAGE_SELECTION",
+      "PDF_GATE_AND_AUTHORIZATION_DENIAL",
+      "PDF_SYNTHETIC_RECORDS_UNCHANGED",
+      "PHASE6A4_AUTHENTICATED_READ_ACCEPTANCE"
+    ],
+    "production_application_changes": 0,
+    "production_database_connections": 0
+  },
+  "cumulative_accepted_assertions": 1192,
+  "cumulative_accepted_tests": 7,
+  "accepted_development_registry": {
+    "count": 56,
+    "read": 36,
+    "write": 20,
+    "unchanged_prior_definitions": 55,
+    "additions": [
+      "bambodia_invoice_pdf_status"
+    ]
+  },
+  "connected_production_registry": {
+    "count": 51,
+    "unchanged": true,
+    "baseline": "c30f3ccda8ce30c84a1fb76927bfc87220b93497"
+  },
+  "limitations": [
+    "Host report accepted; private logs not independently retrieved.",
+    "Sealed invoice snapshot integrity validated internally; artifact bytes and encrypted outbox intent payload not verified.",
+    "Recorded lease state is not a worker-health or lease-expiry determination.",
+    "In-process Laravel HTTP kernel using synthetic Passport credentials and disposable SQLite; no live MySQL, socket HTTP, TLS/FPM parity.",
+    "Raw definition equality under isolated configuration, not live upstream JSON-RPC comparison.",
+    "No production activation or connected 56-tool discovery."
+  ],
+  "next_phase": "6A.5 freelance contract inspection READ",
+  "deployment_authorized": false
+}
