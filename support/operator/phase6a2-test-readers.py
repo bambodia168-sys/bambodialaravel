@@ -137,7 +137,10 @@ def main():
         version_log=work/"composer-version.log"
         with version_log.open("wb") as out:
             rc=subprocess.run([*composer_cmd,"--version","--no-ansi"],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
-        need(rc==0 and re.search(r"(?m)^Composer version \d+\.\d+\.\d+\b",version_log.read_text(errors="replace")) is not None,"COMPOSER_EXECUTION_NOT_CONFIRMED; PRIVATE_LOG="+str(version_log))
+        print("COMPOSER_VERSION_EXIT_CODE="+str(rc),flush=True)
+        banner=re.search(r"(?m)^Composer (?:version )?(\d+\.\d+\.\d+)\b",version_log.read_text(errors="replace"))
+        need(rc==0 and banner is not None,"COMPOSER_EXECUTION_NOT_CONFIRMED; PRIVATE_LOG="+str(version_log))
+        print("COMPOSER_RUNTIME_VERSION="+banner.group(1),flush=True)
         print("COMPOSER_EXECUTION=PASS",flush=True)
         log=work/"composer.log"
         with log.open("wb") as out:
@@ -163,7 +166,7 @@ def main():
         log=work/"phpunit.log"
         # No network; no live DB credentials; test itself asserts in-memory SQLite.
         with log.open("wb") as out:
-            rc=subprocess.run(["unshare","--net","--pid","--fork","--kill-child",*run,PHP,str(app/"vendor/bin/phpunit"),"--configuration",str(app/"phpunit.xml"),str(app/"tests/Feature/OperationalReviewQueueReaderTest.php")],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
+            rc=subprocess.run(["unshare","--net","--pid","--fork","--kill-child",*run,PHP,str(app/"vendor/bin/phpunit"),"--colors=never","--configuration",str(app/"phpunit.xml"),str(app/"tests/Feature/OperationalReviewQueueReaderTest.php")],cwd=app,stdout=out,stderr=subprocess.STDOUT).returncode
         print("PHPUNIT_EXIT_CODE="+str(rc))
         for line in log.read_text(errors="replace").splitlines():
             if re.fullmatch(r"(?:OK \(\d+ tests?, \d+ assertions?\)|Tests: \d+.*|PHPUnit [0-9.]+.*|FAILURES!|ERRORS!)",line):
