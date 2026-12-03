@@ -57,9 +57,10 @@ final class BambodiaMcpController extends Controller
                     'instructions' => 'Admin-only connector. Search/list/get records; draft mutations require mcp.write. Publishing, legal approval, uploads, deployments and security changes must be handled in their existing authorized workflows.',
                 ],
                 'ping' => (object) [],
-                'tools/list' => ['tools' => $this->authorizeDefinitions($this->definitions(
-                    config('mcp.production_writes_enabled', false)
-                ))],
+                'tools/list' => ['tools' => $this->authorizeDefinitions([
+                    ...$this->definitions(config('mcp.production_writes_enabled', false)),
+                    ...\App\Support\Mcp\OperationalReviewQueueTools::definitions($owner, $token->allows('mcp.read')),
+                ])],
                 'tools/call' => $this->callTool($params, $request, $token),
                 'resources/list' => ['resources' => []],
                 'prompts/list' => ['prompts' => []],
@@ -103,6 +104,8 @@ final class BambodiaMcpController extends Controller
         }
 
         $data = match ($name) {
+            'bambodia_review_queue_list',
+            'bambodia_review_queue_get' => app(\App\Support\Mcp\OperationalReviewQueueTools::class)->call($name, $args, $owner, $token->allows('mcp.read')),
             'bambodia_accounts_summary',
             'bambodia_orders_summary',
             'bambodia_review_queue',
