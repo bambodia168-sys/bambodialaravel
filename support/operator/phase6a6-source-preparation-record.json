@@ -1,0 +1,63 @@
+{
+  "phase": "6A.6",
+  "status": "SOURCE_PREPARATION_ACCEPTED_RUNTIME_READINESS_PENDING",
+  "application_candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "prior_closure": "05acea39174fb7090bf87f13cb0f60eab5e7940f",
+  "preparation_commit": "9ddfd8997712f97b0e9354b282a6fa0396455246",
+  "preparation_operator_blob": "59b06d808c39329df604ae679f93152ad1b93b4c",
+  "release_manifest_blob": "d078b3c293f839ba10674fd4b9c7490cd8c6eed6",
+  "registry_delta_blob": "ba8bed74361ab768eb54db461fdd9b7a4fe62409",
+  "accepted_tests": 8,
+  "accepted_assertions": 1528,
+  "previous_suites_rerun": false,
+  "host_reported_evidence": {
+    "directory": "/var/tmp/bambodia-phase6a6-preparation-01jll16o",
+    "package_seal_sha256": "f9af23e48a111dce493b1fa9f83dca83eccd0befbca4f635f6dbe12fded9abe8",
+    "operator_checksum": "PASS",
+    "operator_syntax": "PASS",
+    "environment_and_config_cache": "PASS",
+    "prior_recovery_seal": "PASS",
+    "unchanged_dependency_pins": 36,
+    "live_manifest_before": 11,
+    "staged_candidate_php_syntax": 11,
+    "rollback_replace": 2,
+    "rollback_remove_if_candidate_matches": 9,
+    "production_application_changes": 0,
+    "production_database_connections": 0,
+    "production_settings_changes": 0,
+    "source_preparation": "PASS"
+  },
+  "connected_registry": {
+    "count": 51,
+    "read": 31,
+    "write": 20,
+    "unchanged": true,
+    "invocations": 0
+  },
+  "expected_registry": {
+    "count": 57,
+    "read": 37,
+    "write": 20,
+    "added": [
+      "bambodia_review_queue_list",
+      "bambodia_review_queue_get",
+      "bambodia_support_tickets_list",
+      "bambodia_support_ticket_get",
+      "bambodia_invoice_pdf_status",
+      "bambodia_contract_get"
+    ]
+  },
+  "remaining_readiness": [
+    "Verify effective production virtual host and service identity.",
+    "Verify required schema/columns/indexes and effective feature gates read-only.",
+    "Review PHP/OPcache behavior and capture raw authenticated tools/list baseline without invoking WRITE tools.",
+    "Recheck staged package and unchanged live files immediately before any separately approved application."
+  ],
+  "limitations": [
+    "Host report accepted; private package members and seal have not been independently retrieved.",
+    "No rollback execution or live runtime parity proven by preparation operator.",
+    "Exact connected 51 definition equality is not a raw upstream JSON-RPC schema capture.",
+    "No deployment or activation authorized."
+  ],
+  "deployment_authorized": false
+}
