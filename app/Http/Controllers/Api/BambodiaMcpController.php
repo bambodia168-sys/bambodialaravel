@@ -60,6 +60,7 @@ final class BambodiaMcpController extends Controller
                 'tools/list' => ['tools' => $this->authorizeDefinitions([
                     ...$this->definitions(config('mcp.production_writes_enabled', false)),
                     ...\App\Support\Mcp\OperationalReviewQueueTools::definitions($owner, $token->allows('mcp.read')),
+                    ...\App\Support\Mcp\OperationalSupportTools::definitions($owner, $token->allows('mcp.read')),
                 ])],
                 'tools/call' => $this->callTool($params, $request, $token),
                 'resources/list' => ['resources' => []],
@@ -106,6 +107,8 @@ final class BambodiaMcpController extends Controller
         $data = match ($name) {
             'bambodia_review_queue_list',
             'bambodia_review_queue_get' => app(\App\Support\Mcp\OperationalReviewQueueTools::class)->call($name, $args, $owner, $token->allows('mcp.read')),
+            'bambodia_support_tickets_list',
+            'bambodia_support_ticket_get' => app(\App\Support\Mcp\OperationalSupportTools::class)->call($name, $args, $owner, $token->allows('mcp.read')),
             'bambodia_accounts_summary',
             'bambodia_orders_summary',
             'bambodia_review_queue',
