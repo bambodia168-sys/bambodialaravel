@@ -1,0 +1,140 @@
+    public function test_support_read_authenticated_registry(): void
+    {
+        $this->assertSame('sqlite',config('database.default'));
+        $this->assertSame(':memory:',config('database.connections.sqlite.database'));
+        $this->assertSame('sqlite',DB::connection()->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME));
+        foreach(DB::select('PRAGMA database_list') as $db)$this->assertSame('',$db->file);
+        $this->assertFalse(config('mcp_operational_read.enabled'));
+        config(['commerce.enabled'=>true,'invoices.enabled'=>true,'invoices.draft_writes_enabled'=>true,
+            'mcp.production_enabled'=>true,'mcp.production_writes_enabled'=>true,
+            'mcp_contract_drafts.milestone_writes_enabled'=>true,
+            'invoice_lifecycle.pdf_enabled'=>true,'invoice_lifecycle.pdf_multilingual_enabled'=>true,
+            'invoice_lifecycle.pdf_worker_enabled'=>false,'invoice_lifecycle.delivery_enabled'=>false,
+            'invoice_lifecycle.delivery_worker_enabled'=>false,'invoice_lifecycle.pdf_recovery_enabled'=>false,
+            'invoice_lifecycle.native_issuance_enabled'=>false]);
+        $this->lifecycleFlags(true);
+        $actor=$this->user();$other=$this->user();$customer=$this->user('customer');
+        $bearer=$this->authorizedBearer($actor,'mcp:use');$this->nextMcpRateWindow();
+        $expected=['bambodia_accounts_summary','bambodia_analytics','bambodia_categories','bambodia_content_metadata','bambodia_content_summary','bambodia_contract_milestone_create','bambodia_contract_milestone_delete','bambodia_contract_milestone_update','bambodia_contracts_list','bambodia_create_draft','bambodia_delete_draft','bambodia_draft_duplicate','bambodia_draft_media','bambodia_draft_preview','bambodia_draft_validate','bambodia_email_delivery_summary','bambodia_get','bambodia_invoice_document_get','bambodia_invoice_draft_create','bambodia_invoice_draft_discard','bambodia_invoice_draft_update','bambodia_invoice_get','bambodia_invoice_issue','bambodia_invoice_issue_preview','bambodia_invoice_source_preview','bambodia_invoice_void','bambodia_invoices_list','bambodia_invoices_summary','bambodia_license_get','bambodia_licenses_list','bambodia_list','bambodia_manage_site','bambodia_media_metadata','bambodia_media_search','bambodia_milestones_list','bambodia_notifications_summary','bambodia_order_get','bambodia_orders_list','bambodia_orders_summary','bambodia_overview','bambodia_receipt_get','bambodia_review_queue','bambodia_support_summary','bambodia_tracking_comment_create','bambodia_tracking_get','bambodia_tracking_list','bambodia_tracking_task_create','bambodia_tracking_task_update','bambodia_transactions_summary','bambodia_update_draft','bambodia_update_own_profile'];
+        $list='bambodia_support_tickets_list';$get='bambodia_support_ticket_get';
+        $off=$this->tools($bearer);
+        $this->assertCount(51,$off);$this->assertSame($expected,array_keys($off));
+        $this->callRpc($bearer,$list)->assertJsonPath('result.isError',true);
+        $this->callRpc($bearer,$get,['ticket_id'=>'123456789'])->assertJsonPath('result.isError',true);
+        config(['mcp_operational_read.enabled'=>true]);
+        require_once base_path('support/phase6a3-original-controller.php');
+        $original=new \App\Http\Controllers\Api\Phase6A3OriginalMcpController();
+        $base=(new \ReflectionMethod($original,'definitions'))->invoke($original,true);
+        $base=[...$base,...\App\Support\Mcp\OperationalReviewQueueTools::definitions($actor,true)];
+        $base=(new \ReflectionMethod($original,'authorizeDefinitions'))->invoke($original,$base);
+        $base=json_decode(json_encode($base,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR);
+        $map=array_column($base,null,'name');ksort($map);
+        $this->assertCount(53,$map);$this->assertSame($off,array_intersect_key($map,$off));
+        $on=$this->tools($bearer);$this->assertCount(55,$on);
+        $this->assertSame($map,array_intersect_key($on,$map));
+        $this->assertSame([$get,$list],array_keys(array_diff_key($on,$map)));
+        foreach([$get,$list] as $n){
+            $this->assertSame(['mcp:use'],$on[$n]['securitySchemes'][0]['scopes']);
+            $this->assertSame($on[$n]['securitySchemes'],$on[$n]['_meta']['securitySchemes']);
+            $this->assertSame(['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false],$on[$n]['annotations']);
+            $this->assertFalse($on[$n]['inputSchema']['additionalProperties']);
+        }
+        echo "REGISTRY_55_AND_53_UNCHANGED=PASS\n";
+        $ticket=function($user,$subject,$status='open',$issue='technical'){
+            return \App\Models\SupportTicket::query()->create(['user_id'=>$user->id,'subject'=>$subject,'status'=>$status,'issue_type'=>$issue]);
+        };
+        $own=$ticket($actor,'Download issue');
+        $foreign=$ticket($other,'Contact qa-private@example.test','pending','account');
+        $archived=$ticket($actor,'Bug report');$archived->delete();
+        for($i=0;$i<10;$i++)$ticket($other,'Installation issue','resolved','installation');
+        $bodies=['<p>The download is not working.</p>','<p>Thank you.</p><p>Please provide an update.</p>',
+            'qa-private@example.test','Call +855 123456789','Password: QA_SECRET_SENTINEL','UnlabelledSecretValue',
+            '<p>Thank you.</p><p>Unknown personal name</p>',
+            '<a href="https://example.test/private?token=QA_SECRET_SENTINEL">Thank you.</a>',
+            '<script>QA_SECRET_SENTINEL</script><p>Thank you.</p>','<p>Thank you.</p>','The issue has been resolved.','Please try again.'];
+        foreach($bodies as $i=>$body)\App\Models\SupportMessage::query()->create([
+            'support_ticket_id'=>$own->id,'user_id'=>$i===1?$other->id:$actor->id,'body'=>$body,'created_at'=>now()->addSeconds($i)]);
+        \App\Models\SupportMessage::query()->create(['support_ticket_id'=>$foreign->id,'user_id'=>$other->id,'body'=>'Thank you.','created_at'=>now()]);
+        \App\Models\SupportTicketCredential::query()->create(['support_ticket_id'=>$own->id,'created_by'=>$actor->id,'label'=>'QA_CREDENTIAL_SENTINEL',
+            'ciphertext'=>\Illuminate\Support\Facades\Crypt::encryptString('QA_SECRET_SENTINEL'),'expires_at'=>now()->addHour()]);
+        $tables=['support_tickets','support_messages','support_ticket_credentials','support_ticket_attachments'];
+        $snapshot=fn()=>array_map(fn($t)=>hash('sha256',DB::table($t)->orderBy('id')->get()->toJson()),$tables);
+        $before=$snapshot();
+        $data=fn($name,$args=[])=>$this->callRpc($bearer,$name,$args)->assertJsonPath('result.isError',false)->json('result.structuredContent');
+        $denied=fn($name,$args)=>$this->callRpc($bearer,$name,$args)->assertJsonPath('result.isError',true);
+        $ownRef=(string)$own->public_id;$foreignRef=(string)$foreign->public_id;
+        $page=$data($list);
+        $this->assertSame([$ownRef],array_column($page['items'],'ticket_id'));
+        $this->assertSame('Download issue',$page['items'][0]['subject']['text']);
+        $denied($get,['ticket_id'=>$foreignRef]);$denied($get,['ticket_id'=>(string)$archived->public_id,'scope'=>'managed']);
+        $managed=$data($list,['scope'=>'managed']);$this->assertCount(10,$managed['items']);$this->assertTrue($managed['has_more']);
+        $second=$data($list,['scope'=>'managed','page'=>2]);$this->assertCount(2,$second['items']);$this->assertFalse($second['has_more']);
+        $this->assertCount(12,array_unique(array_merge(array_column($managed['items'],'ticket_id'),array_column($second['items'],'ticket_id'))));
+        $filtered=$data($list,['scope'=>'managed','status'=>'pending','issue_type'=>'account']);
+        $this->assertSame([$foreignRef],array_column($filtered['items'],'ticket_id'));
+        $this->assertTrue($filtered['items'][0]['subject']['withheld']);
+        $this->assertSame([$ownRef],array_column($data($list,['q'=>'Download'])['items'],'ticket_id'));
+        $this->assertSame([$ownRef],array_column($data($list,['q'=>$ownRef])['items'],'ticket_id'));
+        $today=now()->utc()->format('Y-m-d');
+        $this->assertSame([$ownRef],array_column($data($list,['updated_from'=>$today,'updated_to'=>$today])['items'],'ticket_id'));
+        $this->nextMcpRateWindow();
+        DB::enableQueryLog();DB::flushQueryLog();
+        try{
+            $detail=$data($get,['ticket_id'=>$ownRef]);
+            $sql=implode("\n",array_column(DB::getQueryLog(),'query'));
+            $this->assertStringNotContainsString('support_messages',strtolower($sql));
+            $this->assertStringNotContainsString('support_ticket_credentials',strtolower($sql));
+            $this->assertStringNotContainsString('support_ticket_attachments',strtolower($sql));
+            $this->assertFalse($detail['messages_included']);$this->assertArrayNotHasKey('messages',$detail);
+            DB::flushQueryLog();
+            $conversation=$data($get,['ticket_id'=>$ownRef,'include_messages'=>true]);
+            $sql=strtolower(implode("\n",array_column(DB::getQueryLog(),'query')));
+            $this->assertStringNotContainsString('support_ticket_credentials',$sql);
+            $this->assertStringNotContainsString('support_ticket_attachments',$sql);
+            $this->assertCount(10,$conversation['messages']);$this->assertTrue($conversation['messages_has_more']);
+            $this->assertSame('The download is not working.',$conversation['messages'][0]['excerpt']['text']);
+            $this->assertSame("Thank you.\nPlease provide an update.",$conversation['messages'][1]['excerpt']['text']);
+            $this->assertSame('owner',$conversation['messages'][0]['author_relationship']);
+            $this->assertSame('staff',$conversation['messages'][1]['author_relationship']);
+            for($i=2;$i<=8;$i++)$this->assertSame(['text'=>null,'withheld'=>true,'truncated'=>false],$conversation['messages'][$i]['excerpt']);
+            $last=$data($get,['ticket_id'=>$ownRef,'include_messages'=>true,'message_page'=>2]);
+            $this->assertCount(2,$last['messages']);$this->assertFalse($last['messages_has_more']);
+            $foreignDetail=$data($get,['ticket_id'=>$foreignRef,'scope'=>'managed','include_messages'=>true]);
+            $this->assertSame('managed',$foreignDetail['relationship']);$this->assertCount(1,$foreignDetail['messages']);
+            $encoded=json_encode([$detail,$conversation,$last,$foreignDetail],JSON_THROW_ON_ERROR);
+            foreach(['qa-private@example.test','QA_SECRET_SENTINEL','QA_CREDENTIAL_SENTINEL','UnlabelledSecretValue','Unknown personal name','https://','ciphertext','storage_path','context_id','user_id'] as $secret)
+                $this->assertStringNotContainsString($secret,$encoded);
+        }finally{DB::disableQueryLog();DB::flushQueryLog();}
+        foreach([['scope'=>'all'],['page'=>'1'],['per_page'=>100],['q'=>'qa-private'],['q'=>'%'],['updated_from'=>'2026-02-30','updated_to'=>'2026-03-01'],
+            ['updated_from'=>'2026-01-01'],['updated_from'=>'2026-01-01','updated_to'=>'2026-05-01'],['assigned_to'=>1]] as $args)$denied($list,$args);
+        foreach([['ticket_id'=>$ownRef,'include_messages'=>'true'],['ticket_id'=>$ownRef,'message_page'=>2],['ticket_id'=>$ownRef,'include_messages'=>true,'message_per_page'=>30],['ticket_id'=>$ownRef,'include_messages'=>true,'include_credentials'=>true]] as $args)$denied($get,$args);
+        $this->assertSame([], \App\Support\Mcp\OperationalSupportTools::definitions($customer,true));
+        $this->assertSame([], \App\Support\Mcp\OperationalSupportTools::definitions($actor,false));
+        $service=app(\App\Support\Mcp\OperationalSupportTools::class);
+        foreach([[$customer,true],[$actor,false]] as [$who,$scope]){
+            try{$service->call($list,['scope'=>'managed'],$who,$scope);$this->fail('Expected support authorization rejection');}
+            catch(\Illuminate\Validation\ValidationException $e){$this->assertNotEmpty($e->errors());}
+        }
+        DB::table('users')->where('id',$actor->id)->update(['account_status'=>'suspended']);
+        try{$service->call($list,[],$actor,true);$this->fail('Expected inactive actor rejection');}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertNotEmpty($e->errors());}
+        DB::table('users')->where('id',$actor->id)->update(['account_status'=>'active']);
+        $this->nextMcpRateWindow();
+        config(['mcp.production_writes_enabled'=>false]);$readOnly=$this->tools($bearer);
+        $this->assertCount(35,$readOnly);$this->assertSame($on[$list],$readOnly[$list]);$this->assertSame($on[$get],$readOnly[$get]);
+        config(['mcp.production_writes_enabled'=>true,'mcp_operational_read.enabled'=>false]);
+        $this->assertSame($off,$this->tools($bearer));$denied($list,[]);
+        config(['mcp_operational_read.enabled'=>true]);
+        DB::table('oauth_access_tokens')->where('id',$this->claims($bearer)['jti'])->update(['revoked'=>true]);
+        $this->deny($bearer);
+        $this->assertSame($before,$snapshot());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        $this->travelBack();
+        echo "SUPPORT_SCOPES_FILTERS_AND_PAGINATION=PASS\n";
+        echo "SUPPORT_METADATA_AND_SAFE_EXCERPTS=PASS\n";
+        echo "NO_CREDENTIAL_OR_ATTACHMENT_QUERIES=PASS\n";
+        echo "SUPPORT_GATE_AND_AUTHORIZATION_DENIAL=PASS\n";
+        echo "SUPPORT_SYNTHETIC_RECORDS_UNCHANGED=PASS\n";
+        echo "PHASE6A3_AUTHENTICATED_READ_ACCEPTANCE=PASS\n";
+    }
