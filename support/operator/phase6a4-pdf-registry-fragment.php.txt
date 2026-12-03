@@ -1,0 +1,185 @@
+    public function test_invoice_pdf_status_authenticated_registry(): void
+    {
+        $this->assertSame('sqlite',config('database.default'));
+        $this->assertSame(':memory:',config('database.connections.sqlite.database'));
+        $this->assertSame('sqlite',DB::connection()->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME));
+        foreach(DB::select('PRAGMA database_list') as $db)$this->assertSame('',$db->file);
+        $this->assertFalse(config('mcp_operational_read.enabled'));
+        config(['commerce.enabled'=>true,'invoices.enabled'=>true,'invoices.draft_writes_enabled'=>true,
+            'mcp.production_enabled'=>true,'mcp.production_writes_enabled'=>true,
+            'mcp_contract_drafts.milestone_writes_enabled'=>true,
+            'invoice_lifecycle.pdf_enabled'=>true,'invoice_lifecycle.pdf_multilingual_enabled'=>true,
+            'invoice_lifecycle.pdf_worker_enabled'=>false,'invoice_lifecycle.delivery_enabled'=>false,
+            'invoice_lifecycle.delivery_worker_enabled'=>false,'invoice_lifecycle.pdf_recovery_enabled'=>false,
+            'invoice_lifecycle.native_issuance_enabled'=>false]);
+        $this->lifecycleFlags(true);
+        $seller=$this->user();$buyer=$this->user();$outsider=$this->user();
+        $bearer=$this->authorizedBearer($seller,'mcp:use');$this->nextMcpRateWindow();
+        $buyerBearer=$this->authorizedBearer($buyer,'mcp:use');$this->nextMcpRateWindow();
+        $foreignBearer=$this->authorizedBearer($outsider,'mcp:use');$this->nextMcpRateWindow();
+        $name='bambodia_invoice_pdf_status';
+        $expected=['bambodia_accounts_summary','bambodia_analytics','bambodia_categories','bambodia_content_metadata','bambodia_content_summary','bambodia_contract_milestone_create','bambodia_contract_milestone_delete','bambodia_contract_milestone_update','bambodia_contracts_list','bambodia_create_draft','bambodia_delete_draft','bambodia_draft_duplicate','bambodia_draft_media','bambodia_draft_preview','bambodia_draft_validate','bambodia_email_delivery_summary','bambodia_get','bambodia_invoice_document_get','bambodia_invoice_draft_create','bambodia_invoice_draft_discard','bambodia_invoice_draft_update','bambodia_invoice_get','bambodia_invoice_issue','bambodia_invoice_issue_preview','bambodia_invoice_source_preview','bambodia_invoice_void','bambodia_invoices_list','bambodia_invoices_summary','bambodia_license_get','bambodia_licenses_list','bambodia_list','bambodia_manage_site','bambodia_media_metadata','bambodia_media_search','bambodia_milestones_list','bambodia_notifications_summary','bambodia_order_get','bambodia_orders_list','bambodia_orders_summary','bambodia_overview','bambodia_receipt_get','bambodia_review_queue','bambodia_support_summary','bambodia_tracking_comment_create','bambodia_tracking_get','bambodia_tracking_list','bambodia_tracking_task_create','bambodia_tracking_task_update','bambodia_transactions_summary','bambodia_update_draft','bambodia_update_own_profile'];
+        $off=$this->tools($bearer);$this->assertCount(51,$off);$this->assertSame($expected,array_keys($off));
+        $this->callRpc($bearer,$name,['invoice_id'=>(string)Str::uuid()])->assertJsonPath('result.isError',true);
+        config(['mcp_operational_read.enabled'=>true]);
+        require_once base_path('support/phase6a4-original-controller.php');
+        $original=new \App\Http\Controllers\Api\Phase6A4OriginalMcpController();
+        $base=(new \ReflectionMethod($original,'definitions'))->invoke($original,true);
+        $base=[...$base,...\App\Support\Mcp\OperationalReviewQueueTools::definitions($seller,true),
+            ...\App\Support\Mcp\OperationalSupportTools::definitions($seller,true)];
+        $base=(new \ReflectionMethod($original,'authorizeDefinitions'))->invoke($original,$base);
+        $base=json_decode(json_encode($base,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR);
+        $map=array_column($base,null,'name');ksort($map);
+        $this->assertCount(55,$map);$this->assertSame($off,array_intersect_key($map,$off));
+        $on=$this->tools($bearer);$this->assertCount(56,$on);
+        $this->assertSame($map,array_intersect_key($on,$map));
+        $this->assertSame([$name],array_keys(array_diff_key($on,$map)));
+        $this->assertSame(['mcp:use'],$on[$name]['securitySchemes'][0]['scopes']);
+        $this->assertSame($on[$name]['securitySchemes'],$on[$name]['_meta']['securitySchemes']);
+        $this->assertSame(['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false],$on[$name]['annotations']);
+        $this->assertFalse($on[$name]['inputSchema']['additionalProperties']);
+        echo "REGISTRY_56_AND_55_UNCHANGED=PASS\n";
+
+        // Build synthetic sealed fixtures directly in the disposable DB.
+        // No lifecycle service mutation, MCP WRITE call, renderer or storage.
+        $serial=1000000000;
+        $fixture=function($status='issued',$sealed=true,$corrupt=false,$history=true)use($seller,$buyer,&$serial){
+            $order=$this->invoiceOrder($seller,$buyer);
+            $id=(string)Str::uuid();$number='inv-'.(++$serial);
+            $issued=now()->startOfSecond();$voided=$status==='void'?$issued->copy()->addSecond():null;
+            $invoice=new \App\Models\MarketplaceInvoice;
+            $invoice->forceFill(['public_id'=>$id,'marketplace_order_id'=>$order->id,
+                'issuer_id'=>$seller->id,'recipient_id'=>$buyer->id,'currency'=>'USD','subtotal'=>'25.00','total'=>'25.00',
+                'status'=>$status,'invoice_number'=>$status==='draft'?null:($sealed?$number:'LEGACY-'.$serial),
+                'issued_at'=>$status==='draft'?null:$issued,'voided_at'=>$voided,'revision'=>$status==='void'?3:2,
+                'snapshot_digest'=>str_repeat('a',64)])->save();
+            if($sealed&&$status!=='draft'){
+                DB::table('marketplace_invoice_number_reservations')->insert(['marketplace_invoice_id'=>$invoice->id,
+                    'invoice_number'=>$number,'reserved_at'=>$issued]);
+                $payload=json_encode(['schema_version'=>1,'template_version'=>'invoice-v1','document_type'=>'marketplace_invoice',
+                    'tax_invoice'=>false,'invoice_id'=>$id,'invoice_number'=>$number,'order_reference'=>$order->public_reference,
+                    'issuer_id'=>(int)$seller->id,'recipient_id'=>(int)$buyer->id,
+                    'issuer'=>['display_name'=>'PRIVATE_SEALED_SELLER'],'recipient'=>['display_name'=>'PRIVATE_SEALED_BUYER'],
+                    'currency'=>'USD','subtotal'=>'25.00','total'=>'25.00','issued_at'=>$issued->toIso8601String(),'due_on'=>null,
+                    'items'=>[['position'=>1,'quantity'=>1,'description'=>'PRIVATE_SEALED_LINE','unit_amount'=>'25.00','line_total'=>'25.00']]],JSON_THROW_ON_ERROR);
+                $snap=new \App\Models\MarketplaceInvoiceSnapshot;
+                $snap->forceFill(['marketplace_invoice_id'=>$invoice->id,'issuer_id'=>$seller->id,'recipient_id'=>$buyer->id,
+                    'schema_version'=>1,'payload'=>$payload,'payload_sha256'=>$corrupt?str_repeat('0',64):hash('sha256',$payload),'sealed_at'=>$issued])->save();
+                if($status==='void'&&$history){
+                    $void=new \App\Models\MarketplaceInvoiceVoid;
+                    $void->forceFill(['marketplace_invoice_id'=>$invoice->id,'actor_id'=>$seller->id,'reason'=>'PRIVATE_VOID_REASON','voided_at'=>$voided])->save();
+                }
+            }
+            return $invoice;
+        };
+        $intent=function($i,$kind,$state,$attempts,$error=null,$duplicate=false){
+            DB::table('marketplace_invoice_outbox')->insert(['marketplace_invoice_id'=>$i->id,'kind'=>'pdf.'.$kind,
+                'dedupe_key'=>$duplicate?hash('sha256',(string)Str::uuid()):hash('sha256','invoice.pdf.'.$kind.':'.$i->public_id),
+                // Deliberately unreadable payload: status must not decrypt it.
+                'payload'=>'PRIVATE_UNREADABLE_OUTBOX_PAYLOAD','state'=>$state,'attempts'=>$attempts,
+                'available_at'=>now()->addMinute(),'leased_until'=>$state==='leased'?now()->addMinute():null,
+                'lease_token'=>$state==='leased'?(string)Str::uuid():null,'completed_at'=>$state==='completed'?now():null,
+                'last_error_code'=>$error,'created_at'=>now(),'updated_at'=>now()]);
+        };
+        $document=function($i,$kind,$version){
+            DB::table('marketplace_invoice_documents')->insert(['marketplace_invoice_id'=>$i->id,'kind'=>$kind,
+                'storage_disk'=>'invoice_private','storage_key'=>'PRIVATE_NONEXISTENT_ARTIFACT',
+                'content_sha256'=>str_repeat('b',64),'byte_size'=>100,'template_version'=>$version,'generated_at'=>now()]);
+        };
+        $empty=$fixture();
+        $pending=$fixture();$intent($pending,'original','pending',2,'pdf_generation_failed');
+        $leased=$fixture();$intent($leased,'original','leased',3);
+        $failed=$fixture();$intent($failed,'original','failed',5,'retry_exhausted');
+        $complete=$fixture();$intent($complete,'original','completed',1);$document($complete,'original','invoice-v2');
+        $void=$fixture('void');$intent($void,'original','completed',1);$document($void,'original','invoice-v1');
+        $intent($void,'void','completed',2);$document($void,'void','invoice-void-v1');
+        $broken=$fixture();$intent($broken,'original','completed',1);
+        $unknown=$fixture();$intent($unknown,'original','PRIVATE_UNKNOWN_STATE',99,'PRIVATE_RAW_ERROR');
+        $duplicate=$fixture();$intent($duplicate,'original','pending',0);$intent($duplicate,'original','pending',0,null,true);
+        $corrupt=$fixture('issued',true,true);
+        $badVoid=$fixture('void',true,false,false);
+        $legacy=$fixture('issued',false);$draft=$fixture('draft',false);
+        $tables=['marketplace_invoices','marketplace_invoice_number_reservations','marketplace_invoice_snapshots',
+            'marketplace_invoice_documents','marketplace_invoice_voids','marketplace_invoice_outbox','marketplace_invoice_items','marketplace_orders'];
+        $snapshot=fn()=>array_map(fn($t)=>hash('sha256',DB::table($t)->orderBy('id')->get()->toJson()),$tables);
+        $before=$snapshot();
+        $read=function($i,$kind='current',$token=null)use($bearer,$name){
+            return $this->callRpc($token??$bearer,$name,['invoice_id'=>$i->public_id,'kind'=>$kind])
+                ->assertJsonPath('result.isError',false)->json('result.structuredContent');
+        };
+        $deny=function($i,$kind='current',$token=null)use($bearer,$name){
+            return $this->callRpc($token??$bearer,$name,['invoice_id'=>$i->public_id,'kind'=>$kind])->assertJsonPath('result.isError',true);
+        };
+        $responses=[];
+        DB::enableQueryLog();DB::flushQueryLog();
+        try{
+            foreach([[$empty,'not_queued',null],[$pending,'pending',2],[$leased,'leased',3],[$failed,'failed',5],
+                [$complete,'completed',1],[$broken,'review_required',1],[$unknown,'review_required',null],[$duplicate,'review_required',null]] as [$i,$state,$attempts]){
+                $r=$read($i);$responses[]=$r;
+                $this->assertSame($state,$r['generation_state']);$this->assertSame($attempts,$r['attempts']);
+                $this->assertSame(5,$r['maximum_attempts']);$this->assertTrue($r['sealed_snapshot_verified']);
+                $this->assertFalse($r['artifact_bytes_verified']);$this->assertFalse($r['intent_payload_verified']);
+            }
+            $this->assertSame('pdf_generation_failed',$responses[1]['error_code']);
+            $this->assertNotNull($responses[1]['available_at']);
+            $this->assertNull($responses[2]['available_at']);
+            $this->assertSame('retry_exhausted',$responses[3]['error_code']);
+            $this->assertTrue($responses[4]['document_metadata_present']);
+            $this->assertSame('invoice-v2',$responses[4]['renderer_version']);
+            $this->assertNotNull($responses[4]['generated_at']);$this->assertNotNull($responses[4]['completed_at']);
+            $this->assertSame('unknown',$responses[6]['error_code']);
+            $current=$read($void);$responses[]=$current;
+            $this->assertSame('void',$current['kind']);$this->assertSame('invoice-void-v1',$current['renderer_version']);
+            $historical=$read($void,'original');$responses[]=$historical;
+            $this->assertSame('invoice-v1',$historical['renderer_version']);
+            $this->assertSame('void',$read($void,'void')['kind']);
+            $recipient=$read($void,'current',$buyerBearer);$responses[]=$recipient;
+            $this->assertSame('recipient',$recipient['relationship']);$this->assertSame('void',$recipient['kind']);
+            $this->assertSame('original',$read($complete,'original',$buyerBearer)['kind']);
+            $deny($void,'original',$buyerBearer);$deny($complete,'void');$deny($complete,'current',$foreignBearer);
+            $deny($legacy);$deny($draft);$deny($corrupt);$deny($badVoid);
+            $sql=array_column(DB::getQueryLog(),'query');
+            $outboxSelects=array_values(array_filter($sql,fn($q)=>str_contains(strtolower($q),'marketplace_invoice_outbox')));
+            $docSelects=array_values(array_filter($sql,fn($q)=>str_contains(strtolower($q),'marketplace_invoice_documents')));
+            $this->assertNotEmpty($outboxSelects);$this->assertNotEmpty($docSelects);
+            foreach($outboxSelects as $q){
+                $q=strtolower($q);$this->assertStringNotContainsString('payload',$q);
+                $this->assertStringNotContainsString('lease_token',$q);$this->assertStringNotContainsString('leased_until',$q);
+                $this->assertStringNotContainsString('select *',$q);
+            }
+            foreach($docSelects as $q){
+                $q=strtolower($q);$this->assertStringNotContainsString('storage_key',$q);
+                $this->assertStringNotContainsString('storage_disk',$q);$this->assertStringNotContainsString('select *',$q);
+            }
+            $encoded=json_encode($responses,JSON_THROW_ON_ERROR);
+            foreach(['PRIVATE_','storage_key','storage_disk','lease_token','dedupe_key','leased_until','content_sha256','payload_sha256','issuer_id','recipient_id'] as $private)
+                $this->assertStringNotContainsString($private,$encoded);
+        }finally{DB::disableQueryLog();DB::flushQueryLog();}
+        echo "PDF_STATES_AND_SAFE_METADATA=PASS\n";
+        echo "PDF_PARTICIPANT_AND_SEALED_INTEGRITY=PASS\n";
+        echo "NO_OUTBOX_PAYLOAD_LEASE_OR_STORAGE_SELECTION=PASS\n";
+        $this->nextMcpRateWindow();
+        foreach([['invoice_id'=>strtoupper($complete->public_id)],['invoice_id'=>1],['invoice_id'=>$complete->public_id,'kind'=>null],
+            ['invoice_id'=>$complete->public_id,'kind'=>'all'],['invoice_id'=>$complete->public_id,'retry'=>true]] as $args)
+            $this->callRpc($bearer,$name,$args)->assertJsonPath('result.isError',true);
+        foreach(['mcp_operational_read.enabled','invoice_lifecycle.mcp_read_enabled','invoice_lifecycle.pdf_enabled','commerce.enabled','invoices.enabled'] as $flag){
+            config([$flag=>false]);$this->assertArrayNotHasKey($name,$this->tools($bearer));$deny($complete);config([$flag=>true]);
+        }
+        $this->nextMcpRateWindow();
+        config(['mcp.production_writes_enabled'=>false]);$readOnly=$this->tools($bearer);
+        $this->assertCount(36,$readOnly);$this->assertSame($on[$name],$readOnly[$name]);
+        $this->assertSame('completed',$read($complete)['generation_state']);
+        config(['mcp.production_writes_enabled'=>true,'mcp_operational_read.enabled'=>false]);
+        $this->assertSame($off,$this->tools($bearer));$deny($complete);
+        config(['mcp_operational_read.enabled'=>true]);
+        $this->assertSame([], \App\Support\Mcp\OperationalInvoicePdfStatusTools::definitions($seller,false));
+        DB::table('oauth_access_tokens')->where('id',$this->claims($bearer)['jti'])->update(['revoked'=>true]);
+        $this->deny($bearer);
+        $this->assertSame($before,$snapshot());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        $this->travelBack();
+        echo "PDF_GATE_AND_AUTHORIZATION_DENIAL=PASS\n";
+        echo "PDF_SYNTHETIC_RECORDS_UNCHANGED=PASS\n";
+        echo "PHASE6A4_AUTHENTICATED_READ_ACCEPTANCE=PASS\n";
+    }
