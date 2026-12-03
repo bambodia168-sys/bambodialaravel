@@ -1,0 +1,62 @@
+{
+  "phase": "6A.3",
+  "status": "ACCEPTED_ISOLATED_DEVELOPMENT",
+  "application_candidate": "bea4c369870cffbba581d368f95f06ce29b0607f",
+  "acceptance_operator_commit": "62c0a1bfdaf3c47fda7f6a0ecea2e6cc9fb6fd91",
+  "acceptance_operator_blob": "897c8c8be543f4e002698741a8397e953b6953b0",
+  "prior_acceptance": {
+    "commit": "aa9749436c7f3910546d269c8bbfcf4601b0a6ab",
+    "assertions": 300,
+    "tests": 5,
+    "rerun": false
+  },
+  "host_reported_evidence": {
+    "workspace": "/var/tmp/bambodia-phase6a3-test-510blo63",
+    "tests": 1,
+    "assertions": 338,
+    "exit_code": 0,
+    "phpunit": "12.5.43",
+    "composer": "2.2.6",
+    "sealed_source": 713,
+    "overlay": 30,
+    "prior_candidate_pins": 6,
+    "support_candidate_pins": 3,
+    "markers": [
+      "REGISTRY_55_AND_53_UNCHANGED",
+      "SUPPORT_SCOPES_FILTERS_AND_PAGINATION",
+      "SUPPORT_METADATA_AND_SAFE_EXCERPTS",
+      "NO_CREDENTIAL_OR_ATTACHMENT_QUERIES",
+      "SUPPORT_GATE_AND_AUTHORIZATION_DENIAL",
+      "SUPPORT_SYNTHETIC_RECORDS_UNCHANGED",
+      "PHASE6A3_AUTHENTICATED_READ_ACCEPTANCE"
+    ],
+    "production_application_changes": 0,
+    "production_database_connections": 0
+  },
+  "cumulative_accepted_assertions": 638,
+  "cumulative_accepted_tests": 6,
+  "accepted_development_registry": {
+    "count": 55,
+    "read": 35,
+    "write": 20,
+    "unchanged_prior_definitions": 53,
+    "additions": [
+      "bambodia_support_tickets_list",
+      "bambodia_support_ticket_get"
+    ]
+  },
+  "connected_production_registry": {
+    "count": 51,
+    "unchanged": true,
+    "baseline": "c30f3ccda8ce30c84a1fb76927bfc87220b93497"
+  },
+  "limitations": [
+    "Host report accepted; private logs not independently retrieved.",
+    "Metadata subjects and optional conversation text restricted to reviewed fixed safe phrases; unknown or unsupported language withheld.",
+    "In-process Laravel HTTP kernel with synthetic Passport credentials and disposable SQLite; no socket HTTP/TLS/FPM or live MySQL parity.",
+    "Raw schema comparison against prior accepted controller/adapter in isolated configuration, not upstream production raw JSON-RPC.",
+    "No production activation or connected 55-tool discovery."
+  ],
+  "next_phase": "6A.4 invoice PDF status READ",
+  "deployment_authorized": false
+}
