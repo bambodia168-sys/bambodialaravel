@@ -1,0 +1,47 @@
+{
+  "phase": "6A.6B",
+  "status": "GATE_OFF_INSTALLATION_PREPARED_NOT_AUTHORIZED",
+  "technical_readiness_commit": "8e999b5f03cf9fbbecb54ccf79d5bad6e497c475",
+  "technical_record_blob": "85438dab2c91ddcf5caecf8dd8ef8c046a4d50f1",
+  "host_readiness_record": "/var/tmp/bambodia-phase6a6a-readiness-osx985d2.json",
+  "host_readiness_sha256": "f42ec1117a95b0d3a5f8fed53a5a5958bf289b51f29a7ce846b93192890a93fa",
+  "package": {
+    "directory": "/var/tmp/bambodia-phase6a6-preparation-01jll16o",
+    "seal_sha256": "f9af23e48a111dce493b1fa9f83dca83eccd0befbca4f635f6dbe12fded9abe8",
+    "recheck": "PASS"
+  },
+  "candidate": "2803b8c2f565bef8898fd5eccb69a564eb2ca766",
+  "manifest_blob": "d078b3c293f839ba10674fd4b9c7490cd8c6eed6",
+  "source_preparation_commit": "3f803f34797b104e7fd415878badd26e70140799",
+  "preserved_assertions": 1528,
+  "preserved_tests": 8,
+  "connected_registry": {
+    "count": 51,
+    "unchanged": true,
+    "baseline_blob": "2609637011172f3d558713b66fa1e74ac24ac6ec",
+    "tool_invocations": 0
+  },
+  "approved_policy": {
+    "local_raw_51": true,
+    "connected_exact_51": true,
+    "scope": "gate-OFF installation readiness only",
+    "authenticated_raw_before_activation": "MANDATORY",
+    "application_authentication_changed": false
+  },
+  "install": {
+    "files": 11,
+    "add": 9,
+    "replace": 2,
+    "gate": "OFF",
+    "authorization": "SEPARATE_EXPLICIT_USER_APPROVAL_REQUIRED",
+    "executed": false
+  },
+  "activation_authorized": false,
+  "limitations": [
+    "Host record and sealed package not independently fetched; exact host hashes are pinned for execution.",
+    "No authenticated raw JSON-RPC evidence yet; no credentials created or extracted.",
+    "No actual FPM request-level code parity until authorized verification.",
+    "Operator prepared, not executed or runtime tested.",
+    "Rollback retains additive files if controller publication was attempted, pending in-flight safety review."
+  ]
+}
