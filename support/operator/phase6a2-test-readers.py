@@ -7,7 +7,9 @@ MANIFEST="5f7dd732b6ec9369a87f94ebd6a5b8fd7476d2d8f9c28aaccc2db152bfeb3af0"
 ARCHIVE=pathlib.Path("/var/tmp/bambodia-phase6a-source-80xbycq3.zip")
 ARCHIVE_SHA="9312258e413ef3d39b64275bbe79634e06d33561d13dc1a54f0c1de2a15a0ee1"
 GIT=pathlib.Path("/var/tmp/bambodia-phase6a2-git-sca1kve_")
-CANDIDATE="4eef4764100c9cf83307fbf17f750fdd89c1c342"
+BASE_CANDIDATE="4eef4764100c9cf83307fbf17f750fdd89c1c342"
+CANDIDATE="f47bd92a1f094b5fa03ff3103a7800c0181eb7e9"
+CORRECTED={"app/Support/Mcp/OperationalReviewQueueReader.php","tests/Feature/OperationalReviewQueueReaderTest.php"}
 PHP="/www/server/php/85/bin/php"
 PINS={
     "app/Models/MarketplaceInvoiceDocument.php": "90d0f561435a817ff12553acba9f2df1f3e02ab4",
@@ -44,10 +46,10 @@ PINS={
 NEW={
     "app/Http/Controllers/Api/BambodiaMcpController.php": "6118b33efa9011ad4ba9e05e5feb79c65d1b49eb",
     "app/Support/Mcp/OperationalReadTools.php": "040bd589cf03c6d6c2d51a2fc42e9fd334ff1311",
-    "app/Support/Mcp/OperationalReviewQueueReader.php": "648b7e23e32ffaaf45c0eec3354dc9715ce07a4d",
+    "app/Support/Mcp/OperationalReviewQueueReader.php": "d6aea18ad7f640dbcc10e24ec5d84333210f697b",
     "app/Support/Mcp/OperationalReviewQueueTools.php": "89ea02c0ba66b63d508a1152212d398f3e6c9756",
     "config/mcp_operational_read.php": "ce37fa2d7bf49343d0c50e7cfc29a41e3a78f86a",
-    "tests/Feature/OperationalReviewQueueReaderTest.php": "9a18a64b6bfaef8142ffcffb5341a416e3a75010"
+    "tests/Feature/OperationalReviewQueueReaderTest.php": "97bde24369397c6fe2d1d93548b0e1c7a01a9f74"
 }
 def need(ok,msg):
     if not ok:raise SystemExit(msg)
@@ -91,10 +93,17 @@ def main():
     git=["runuser","-u",user.pw_name,"--","env","-i","PATH=/usr/bin:/bin","HOME="+user.pw_dir,"git","--git-dir="+str(GIT)]
     candidate={}
     for rel,h in NEW.items():
-        raw=subprocess.check_output([*git,"show",CANDIDATE+":"+rel],cwd="/var/tmp")
+        if rel in CORRECTED:
+            # Only the two changed sources are fetched from the immutable new
+            # commit; existing local Git objects remain untouched.
+            url="https://raw.githubusercontent.com/bambodia168-sys/bambodialaravel/"+CANDIDATE+"/"+rel
+            raw=subprocess.check_output(["runuser","-u",user.pw_name,"--","env","-i","PATH=/usr/bin:/bin","curl","-q","-fLsS","--proto","=https","--proto-redir","=https","--retry","3","--max-time","60","--max-filesize","1048576",url],cwd="/var/tmp")
+        else:
+            raw=subprocess.check_output([*git,"show",BASE_CANDIDATE+":"+rel],cwd="/var/tmp")
         need(blob(raw)==h,"CANDIDATE_DRIFT="+rel)
         candidate[rel]=raw
     print("CANDIDATE_6_SOURCE_PINS=PASS",flush=True)
+    print("CORRECTED_CANDIDATE="+CANDIDATE,flush=True)
     work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-phase6a2-test-",dir="/var/tmp"))
     app=work/"app"
     print("ISOLATED_TEST_WORKSPACE="+str(work),flush=True)
