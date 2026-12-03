@@ -1,0 +1,60 @@
+{
+  "phase": "6A.2",
+  "status": "ACCEPTED_ISOLATED_DEVELOPMENT",
+  "application_candidate": "f47bd92a1f094b5fa03ff3103a7800c0181eb7e9",
+  "acceptance_operator_commit": "a60844814966d2719a708ccf0402b7f63bc90cb6",
+  "acceptance_operator_blob": "3ecb0de9f85a82c2e34c73f009c3daab126056e7",
+  "host_reported_evidence": {
+    "reader": {
+      "tests": 4,
+      "assertions": 91,
+      "exit_code": 0,
+      "workspace": "/var/tmp/bambodia-phase6a2-test-31ye27x8"
+    },
+    "authenticated_registry": {
+      "tests": 1,
+      "assertions": 209,
+      "exit_code": 0,
+      "workspace": "/var/tmp/bambodia-phase6a2-test-vn0q2rvi",
+      "markers": [
+        "RAW_ACCEPTED_51_DEFINITIONS",
+        "GATE_ON_53_AND_51_UNCHANGED",
+        "AUTHENTICATED_REVIEW_READ_DISPATCH",
+        "DISABLED_GATE_AND_REVOKED_BEARER_DENIAL",
+        "SYNTHETIC_QUEUE_RECORDS_UNCHANGED",
+        "PHASE6A2F_AUTHENTICATED_REGISTRY"
+      ]
+    },
+    "sealed_source": 713,
+    "accepted_overlay": 30,
+    "candidate_pins": 6,
+    "phpunit": "12.5.43",
+    "composer": "2.2.6",
+    "reader_tests_rerun": false,
+    "production_application_changes": 0,
+    "production_database_connections": 0
+  },
+  "accepted_development_registry": {
+    "count": 53,
+    "read": 33,
+    "write": 20,
+    "additions": [
+      "bambodia_review_queue_list",
+      "bambodia_review_queue_get"
+    ],
+    "unchanged_original_definitions": 51
+  },
+  "connected_production_registry": {
+    "count": 51,
+    "unchanged": true,
+    "baseline": "c30f3ccda8ce30c84a1fb76927bfc87220b93497"
+  },
+  "limitations": [
+    "Host acceptance evidence supplied by operator; private logs not independently retrieved.",
+    "Raw schema comparison against recovered original controller under isolated configuration, not upstream production raw JSON-RPC.",
+    "In-process Laravel HTTP kernel and actual synthetic Passport credentials; no socket HTTP/TLS/FPM parity.",
+    "No production activation or connected 53-tool discovery."
+  ],
+  "next_phase": "6A.3 support ticket inspection",
+  "deployment_authorized": false
+}
