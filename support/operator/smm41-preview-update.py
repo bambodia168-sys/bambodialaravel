@@ -129,6 +129,47 @@ def runtime():
     need(not os.path.lexists(SITE/"bootstrap/cache/config.php") and not list((SITE/"bootstrap/cache").glob("routes*.php")),"CONFIG_OR_ROUTE_CACHE_PRESENT")
     need(blob(get(SITE/MCP))==MCP_BLOB,"ACCEPTED_MCP_CONTROLLER_DRIFT")
     out("RUNTIME_TARGET_AND_MCP_CONTROLLER=PASS")
+def compile_blade(name,data,work):
+    # No dependence on register_argc_argv or a relative source filename.
+    # Use the real template path as compiler context, but compile pinned
+    # candidate bytes supplied via stdin before changing the live file.
+    php=r'''$stage='bootstrap';
+try {
+    require 'vendor/autoload.php';
+    $a=require 'bootstrap/app.php';
+    $a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $stage='input';
+    $input=json_decode(file_get_contents('php://stdin'),true,512,JSON_THROW_ON_ERROR);
+    $path=base_path($input['path']);
+    if(!is_file($path)||!str_starts_with($input['path'],'resources/views/dashboard/social-media/'))throw new \RuntimeException('Unexpected template path');
+    $stage='compiler';
+    $compiler=$a->make('blade.compiler');
+    $compiler->setPath($path);
+    $stage='compile';
+    $compiled=$compiler->compileString($input['source']);
+    $stage='output';
+    echo json_encode(['ok'=>true,'compiled'=>base64_encode($compiled)],JSON_THROW_ON_ERROR);
+} catch (\Throwable $e) {
+    echo json_encode(['ok'=>false,'stage'=>$stage,'class'=>get_class($e)],JSON_THROW_ON_ERROR);
+    exit(42);
+}'''
+    import base64
+    payload=json.dumps({"path":name,"source":data.decode("utf-8")}).encode()
+    result=subprocess.run(["runuser","-u",ACTOR,"--","env","-i","PATH=/usr/bin:/bin","HOME=/var/tmp",PHP,"-d","display_errors=0","-r",php],cwd=SITE,input=payload,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+    log=work/("blade-"+pathlib.Path(name).name+".diagnostic")
+    log.write_bytes(result.stderr+b"\n"+(result.stdout if result.returncode else b""))
+    try: report=json.loads(result.stdout)
+    except (ValueError,UnicodeError): raise Block("BLADE_DIAGNOSTIC="+name+" exit="+str(result.returncode))
+    if result.returncode or report.get("ok") is not True:
+        stage=report.get("stage","unknown")
+        cls=report.get("class","unknown")
+        need(False,"BLADE_DIAGNOSTIC="+name+" stage="+re.sub(r"[^A-Za-z0-9_-]","",str(stage))+" class="+re.sub(r"[^A-Za-z0-9_\\]","",str(cls))+" exit="+str(result.returncode))
+    compiled=base64.b64decode(report["compiled"],validate=True)
+    need(bool(compiled),"EMPTY_BLADE_COMPILATION="+name)
+    tmp=work/"compiled.php";tmp.write_bytes(compiled)
+    command([PHP,"-n","-l",str(tmp)],"BLADE_SYNTAX="+name)
+    out("BLADE_TEMPLATE=PASS "+name)
+
 def main():
     p=argparse.ArgumentParser();p.add_argument("--apply",action="store_true");p.add_argument("--authorize");a=p.parse_args()
     need(not a.apply or a.authorize=="UPDATE_ADMIN_PREVIEW_ONLY","EXPLICIT_AUTHORIZATION_REQUIRED")
@@ -155,6 +196,9 @@ def main():
         if not name.endswith(".blade.php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
     (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"files":[{"path":k,"before":sha(old[k]),"after":sha(v)} for k,v in new.items()],"env_sha256":sha(env),"console_sha256":sha(console),"routes_sha256":sha(routes)},indent=2)+"\n")
     out("PINNED_RUNTIME_FILES=8; PHP_SYNTAX=PASS")
+    for name,data in new.items():
+        if name.endswith(".blade.php"):compile_blade(name,data,work)
+    out("BLADE_PREFLIGHT_COMPILATION=PASS")
     if not a.apply:out("PREFLIGHT_ONLY=PASS");return
     try:
         for name,data in old.items():need(get(SITE/name)==data,"LIVE_SOURCE_DRIFT="+name)
@@ -165,14 +209,7 @@ def main():
         need(final["db"]==initial["db"] and final["flags"]==initial["flags"] and final["mcp"] is True and final["tables"]==initial["tables"] and final["migrations"]==initial["migrations"] and final["mode"] and not final["missing"],"POSTINSTALL_RUNTIME_DRIFT")
         need(get(SITE/".env")==env and get(SITE/"routes/console.php")==console and get(SITE/"routes/web.php")==routes and blob(get(SITE/MCP))==MCP_BLOB,"UNRELATED_SOURCE_DRIFT")
         for name,data in new.items():need(get(SITE/name)==data,"FINAL_SOURCE_DRIFT="+name)
-        # Compile only the changed Blade sources in memory as the runtime actor;
-        # lint compiled output without clearing the global view cache.
-        for name in new:
-            if name.endswith(".blade.php"):
-                php=r'''require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo $a->make('blade.compiler')->compileString(file_get_contents($argv[1]));'''
-                compiled=runphp(["-r",php,name],"BLADE_COMPILE="+name)
-                tmp=work/"compiled.php";tmp.write_bytes(compiled)
-                command([PHP,"-n","-l",str(tmp)],"BLADE_SYNTAX="+name)
+        # The exact installed bytes match the preflight-compiled candidates.
         out("BLADE_COMPILATION=PASS")
         out("LOCAL_REFINED_PREVIEW=PASS")
         out("ENV_SCHEDULER_ROUTES_MCP_UNCHANGED=PASS")
