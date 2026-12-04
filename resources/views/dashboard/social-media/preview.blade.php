@@ -4,11 +4,11 @@
 @include('dashboard.social-media.styles')
 <div class="page-intro"><div><h1>Publication preview</h1><p>Review saved content, destinations and publication results.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.show',$post) }}">Back to post</a></div>
 <section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->body }}</p><div class="smm-actions">@foreach($attachments as $item)@if($item->mime==='video/mp4')<video controls preload="metadata" style="max-width:240px" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}"></video>@else<img alt="Post photo" style="max-width:180px" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}">@endif @endforeach</div></section>
-<section class="panel smm-panel"><h2>Destinations</h2>@forelse($pages as $page)<p><x-social-provider-icon :provider="$page->provider"/> {{ $page->name }} · Public · {{ !$page->verified_at||$page->disconnected_at||$page->expires_at?->isPast()?'Connection unavailable':'Saved destination' }}</p>@empty<p>No Pages selected.</p>@endforelse</section>
+<section class="panel smm-panel"><h2>Destinations</h2>@forelse($pages as $page)<p><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->name }} · {{ $page->providerLabel() }} · {{ !$page->verified_at||$page->disconnected_at||$page->expires_at?->isPast()?'Connection unavailable':'Saved destination' }}</p>@empty<p>No Pages selected.</p>@endforelse</section>
 <section class="panel smm-panel"><h2>Publication</h2>
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 @php($mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish'))
-@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled'))
+@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && !$pages->contains('provider','linkedin_member') && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
 <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
 <label><input type="radio" name="mode" value="now" checked> Publish now</label>
@@ -16,7 +16,7 @@
 <label><input type="checkbox" name="confirm" value="1" required> I approve the exact saved content and all listed Pages for public publication.</label>
 <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" name="password" autocomplete="current-password" required>
 <button class="btn primary">Confirm publication</button></form>
-@elseif($post->status==='draft')<p class="text-muted">{{ config('social_media.live_publishing_enabled') ? 'Publishing permission is required.' : 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' }}</p>@endif
+@elseif($post->status==='draft')<p class="text-muted">{{ !config('social_media.live_publishing_enabled') ? 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' : ($pages->contains('provider','linkedin_member') ? 'LinkedIn profile publishing requires separate provider acceptance.' : 'Publishing permission and available destinations are required.') }}</p>@endif
 @foreach($publications as $publication)<div class="smm-actions"><strong>{{ $publication->page?->name }}</strong><span>{{ ucfirst($publication->status) }}</span><span>{{ $publication->scheduled_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') }}</span>
 @if(($publication->provider_post_id || ($publication->page?->provider==='facebook' && $publication->provider_video_id)) && $publication->status==='published')<a class="btn subtle" rel="noopener noreferrer" target="_blank" href="{{ $publication->page?->provider==='facebook' ? 'https://www.facebook.com/'.($publication->provider_post_id ?? $publication->provider_video_id) : 'https://www.linkedin.com/feed/update/'.rawurlencode($publication->provider_post_id).'/' }}">View published post</a>@endif
 @if($mayPublish && $publication->status==='unconfirmed')<form method="post" action="{{ route('dashboard.social-media.check',[$post,$publication]) }}">@csrf<button class="btn subtle">Check status</button></form>@endif

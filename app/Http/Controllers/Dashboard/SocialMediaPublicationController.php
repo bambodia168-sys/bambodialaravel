@@ -31,7 +31,7 @@ final class SocialMediaPublicationController extends Controller
     {
         abort_unless(config('social_media.enabled')===true&&$publication->post_id===$post->id,404);
         abort_unless($batch->allowed($request->user()),403);
-        $page=SocialMediaPage::connected()->find($publication->page_id);
+        $page=SocialMediaPage::connected()->visibleTo($request->user()->id)->where('provider','!=',SocialMediaPage::MEMBER_PROVIDER)->find($publication->page_id);
         if(!$page||(!$publication->provider_post_id&&!$publication->provider_video_id))return back()->with('status','No verified provider identifier available. Do not resend an unconfirmed post.');
         try{$verified=$publication->provider_post_id?$provider->check($page,$publication->provider_post_id):$video->checkVideo($page,$publication->provider_video_id);}catch(Throwable){$verified=false;}
         if($verified)SocialMediaPublication::whereKey($publication->id)->where('status','unconfirmed')->update(['status'=>'published','published_at'=>now(),'result_code'=>'provider_verified']);

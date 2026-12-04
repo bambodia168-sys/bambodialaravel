@@ -9,8 +9,8 @@ final class PageAuthorization
 {
     public function settings(string $provider): array
     {
-        if(!in_array($provider,['facebook','linkedin'],true))throw new RuntimeException('Unsupported provider.');
-        $c=config('social_media.'.$provider);
+        if(!in_array($provider,['facebook','linkedin','linkedin_member'],true))throw new RuntimeException('Unsupported provider.');
+        $c=config('social_media.'.($provider==='linkedin_member'?'linkedin':$provider));
         $pattern=$provider==='facebook'?'/^v[0-9]+\.[0-9]+$/D':'/^[0-9]{4}(0[1-9]|1[0-2])$/D';
         if(!is_array($c)||!filled($c['client_id']??null)||!filled($c['client_secret']??null)||!preg_match($pattern,(string)($c['version']??'')))throw new RuntimeException('Provider configuration is incomplete.');
         return $c;
@@ -19,7 +19,11 @@ final class PageAuthorization
     {
         $c=$this->settings($provider);
         $url=$provider==='facebook'?'https://www.facebook.com/'.$c['version'].'/dialog/oauth':'https://www.linkedin.com/oauth/v2/authorization';
-        $scope=$provider==='facebook'?'pages_show_list,pages_read_engagement,pages_manage_posts':'rw_organization_admin w_organization_social';
+        $scope=match($provider){
+            'facebook'=>'pages_show_list,pages_read_engagement,pages_manage_posts',
+            'linkedin'=>'rw_organization_admin w_organization_social',
+            'linkedin_member'=>'openid profile w_member_social',
+        };
         return $url.'?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>$callback,'state'=>$state,'response_type'=>'code','scope'=>$scope],'','&',PHP_QUERY_RFC3986);
     }
     private function http()
@@ -35,11 +39,25 @@ final class PageAuthorization
         $data=$response->json();
         if(!$response->successful()||!is_array($data)||!is_string($data['access_token']??null)||$data['access_token']==='')throw new RuntimeException('Provider authorization unsuccessful.');
         $expires=isset($data['expires_in'])&&is_numeric($data['expires_in'])&&$data['expires_in']>0?now()->addSeconds((int)$data['expires_in'])->toIso8601String():null;
+        if($provider==='linkedin_member'){
+            // OAuth may omit scope when the grant matches the request; reject an explicit partial grant.
+            if(array_key_exists('scope',$data)){
+                if(!is_string($data['scope'])||array_diff(['openid','profile','w_member_social'],preg_split('/[\s,]+/',trim($data['scope']))))throw new RuntimeException('Required member permissions are missing.');
+            }
+            if($expires===null)throw new RuntimeException('Member token expiration unavailable.');
+        }
         return ['token'=>$data['access_token'],'expires'=>$expires];
     }
     public function discover(string $provider,string $token,?string $expires): array
     {
         $c=$this->settings($provider);
+        if($provider==='linkedin_member'){
+            // Identity comes from LinkedIn UserInfo using the freshly exchanged bearer, never browser input.
+            $response=$this->http()->withToken($token)->get('https://api.linkedin.com/v2/userinfo');
+            $id=$response->json('sub');$name=$response->json('name');
+            if(!$response->successful()||!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,128}$/D',$id)||!is_string($name)||trim($name)===''||$expires===null)throw new RuntimeException('Member identity unavailable.');
+            return [['id'=>$id,'name'=>mb_substr(trim($name),0,191),'token'=>$token,'expires'=>$expires]];
+        }
         $out=[];
         if($provider==='facebook'){
             $base='https://graph.facebook.com/'.$c['version'];

@@ -30,7 +30,7 @@
  @if($pages->isNotEmpty())<label for="smm-page-filter" class="sr-only">Search destination Pages</label><input id="smm-page-filter" data-smm-page-filter type="search" placeholder="Search Pages" autocomplete="off"><small class="text-muted">Select up to 30 connected Pages.</small>@endif
  <div class="smm-page-list">
  @forelse($pages as $page)
- <label class="smm-page-row" data-smm-destination><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->provider"/> {{ $page->name }} <span class="text-muted">({{ ucfirst($page->provider) }})</span></label>
+ <label class="smm-page-row" data-smm-destination><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->name }} <span class="text-muted">({{ $page->providerLabel() }}{{ $page->provider==='linkedin_member'?' · publishing pending':'' }})</span></label>
  @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
  </div>
  <p class="text-muted" data-smm-no-destinations hidden>No matching Pages.</p>

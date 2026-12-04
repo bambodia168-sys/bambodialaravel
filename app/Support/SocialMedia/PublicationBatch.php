@@ -37,8 +37,9 @@ final class PublicationBatch
             abort_unless($locked->status==='draft'&&!$locked->publications()->exists(),409,'This draft was already confirmed.');
             $ids=$locked->page_ids??[];
             abort_unless(count($ids)>0&&count($ids)<=30,422,'Select destination Pages.');
-            $pages=SocialMediaPage::connected()->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
+            $pages=SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($pages->count()===count($ids),409,'A destination is no longer connected.');
+            abort_if($pages->contains('provider',SocialMediaPage::MEMBER_PROVIDER),409,'LinkedIn profile publishing requires separate provider acceptance.');
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
             // Video stays independently disabled pending provider and runtime acceptance.
             abort_if($locked->attachments()->where('mime','video/mp4')->exists() && config('social_media.video_enabled')!==true,422,'Video publishing is not enabled yet.');

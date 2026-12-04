@@ -16,7 +16,7 @@ class SocialMediaController extends Controller
     }
     private function connected()
     {
-        return SocialMediaPage::connected()->select(['id','name','provider','expires_at','verified_at'])->orderBy('name')->get();
+        return SocialMediaPage::connected()->visibleTo(auth()->id())->select(['id','name','provider','expires_at','verified_at','connected_by'])->orderBy('name')->get();
     }
     private function mediaLibrary(Request $request): array
     {
@@ -55,7 +55,7 @@ class SocialMediaController extends Controller
     public function pages()
     {
         $this->enabled();
-        $pages=SocialMediaPage::query()->select(['id','name','provider','provider_page_id','expires_at','verified_at','disconnected_at'])->orderBy('name')->paginate(20);
+        $pages=SocialMediaPage::visibleTo(auth()->id())->select(['id','name','provider','provider_page_id','expires_at','verified_at','disconnected_at','connected_by'])->orderBy('name')->paginate(20);
         return view('dashboard.social-media.pages',compact('pages'));
     }
     public function show(Request $request,SocialMediaPost $post)
@@ -66,7 +66,7 @@ class SocialMediaController extends Controller
     public function preview(SocialMediaPost $post)
     {
         $this->enabled();
-        $pages=SocialMediaPage::query()->whereIn('id',$post->page_ids??[])->select(['id','name','provider','verified_at','expires_at','disconnected_at'])->get();
+        $pages=SocialMediaPage::visibleTo(auth()->id())->whereIn('id',$post->page_ids??[])->select(['id','name','provider','verified_at','expires_at','disconnected_at'])->get();
         $attachments=$post->attachments()->orderBy('position')->get();
         $fingerprint=app(\App\Support\SocialMedia\PublicationBatch::class)->fingerprint($post);
         $publications=$post->publications()->with('page:id,name,provider')->get();
@@ -79,7 +79,7 @@ class SocialMediaController extends Controller
         if($body==='')throw ValidationException::withMessages(['body'=>'Write post content.']);
         $ids=array_map('intval',$data['page_ids']??[]);
         sort($ids);
-        if(SocialMediaPage::connected()->whereIn('id',$ids)->lockForUpdate()->get(['id'])->count()!==count($ids)){
+        if(SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->lockForUpdate()->get(['id'])->count()!==count($ids)){
             throw ValidationException::withMessages(['page_ids'=>'Select currently connected Pages only.']);
         }
         return ['body'=>$body,'page_ids'=>$ids];
@@ -112,7 +112,7 @@ class SocialMediaController extends Controller
         $copy=DB::transaction(function() use($request,$post){
             $source=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
 
-            $ids=SocialMediaPage::connected()->whereIn('id',$source->page_ids??[])->pluck('id')->map(fn($id)=>(int)$id)->all();
+            $ids=SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$source->page_ids??[])->pluck('id')->map(fn($id)=>(int)$id)->all();
             $copy=SocialMediaPost::create(['body'=>$source->body,'page_ids'=>$ids,'created_by'=>$request->user()->id,'version'=>1,'status'=>'draft']);
             foreach($source->attachments()->get() as $attachment){
                 $copy->attachments()->create($attachment->only(['media_asset_id','disk','path','mime','bytes','sha256','position']));
