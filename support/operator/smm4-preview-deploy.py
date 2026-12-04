@@ -86,7 +86,7 @@ $migrations=$db::table('migrations')->whereIn('migration',['2026_12_03_230000_cr
 $routes=$app['router']->getRoutes();
 $names=['overview','create','posts','pages','store','show','update','duplicate','destroy','preview','media.index','media.store','media.preview','media.destroy','connect','callback','select-pages','save-pages','disconnect','confirm','reschedule','cancel','check'];
 $missing=[];foreach($names as $n){if(!$routes->getByName('dashboard.social-media.'.$n))$missing[]=$n;}
-echo json_encode(['url'=>config('app.url'),'db'=>hash('sha256',json_encode($identity)),'tables'=>$present,'counts'=>$counts,'migrations'=>$migrations,'mode'=>$schema::hasTable('social_media_publications')&&$schema::hasColumn('social_media_publications','mode'),'flags'=>array_map(fn($k)=>config('social_media.'.$k),['enabled','oauth_enabled','live_publishing_enabled','scheduled_publishing_enabled','video_enabled']),'mcp'=>config('mcp.operational_read_enabled'),'missing'=>$missing],JSON_THROW_ON_ERROR);
+echo json_encode(['url'=>config('app.url'),'db'=>hash('sha256',json_encode($identity)),'tables'=>$present,'counts'=>$counts,'migrations'=>$migrations,'mode'=>$schema::hasTable('social_media_publications')&&$schema::hasColumn('social_media_publications','mode'),'flags'=>array_map(fn($k)=>config('social_media.'.$k),['enabled','oauth_enabled','live_publishing_enabled','scheduled_publishing_enabled','video_enabled']),'mcp'=>config('mcp_operational_read.enabled'),'missing'=>$missing],JSON_THROW_ON_ERROR);
 '''
 def state():
     return json.loads(runphp(["-r",PHP_STATE],"LOCAL_RUNTIME_CHECK"))
@@ -138,7 +138,7 @@ def main():
     need(initial["url"].rstrip("/")=="https://bambodia.com" and initial["mcp"] is True,"APP_URL_OR_OPERATIONAL_READ_DRIFT")
     need(not initial["tables"] and not initial["migrations"],"SOCIAL_SCHEMA_ALREADY_PRESENT_REVIEW")
     env=SITE/".env";original=get(env);meta=safe_file(env);off,on=env_plan(original)
-    need(all(v in [False,None] for v in initial["flags"]),"PREEXISTING_SOCIAL_FLAG")
+    need(all(v is False or v is None for v in initial["flags"]),"PREEXISTING_SOCIAL_FLAG")
     work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-smm4-",dir="/var/backups"));work.chmod(0o700)
     out("REPORT="+str(work))
     staged={};old={};metadata={};created=[];installed=[];env_changed=False;migration_started=False
