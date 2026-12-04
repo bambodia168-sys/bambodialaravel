@@ -59,7 +59,8 @@ def write(p,data,meta=None):
         if os.path.lexists(tmp): os.unlink(tmp)
 def mkdirs(p,created):
     if p.exists(): safe_dir(p);return
-    mkdirs(p.parent,created);p.mkdir(mode=0o755);created.append(p);safe_dir(p)
+    mkdirs(p.parent,created);p.mkdir(mode=0o700);created.append(p)
+    os.chmod(p,0o755,follow_symlinks=False);safe_dir(p)
 def reconcile_console(live,base,new):
     # The accepted console change is append-only. Preserve every existing byte,
     # including newer invoice worker registrations. No textual conflict override.

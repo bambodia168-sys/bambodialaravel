@@ -129,6 +129,56 @@ def runtime():
     need(not os.path.lexists(SITE/"bootstrap/cache/config.php") and not list((SITE/"bootstrap/cache").glob("routes*.php")),"CONFIG_OR_ROUTE_CACHE_PRESENT")
     need(blob(get(SITE/MCP))==MCP_BLOB,"ACCEPTED_MCP_CONTROLLER_DRIFT")
     out("RUNTIME_TARGET_AND_MCP_CONTROLLER=PASS")
+SOURCE_DIRECTORY_PINS=json.loads(r'''[{"path":"app/Support/SocialMedia/PageAuthorization.php","base":null,"candidate":"15939b9c14f453b9224015d838404d56f7ac4839"},{"path":"app/Support/SocialMedia/ProviderPublisher.php","base":null,"candidate":"50e21a59e7e2be7f6a5c5f87aae7a336cdacec86"},{"path":"app/Support/SocialMedia/PublicationBatch.php","base":null,"candidate":"89cc22cead0d8e4821d00e56e3022f0b525b5006"},{"path":"app/Support/SocialMedia/PublicationWorker.php","base":null,"candidate":"2328ca0591d4200d6f5471a71c71e4f11b4db5c0"},{"path":"app/Support/SocialMedia/VideoPublisher.php","base":null,"candidate":"a6fad2b789ce81211393c0c16e0c1b2a44ed8ab3"},{"path":"resources/views/dashboard/social-media/compose.blade.php","base":null,"candidate":"1df4d29188543216128bff9d0e513da454802545"},{"path":"resources/views/dashboard/social-media/form.blade.php","base":null,"candidate":"6b99925ea5da57d445f851e247e800ca4c56263f"},{"path":"resources/views/dashboard/social-media/media.blade.php","base":null,"candidate":"f487344874423daebdcbe4f438f7a5d78fd241a3"},{"path":"resources/views/dashboard/social-media/overview.blade.php","base":null,"candidate":"367b0e3698bb424ea364cfb5cb17f4ccc5ed8a2b"},{"path":"resources/views/dashboard/social-media/pages.blade.php","base":null,"candidate":"1ec69951746ffafef690f94354f2cb1122652fac"},{"path":"resources/views/dashboard/social-media/posts.blade.php","base":null,"candidate":"65e3f4f4a5f3f08dfd3be941e0d709c305f836e8"},{"path":"resources/views/dashboard/social-media/preview.blade.php","base":null,"candidate":"805569326c309a897e51153b03c5f73b7600e8ad"},{"path":"resources/views/dashboard/social-media/select-pages.blade.php","base":null,"candidate":"7b6cbee5060d262a08d9b14d7d657b66f052b28e"},{"path":"resources/views/dashboard/social-media/styles.blade.php","base":null,"candidate":"d5b5aa58c4f24fa6c5fc0b7577711cb75c199efa"},{"path":"resources/views/dashboard/social-media/table.blade.php","base":null,"candidate":"d9314883e43b2c5b2ddc29552d66ab0dd3532a54"}]''')
+def repair_source_directories(apply,work):
+    # Original installer ran under umask 077. mkdir(0755) therefore created
+    # 0700 directories even though source files were explicitly chmod'ed 0644.
+    # Only the two newly introduced, fingerprint-verified source directories
+    # are eligible. Never change storage, .env, private media or ancestors.
+    groups={}
+    for row in SOURCE_DIRECTORY_PINS:
+        groups.setdefault(str(pathlib.Path(row["path"]).parent),[]).append(row)
+    need(set(groups)=={"app/Support/SocialMedia","resources/views/dashboard/social-media"},"DIRECTORY_SCOPE")
+    current_pins={r["path"]:r["candidate"] for r in ROWS}
+    plan=[]
+    for name,entries in sorted(groups.items()):
+        directory=SITE/name
+        safe_dir(directory)
+        st=directory.lstat()
+        mode=stat.S_IMODE(st.st_mode)
+        need(st.st_uid==0 and st.st_gid==0 and mode in (0o700,0o755) and not os.listxattr(directory,follow_symlinks=False),"DIRECTORY_METADATA_REVIEW="+name)
+        need(set(x.name for x in directory.iterdir())=={pathlib.Path(x["path"]).name for x in entries},"DIRECTORY_CONTENT_REVIEW="+name)
+        for row in entries:
+            file=SITE/row["path"]
+            file_st=safe_file(file)
+            need(file_st.st_uid==0 and file_st.st_gid==0 and stat.S_IMODE(file_st.st_mode)==0o644,"SOURCE_FILE_METADATA_REVIEW="+row["path"])
+            need(blob(get(file)) in (row["candidate"],current_pins.get(row["path"])),"SOURCE_FILE_DRIFT="+row["path"])
+        plan.append((name,directory,mode,entries))
+        out("SOURCE_DIRECTORY_MODE="+name+" "+format(mode,"04o"))
+    (work/"source-directory-permissions.json").write_text(json.dumps([{"path":n,"before":format(m,"04o"),"after":"0755"} for n,d,m,e in plan],indent=2)+"\n")
+    if not apply and any(mode!=0o755 for name,directory,mode,entries in plan):
+        out("PREFLIGHT_ONLY=PASS; SOURCE_DIRECTORY_REPAIR_REQUIRED")
+        return False
+    repaired=[]
+    try:
+        for name,directory,mode,entries in plan:
+            if mode!=0o755:
+                need(stat.S_IMODE(directory.lstat().st_mode)==mode,"DIRECTORY_MODE_DRIFT="+name)
+                os.chmod(directory,0o755,follow_symlinks=False)
+                repaired.append((directory,mode))
+                syncdir(directory.parent)
+            for row in entries:
+                command(["runuser","-u",ACTOR,"--","/usr/bin/test","-r",str(SITE/row["path"])],"RUNTIME_SOURCE_READ="+row["path"])
+        out("SOURCE_DIRECTORY_ACCESS=PASS; FILES_READABLE=15; DIRECTORIES_REPAIRED="+str(len(repaired)))
+    except BaseException:
+        for directory,mode in reversed(repaired):
+            os.chmod(directory,mode,follow_symlinks=False)
+        out("DIRECTORY_PERMISSION_RECOVERY=PASS")
+        raise
+    # Retain the independently verified repair even if the optional UI update
+    # subsequently fails. The original preview needs these same directories.
+    return True
+
 def compile_blade(name,data,work):
     # No dependence on register_argc_argv or a relative source filename.
     # Python already verified each live regular file and its pinned bytes.
@@ -182,7 +232,7 @@ try {
     need(set(probe)=={"base_matches","php_is_file","php_readable"} and all(isinstance(v,bool) for v in probe.values()),"BLADE_PATH_PROBE_INVALID="+name)
     out("BLADE_PATH_PROBE "+name+" "+json.dumps(probe,sort_keys=True,separators=(",",":")))
     if not probe["base_matches"] or not probe["php_is_file"] or not probe["php_readable"]:
-        out("CLI_TEMPLATE_PATH_PROBE_REVIEW="+name+"; AUTHENTICATED_HTTP_CHECK_REQUIRED")
+        raise Block("PHP_TEMPLATE_PATH_REVIEW="+name)
     out("BLADE_TEMPLATE=PASS "+name)
 
 def main():
@@ -211,6 +261,7 @@ def main():
         if not name.endswith(".blade.php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
     (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"files":[{"path":k,"before":sha(old[k]),"after":sha(v)} for k,v in new.items()],"env_sha256":sha(env),"console_sha256":sha(console),"routes_sha256":sha(routes)},indent=2)+"\n")
     out("PINNED_RUNTIME_FILES=8; PHP_SYNTAX=PASS")
+    if not repair_source_directories(a.apply,work):return
     for name,data in new.items():
         if name.endswith(".blade.php"):compile_blade(name,data,work)
     out("BLADE_PREFLIGHT_COMPILATION=PASS")
