@@ -96,12 +96,10 @@ final class SocialMediaAttachmentController extends Controller
             $locked=$this->draft($post,$version);
             $item=$locked->attachments()->whereKey($attachment->id)->firstOrFail();
             // Never delete shared originals or any snapshot referenced by another draft.
-            $path=$item->path;$item->delete();
+            $item->delete();
             $locked->increment('version');
             AuditEvent::record('social_media.attachment.removed',$request->user(),$request);
-            DB::afterCommit(function()use($path){
-                if(str_starts_with($path,'social-media/snapshots/')&&!SocialMediaAttachment::query()->where('disk','local')->where('path',$path)->exists())Storage::disk('local')->delete($path);
-            });
+            // Retain the private snapshot; concurrent duplicate operations may reference it.
         });
         return back()->with('status','Attachment removed.');
     }

@@ -31,6 +31,7 @@ final class PublicationWorker
                 return [$row,$post,null,false];
             }
             $wasProcessing=$row->status==='processing';
+            if($wasProcessing&&$row->updated_at->gt(now()->subMinute()))return null;
             $row->update(['status'=>'publishing','claimed_at'=>now()]);
             return [$row,$post,$page,$wasProcessing];
         },3);

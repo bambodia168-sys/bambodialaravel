@@ -117,14 +117,9 @@ class SocialMediaController extends Controller
         DB::transaction(function() use($request,$post,$version){
             $locked=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
             abort_unless($locked->status==='draft' && !$locked->publications()->exists() && $locked->version===(int)$version,409,'Only unchanged unpublished drafts can be deleted.');
-            $paths=$locked->attachments()->where('disk','local')->pluck('path')->all();
             $locked->attachments()->delete();
             $locked->delete();
-            DB::afterCommit(function()use($paths){
-                foreach($paths as $path){
-                    if(str_starts_with($path,'social-media/snapshots/')&&!SocialMediaAttachment::query()->where('disk','local')->where('path',$path)->exists())Storage::disk('local')->delete($path);
-                }
-            });
+            // Private snapshots are retained for a reference-safe maintenance policy.
             AuditEvent::record('social_media.draft.deleted',$request->user(),$request);
         });
         return redirect()->route('dashboard.social-media.posts')->with('status','Draft deleted.');

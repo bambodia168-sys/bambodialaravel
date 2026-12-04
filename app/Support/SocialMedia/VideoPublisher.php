@@ -32,7 +32,7 @@ final class VideoPublisher extends ProviderPublisher
     }
     public function start(SocialMediaPost $post,SocialMediaPage $page,SocialMediaPublication $row): array
     {
-        if(config('social_media.video_enabled')!==true)return $this->result('failed','video_disabled');
+        if(config('social_media.enabled')!==true||config('social_media.live_publishing_enabled')!==true||config('social_media.video_enabled')!==true)return $this->result('failed','video_disabled');
         $item=$post->attachments()->sole();
         try{$file=$this->validatedFile($item);}catch(\Throwable){return $this->result('failed','video_validation_rejected');}
         $id=$this->id($page->provider_page_id);
@@ -78,6 +78,7 @@ final class VideoPublisher extends ProviderPublisher
     }
     public function advance(SocialMediaPost $post,SocialMediaPage $page,SocialMediaPublication $row): array
     {
+        if(config('social_media.enabled')!==true||config('social_media.live_publishing_enabled')!==true||config('social_media.video_enabled')!==true)return $this->result('processing','video_paused');
         $state=$row->processing_state??[];$video=$row->provider_video_id;
         if(time()-(int)($state['started']??0)>86400)return $this->result('unconfirmed','processing_timeout');
         if($page->provider==='facebook'&&($state['stage']??null)==='facebook_wait'&&preg_match('/^[0-9]{1,30}$/D',(string)$video)){
