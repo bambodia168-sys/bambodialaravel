@@ -5,7 +5,9 @@
 <div class="page-intro"><div><h1>Connected Pages</h1><p>Facebook Pages and LinkedIn Organization Pages only.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.overview') }}">Overview</a></div>
 <section class="panel smm-panel"><h2>Page connections</h2>
 @if($errors->any())<div class="notice error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-@php($canPublish = \App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish'))
+@php
+ $canPublish = \App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
+@endphp
 <div class="smm-connection-grid">
 @foreach(['facebook'=>'Facebook Page','linkedin'=>'LinkedIn Organization Page'] as $provider=>$label)
 @php
