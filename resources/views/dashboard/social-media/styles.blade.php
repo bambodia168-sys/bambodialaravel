@@ -23,5 +23,22 @@
 .smm-attachment-grid img,.smm-attachment-grid video{width:100%;height:100px;object-fit:contain;background:var(--surface-2);border:1px solid var(--line);border-radius:8px}
 .smm-provider{display:flex;align-items:center;gap:8px}
 @media(max-width:480px){.smm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.smm-actions form{max-width:100%}}
+.smm-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:6px}
+.smm-toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:34px;padding:5px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.smm-toolbar button:hover:not(:disabled){background:var(--surface);border-color:var(--line)}.smm-toolbar button:disabled{opacity:.4;cursor:default}
+.smm-toolbar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smm-form textarea:focus-visible,.smm-filter input:focus-visible,.smm-filter select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smm-filter,.smm-editor-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.smm-filter input,.smm-filter select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px;min-width:0;font:inherit;max-width:100%}
+.smm-filter input{flex:1;min-width:min(180px,100%)}
+.smm-picker{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)}
+.smm-picker[hidden],.smm-editor-tools[hidden]{display:none}
+.smm-picker-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.smm-listing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:14px 0}
+.smm-listing-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0;background:var(--surface)}
+.smm-listing-card>img,.smm-listing-placeholder{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--surface-2);display:grid;place-items:center}
+.smm-listing-info{padding:12px;overflow-wrap:anywhere}.smm-listing-info h2{margin:6px 0}.smm-listing-info p{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.smm-listing-selected{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2)}
+.smm-grid{align-items:start}
 </style>
 @if(session('status'))<div class="notice success" role="status">{{ session('status') }}</div>@endif

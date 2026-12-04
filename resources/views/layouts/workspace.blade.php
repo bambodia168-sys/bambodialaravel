@@ -134,6 +134,7 @@
         ['route'=>'dashboard.social-media.overview','label'=>'Overview','icon'=>'share-2'],
         ['route'=>'dashboard.social-media.create','label'=>'Create Post','icon'=>'edit'],
         ['route'=>'dashboard.social-media.posts','label'=>'All Posts','icon'=>'history'],
+        ['route'=>'dashboard.social-media.listings','label'=>'Listings','icon'=>'package'],
         ['route'=>'dashboard.social-media.pages','label'=>'Connected Pages','icon'=>'link'],
       ]];
     }

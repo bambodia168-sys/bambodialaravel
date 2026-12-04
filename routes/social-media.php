@@ -10,6 +10,8 @@ Route::prefix('social-media')->name('dashboard.social-media.')
     ->middleware(['role:super_admin,admin','capability:social_media_manager'])
     ->group(function (): void {
         Route::get('/', [SocialMediaController::class,'overview'])->name('overview');
+        Route::get('/listings', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'index'])->name('listings');
+        Route::get('/listings/search', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'search'])->middleware('throttle:60,1')->name('listings.search');
         Route::get('/create', [SocialMediaController::class,'create'])->name('create');
         Route::get('/posts', [SocialMediaController::class,'index'])->name('posts');
         Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {

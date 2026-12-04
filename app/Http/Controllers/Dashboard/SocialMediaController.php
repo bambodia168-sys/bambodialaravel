@@ -26,10 +26,16 @@ class SocialMediaController extends Controller
         $pages=$this->connected();
         return view('dashboard.social-media.overview',compact('counts','posts','pages'));
     }
-    public function create()
+    public function create(Request $request, \App\Support\SocialMedia\ListingContent $catalog)
     {
         $this->enabled();
-        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected()]);
+        $data=$request->validate(['listing_type'=>'nullable|in:product,project,freelance,service,job','listing_id'=>'nullable|regex:/^[0-9]{9}$/D']);
+        $listing=null;
+        if(isset($data['listing_type'])||isset($data['listing_id'])){
+            abort_unless(isset($data['listing_type'],$data['listing_id']),422);
+            $listing=$catalog->find($data['listing_type'],$data['listing_id']);
+        }
+        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']);
     }
     public function index(Request $request)
     {
