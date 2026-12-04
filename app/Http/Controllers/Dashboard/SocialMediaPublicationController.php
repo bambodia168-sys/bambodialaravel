@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\{AuditEvent,SocialMediaPage,SocialMediaPost,SocialMediaPublication};
-use App\Support\SocialMedia\{PublicationBatch,ProviderPublisher};
+use App\Support\SocialMedia\{PublicationBatch,ProviderPublisher,VideoPublisher};
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -27,13 +27,13 @@ final class SocialMediaPublicationController extends Controller
         $batch->change($request,$post,true);
         return back()->with('status','Publication cancelled.');
     }
-    public function check(Request $request,SocialMediaPost $post,SocialMediaPublication $publication,PublicationBatch $batch,ProviderPublisher $provider)
+    public function check(Request $request,SocialMediaPost $post,SocialMediaPublication $publication,PublicationBatch $batch,ProviderPublisher $provider,VideoPublisher $video)
     {
         abort_unless(config('social_media.enabled')===true&&$publication->post_id===$post->id,404);
         abort_unless($batch->allowed($request->user()),403);
         $page=SocialMediaPage::connected()->find($publication->page_id);
-        if(!$page||!$publication->provider_post_id)return back()->with('status','No verified provider identifier available. Do not resend an unconfirmed post.');
-        try{$verified=$provider->check($page,$publication->provider_post_id);}catch(Throwable){$verified=false;}
+        if(!$page||(!$publication->provider_post_id&&!$publication->provider_video_id))return back()->with('status','No verified provider identifier available. Do not resend an unconfirmed post.');
+        try{$verified=$publication->provider_post_id?$provider->check($page,$publication->provider_post_id):$video->checkVideo($page,$publication->provider_video_id);}catch(Throwable){$verified=false;}
         if($verified)SocialMediaPublication::whereKey($publication->id)->where('status','unconfirmed')->update(['status'=>'published','published_at'=>now(),'result_code'=>'provider_verified']);
         $batch->refresh($post->id);
         AuditEvent::record('social_media.publication.checked',$request->user(),$request);

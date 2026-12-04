@@ -7,7 +7,7 @@ use Throwable;
 
 final class PublicationWorker
 {
-    public function __construct(private PublicationBatch $batch,private ProviderPublisher $provider){}
+    public function __construct(private PublicationBatch $batch,private ProviderPublisher $provider,private VideoPublisher $video){}
     public function runOne(): string
     {
         if(config('social_media.enabled')!==true||config('social_media.live_publishing_enabled')!==true)return 'disabled';
@@ -18,31 +18,38 @@ final class PublicationWorker
             $this->batch->refresh($stale->post_id);
             return 'unconfirmed';
         }
-        $id=SocialMediaPublication::where('status','scheduled')->where('scheduled_at','<=',now())->when(config('social_media.scheduled_publishing_enabled')!==true,fn($q)=>$q->where('mode','now'))->orderBy('scheduled_at')->orderBy('id')->value('id');
+        $id=SocialMediaPublication::whereIn('status',['scheduled','processing'])->where('scheduled_at','<=',now())->where(fn($q)=>$q->where('status','scheduled')->orWhere('updated_at','<=',now()->subMinute()))->when(config('social_media.scheduled_publishing_enabled')!==true,fn($q)=>$q->where('mode','now'))->orderBy('scheduled_at')->orderBy('id')->value('id');
         if(!$id)return 'idle';
         $claim=DB::transaction(function()use($id){
             $candidate=SocialMediaPublication::findOrFail($id);
             $post=SocialMediaPost::lockForUpdate()->findOrFail($candidate->post_id);
             $row=SocialMediaPublication::lockForUpdate()->findOrFail($id);
-            if($row->status!=='scheduled'||$row->claimed_at||$row->scheduled_at->gt(now())||($row->mode==='scheduled'&&config('social_media.scheduled_publishing_enabled')!==true))return null;
+            if(!in_array($row->status,['scheduled','processing'],true)||($row->status==='scheduled'&&$row->claimed_at)||$row->scheduled_at->gt(now())||($row->mode==='scheduled'&&config('social_media.scheduled_publishing_enabled')!==true))return null;
             $page=SocialMediaPage::connected()->whereKey($row->page_id)->lockForUpdate()->first();
             if(!$page||!$this->batch->allowed(User::find($row->approved_by))||!$this->batch->allowed(User::find($page->connected_by))||!hash_equals($row->approval_hash,$this->batch->fingerprint($post))){
                 $row->update(['status'=>'failed','result_code'=>'approval_or_permission_changed']);
-                return [$row,$post,null];
+                return [$row,$post,null,false];
             }
+            $wasProcessing=$row->status==='processing';
             $row->update(['status'=>'publishing','claimed_at'=>now()]);
-            return [$row,$post,$page];
+            return [$row,$post,$page,$wasProcessing];
         },3);
         if(!$claim)return 'idle';
-        [$row,$post,$page]=$claim;
+        [$row,$post,$page,$wasProcessing]=$claim;
         if(!$page){$this->batch->refresh($post->id);return 'failed';}
         try{
-            $result=$this->provider->publish($post,$page);
+            if($wasProcessing)$result=$this->video->advance($post,$page,$row);
+            elseif($post->attachments()->where('mime','video/mp4')->exists())$result=$this->video->start($post,$page,$row);
+            else $result=$this->provider->publish($post,$page);
         }catch(Throwable){
             // Never expose exception text, request URL, credentials or provider payload.
             $result=['status'=>'unconfirmed','code'=>'request_interrupted'];
         }
-        SocialMediaPublication::whereKey($row->id)->where('status','publishing')->update(['status'=>$result['status'],'provider_post_id'=>$result['id']??null,'result_code'=>$result['code'],'published_at'=>$result['status']==='published'?now():null]);
+        DB::transaction(function()use($row,$result){
+            $locked=SocialMediaPublication::lockForUpdate()->findOrFail($row->id);
+            if($locked->status!=='publishing')return;
+            $locked->update(['status'=>$result['status'],'provider_post_id'=>$result['id']??$locked->provider_post_id,'provider_video_id'=>$result['video_id']??$locked->provider_video_id,'processing_state'=>$result['state']??$locked->processing_state,'result_code'=>$result['code'],'published_at'=>$result['status']==='published'?now():null]);
+        });
         $this->batch->refresh($post->id);
         return $result['status'];
     }

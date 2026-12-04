@@ -1,29 +1,29 @@
 <?php
 namespace App\Support\SocialMedia;
 
-use App\Models\{SocialMediaPage,SocialMediaPost};
+use App\Models\{SocialMediaPage,SocialMediaPost,SocialMediaPublication};
 use Illuminate\Support\Facades\{Http,Storage};
 use RuntimeException;
 
 /** No retry on public POST. Never use provider-supplied arbitrary redirect URLs. */
 class ProviderPublisher
 {
-    public function __construct(private PageAuthorization $authorization){}
-    private function http()
+    public function __construct(protected PageAuthorization $authorization){}
+    protected function http()
     {
         return Http::acceptJson()->connectTimeout(5)->timeout(45)->withOptions(['allow_redirects'=>false]);
     }
-    private function linkedin(SocialMediaPage $page)
+    protected function linkedin(SocialMediaPage $page)
     {
         $c=$this->authorization->settings('linkedin');
         return $this->http()->withToken($page->access_token)->withHeaders(['LinkedIn-Version'=>$c['version'],'X-Restli-Protocol-Version'=>'2.0.0']);
     }
-    private function facebook(SocialMediaPage $page): string
+    protected function facebook(SocialMediaPage $page): string
     {
         $c=$this->authorization->settings('facebook');
         return 'https://graph.facebook.com/'.$c['version'];
     }
-    private function id(string $id): string
+    protected function id(string $id): string
     {
         if(!preg_match('/^[0-9]{1,30}$/D',$id))throw new RuntimeException('Invalid destination identifier.');
         return $id;
@@ -60,7 +60,7 @@ class ProviderPublisher
             if($media)$data['attached_media']=json_encode($media,JSON_THROW_ON_ERROR);
             $response=$http->asForm()->post($base.'/'.$id.'/feed',$data);
             $remote=(string)$response->json('id');
-            if($response->successful()&&preg_match('/^[0-9]+_[0-9]+$/D',$remote))return ['status'=>'published','id'=>$remote,'code'=>'provider_acknowledged'];
+            if($response->successful()&&preg_match('/^'.preg_quote($id,'/').'_[0-9]+$/D',$remote))return ['status'=>'published','id'=>$remote,'code'=>'provider_acknowledged'];
             return ['status'=>'unconfirmed','code'=>'public_request_unconfirmed'];
         }
         if($page->provider!=='linkedin')throw new RuntimeException('Unknown provider.');
@@ -86,14 +86,14 @@ class ProviderPublisher
         if($response->status()===201&&preg_match('/^urn:li:(share|ugcPost):[0-9]+$/D',$remote))return ['status'=>'published','id'=>$remote,'code'=>'provider_acknowledged'];
         return ['status'=>'unconfirmed','code'=>'public_request_unconfirmed'];
     }
-    private function uploadUrl(string $url): bool
+    protected function uploadUrl(string $url): bool
     {
         $parts=parse_url($url);
-        return is_array($parts)&&($parts['scheme']??'')==='https'&&($parts['host']??'')==='www.linkedin.com'&&!isset($parts['user'],$parts['pass'])&&!isset($parts['port'])&&str_starts_with($parts['path']??'','/dms-uploads/');
+        return is_array($parts)&&($parts['scheme']??'')==='https'&&($parts['host']??'')==='www.linkedin.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])&&str_starts_with($parts['path']??'','/dms-uploads/');
     }
     public function check(SocialMediaPage $page,string $id): bool
     {
-        if($page->provider==='facebook'&&preg_match('/^[0-9]+_[0-9]+$/D',$id)){
+        if($page->provider==='facebook'&&preg_match('/^'.preg_quote($page->provider_page_id,'/').'_[0-9]+$/D',$id)){
             $r=$this->http()->withToken($page->access_token)->get($this->facebook($page).'/'.$id,['fields'=>'id,is_published']);
             return $r->successful()&&$r->json('id')===$id&&$r->json('is_published')===true;
         }

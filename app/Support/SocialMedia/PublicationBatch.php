@@ -40,8 +40,8 @@ final class PublicationBatch
             $pages=SocialMediaPage::connected()->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($pages->count()===count($ids),409,'A destination is no longer connected.');
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
-            // Fail closed until the asynchronous video adapter is accepted.
-            abort_if($locked->attachments()->where('mime','video/mp4')->exists(),422,'Video publishing is not enabled yet.');
+            // Video stays independently disabled pending provider and runtime acceptance.
+            abort_if($locked->attachments()->where('mime','video/mp4')->exists() && config('social_media.video_enabled')!==true,422,'Video publishing is not enabled yet.');
             $due=$this->due($data['mode'],$data['scheduled_at']??null);
             foreach($pages as $page){
                 abort_unless($this->allowed(User::find($page->connected_by)),409,'Page connection authorization must be renewed.');
@@ -67,7 +67,7 @@ final class PublicationBatch
         DB::transaction(function()use($request,$post,$cancel,$date){
             $locked=SocialMediaPost::lockForUpdate()->findOrFail($post->id);
             $rows=$locked->publications()->orderBy('id')->lockForUpdate()->get();
-            abort_unless($rows->isNotEmpty()&&$rows->every(fn($row)=>$row->status==='scheduled'&&$row->claimed_at===null),409,'Only unclaimed batches may be changed.');
+            abort_unless($rows->isNotEmpty()&&$rows->every(fn($row)=>($row->status==='scheduled'&&$row->claimed_at===null)||($cancel&&$row->status==='processing'&&($row->processing_state['stage']??null)==='linkedin_wait')),409,'Only unclaimed batches may be changed.');
             if(!$cancel){
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');

@@ -5,6 +5,7 @@ return [
     'live_publishing_enabled'=>env('SOCIAL_MEDIA_LIVE_PUBLISHING_ENABLED',false),
     'scheduled_publishing_enabled'=>env('SOCIAL_MEDIA_SCHEDULED_PUBLISHING_ENABLED',false),
     'timezone'=>'Asia/Phnom_Penh',
+    'video_enabled'=>env('SOCIAL_MEDIA_VIDEO_PUBLISHING_ENABLED',false),
     'video_max_kb'=>(int) env('SOCIAL_MEDIA_VIDEO_MAX_KB',102400),
     'facebook'=>[
         'client_id'=>env('SOCIAL_MEDIA_FACEBOOK_APP_ID'),
