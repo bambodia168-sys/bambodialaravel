@@ -4,6 +4,7 @@ use App\Http\Controllers\Dashboard\SocialMediaController;
 use App\Http\Controllers\Dashboard\SocialMediaConnectionController;
 use App\Http\Controllers\Dashboard\SocialMediaAttachmentController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Dashboard\SocialMediaPublicationController;
 
 Route::prefix('social-media')->name('dashboard.social-media.')
     ->middleware(['role:super_admin,admin','capability:social_media_manager'])
@@ -12,6 +13,10 @@ Route::prefix('social-media')->name('dashboard.social-media.')
         Route::get('/create', [SocialMediaController::class,'create'])->name('create');
         Route::get('/posts', [SocialMediaController::class,'index'])->name('posts');
         Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {
+            Route::post('/posts/{post}/confirm',[SocialMediaPublicationController::class,'confirm'])->whereNumber('post')->name('confirm');
+            Route::post('/posts/{post}/reschedule',[SocialMediaPublicationController::class,'reschedule'])->whereNumber('post')->name('reschedule');
+            Route::post('/posts/{post}/cancel',[SocialMediaPublicationController::class,'cancel'])->whereNumber('post')->name('cancel');
+            Route::post('/posts/{post}/publications/{publication}/check',[SocialMediaPublicationController::class,'check'])->whereNumber('post')->whereNumber('publication')->name('check');
             Route::post('/connect/{provider}',[SocialMediaConnectionController::class,'begin'])->whereIn('provider',['facebook','linkedin'])->block()->name('connect');
             Route::get('/connect/{provider}/callback',[SocialMediaConnectionController::class,'callback'])->whereIn('provider',['facebook','linkedin'])->block()->name('callback');
             Route::get('/select-pages',[SocialMediaConnectionController::class,'select'])->block()->name('select-pages');

@@ -56,7 +56,9 @@ class SocialMediaController extends Controller
         $this->enabled();
         $pages=SocialMediaPage::query()->whereIn('id',$post->page_ids??[])->select(['id','name','provider','verified_at','expires_at','disconnected_at'])->get();
         $attachments=$post->attachments()->orderBy('position')->get();
-        return view('dashboard.social-media.preview',compact('post','pages','attachments'));
+        $fingerprint=app(\App\Support\SocialMedia\PublicationBatch::class)->fingerprint($post);
+        $publications=$post->publications()->with('page:id,name,provider')->get();
+        return view('dashboard.social-media.preview',compact('post','pages','attachments','fingerprint','publications'));
     }
     private function data(Request $request): array
     {

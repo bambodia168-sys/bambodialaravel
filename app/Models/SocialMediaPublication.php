@@ -4,7 +4,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SocialMediaPublication extends Model
 {
-    protected $fillable=['post_id','page_id','approved_by','approval_hash','status','scheduled_at','claimed_at','published_at','provider_post_id','provider_video_id','processing_state','result_code'];
+    protected $fillable=['post_id','page_id','approved_by','approval_hash','status','scheduled_at','claimed_at','published_at','provider_post_id','provider_video_id','processing_state','result_code','mode'];
     protected $hidden=['processing_state','approval_hash'];
     protected function casts(): array
     {
