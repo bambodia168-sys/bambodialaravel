@@ -11,5 +11,5 @@
  @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
  </fieldset>
  <div class="smm-actions"><button class="btn primary" type="submit">Save draft</button><a class="btn subtle" href="{{ route('dashboard.social-media.pages') }}">Connected Pages</a></div>
- <p class="text-muted">Development preview: drafts only. Media and provider publishing are not enabled yet.</p>
+ <p class="text-muted">Development preview: save your draft before attaching media and reviewing destinations. Live publishing is disabled.</p>
 </form>

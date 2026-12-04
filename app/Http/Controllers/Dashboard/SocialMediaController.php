@@ -2,9 +2,9 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AuditEvent,SocialMediaPage,SocialMediaPost};
+use App\Models\{AuditEvent,SocialMediaAttachment,SocialMediaPage,SocialMediaPost};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB,Storage};
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -114,8 +114,15 @@ class SocialMediaController extends Controller
         $version=$request->validate(['version'=>'required|integer|min:1'])['version'];
         DB::transaction(function() use($request,$post,$version){
             $locked=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
-            abort_unless($locked->status==='draft' && !$locked->publications()->exists() && !$locked->attachments()->exists() && $locked->version===(int)$version,409,'Only unchanged unpublished drafts without retained media can be deleted.');
+            abort_unless($locked->status==='draft' && !$locked->publications()->exists() && $locked->version===(int)$version,409,'Only unchanged unpublished drafts can be deleted.');
+            $paths=$locked->attachments()->where('disk','local')->pluck('path')->all();
+            $locked->attachments()->delete();
             $locked->delete();
+            DB::afterCommit(function()use($paths){
+                foreach($paths as $path){
+                    if(str_starts_with($path,'social-media/snapshots/')&&!SocialMediaAttachment::query()->where('disk','local')->where('path',$path)->exists())Storage::disk('local')->delete($path);
+                }
+            });
             AuditEvent::record('social_media.draft.deleted',$request->user(),$request);
         });
         return redirect()->route('dashboard.social-media.posts')->with('status','Draft deleted.');

@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{AuditEvent,SocialMediaPage};
 use App\Support\SocialMedia\PageAuthorization;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\{Cache,Crypt,DB};
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -41,11 +41,13 @@ final class SocialMediaConnectionController extends Controller
         $state=$request->query('state');
         $code=$request->query('code');
         if(!is_array($pending)||$pending['actor']!==$request->user()->id||$pending['provider']!==$provider||$pending['expires']<time()||!is_string($state)||!hash_equals($pending['state'],$state)||!is_string($code)||$code===''||strlen($code)>8192)return $this->safeRedirect('Authorization expired or was rejected. Connect again.');
+        // Claim the state independently of session persistence before remote calls.
+        if(!Cache::add('social-media:oauth-used:'.hash('sha256',$state),true,now()->addMinutes(15)))return $this->safeRedirect('Authorization already used. Connect again.');
         try{
             $grant=$auth->exchange($provider,$code,$this->callbackUrl($provider));
             $pages=$auth->discover($provider,$grant['token'],$grant['expires']);
             // Encrypt before saving in session. Never serialize tokens to views.
-            $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode(['actor'=>$pending['actor'],'provider'=>$provider,'expires'=>min($pending['expires'],time()+300),'pages'=>$pages],JSON_THROW_ON_ERROR)));
+            $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode(['actor'=>$pending['actor'],'provider'=>$provider,'selection'=>bin2hex(random_bytes(32)),'expires'=>min($pending['expires'],time()+300),'pages'=>$pages],JSON_THROW_ON_ERROR)));
         }catch(Throwable){return $this->safeRedirect('Could not verify authorized Pages. Review provider configuration and permissions.');}
         return redirect()->route('dashboard.social-media.select-pages')->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
     }
@@ -56,6 +58,7 @@ final class SocialMediaConnectionController extends Controller
             $data=json_decode(Crypt::decryptString((string)$value),true,512,JSON_THROW_ON_ERROR);
         }catch(Throwable){abort(409,'Page selection expired. Connect again.');}
         abort_unless($data['actor']===$request->user()->id && $data['expires']>=time(),409,'Page selection expired. Connect again.');
+        if($consume)abort_unless(Cache::add('social-media:selection-used:'.hash('sha256',$data['selection']),true,now()->addMinutes(15)),409,'Page selection already used.');
         return $data;
     }
     public function select(Request $request)
