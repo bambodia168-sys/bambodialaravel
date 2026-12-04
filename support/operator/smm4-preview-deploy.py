@@ -60,7 +60,24 @@ def write(p,data,meta=None):
 def mkdirs(p,created):
     if p.exists(): safe_dir(p);return
     mkdirs(p.parent,created);p.mkdir(mode=0o755);created.append(p);safe_dir(p)
+def reconcile_console(live,base,new):
+    # The accepted console change is append-only. Preserve every existing byte,
+    # including newer invoice worker registrations. No textual conflict override.
+    need(new.startswith(base),"CONSOLE_DELTA_NOT_APPEND_ONLY")
+    suffix=new[len(base):]
+    need(suffix.startswith(b"\n\n// Use the existing Laravel scheduler; no additional cron entry.\n") and suffix.count(b"social-media:publish-due")==2 and suffix.endswith(b"->runInBackground();\n"),"CONSOLE_DELTA_UNEXPECTED")
+    need(live.startswith(b"<?php") and b"?>" not in live and b"\x00" not in live,"CONSOLE_PHP_BOUNDARY_REVIEW")
+    for facade in (b"use Illuminate\\Support\\Facades\\Artisan;",b"use Illuminate\\Support\\Facades\\Schedule;"):
+        need(live.count(facade)==1,"CONSOLE_FACADE_REVIEW")
+    if live.endswith(suffix) and live.count(b"social-media:publish-due")==2:
+        return live
+    need(b"social-media:publish-due" not in live and b"SocialMedia\\PublicationWorker" not in live,"CONSOLE_SOCIAL_REGISTRATION_ALREADY_PRESENT_REVIEW")
+    merged=live+suffix
+    need(merged[:len(live)]==live,"CONSOLE_EXISTING_BYTES_DRIFT")
+    out("CONSOLE_APPEND_ONLY_RECONCILIATION=PASS; EXISTING_BYTES_PRESERVED")
+    return merged
 def merge(live,base,new,work,path):
+    if path=="routes/console.php":return reconcile_console(live,base,new)
     if live==new:return live
     if live==base:return new
     # Only a conflict-free three-way merge is permitted for newer shared live source.
@@ -176,7 +193,12 @@ def main():
         if off!=original:write(env,off,meta);env_changed=True
         before=state()
         need(before["db"]==initial["db"] and before["flags"]==[False]*5 and not before["missing"] and before["mcp"] is True,"INSTALLED_GATE_OFF_CHECK")
-        out("GATE_OFF_ROUTES=PASS")
+        # Read-only command and schedule inventory; never run due tasks.
+        commands=json.loads(runphp(["artisan","list","--format=json","--no-ansi"],"CONSOLE_REGISTRATION"))
+        need(sum(x.get("name")=="social-media:publish-due" for x in commands.get("commands",[]))==1,"SOCIAL_COMMAND_REGISTRATION")
+        schedule=runphp(["artisan","schedule:list","--no-ansi"],"SCHEDULE_INVENTORY")
+        need(schedule.count(b"social-media:publish-due")==1,"SOCIAL_SCHEDULE_REGISTRATION")
+        out("GATE_OFF_ROUTES=PASS; SOCIAL_COMMAND_AND_SCHEDULE=PASS")
         migration_started=True
         for name in MIGRATIONS:
             runphp(["artisan","migrate","--path="+name,"--force","--no-interaction"],"SCOPED_MIGRATION="+name,180)
