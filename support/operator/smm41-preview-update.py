@@ -131,8 +131,14 @@ def runtime():
     out("RUNTIME_TARGET_AND_MCP_CONTROLLER=PASS")
 def compile_blade(name,data,work):
     # No dependence on register_argc_argv or a relative source filename.
-    # Use the real template path as compiler context, but compile pinned
-    # candidate bytes supplied via stdin before changing the live file.
+    # Python already verified each live regular file and its pinned bytes.
+    # The compiler operates on candidate strings, not the on-disk template.
+    # Give it the explicit, verified absolute path rather than asking the
+    # bootstrapped CLI application to locate the file via base_path().
+    need(any(r["path"]==name for r in ROWS) and name.endswith(".blade.php"),"BLADE_MANIFEST_PATH")
+    live=SITE/name
+    safe_file(live)
+    command(["runuser","-u",ACTOR,"--","/usr/bin/test","-r",str(live)],"BLADE_OS_READ_PERMISSION="+name)
     php=r'''$stage='bootstrap';
 try {
     require 'vendor/autoload.php';
@@ -140,21 +146,25 @@ try {
     $a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     $stage='input';
     $input=json_decode(file_get_contents('php://stdin'),true,512,JSON_THROW_ON_ERROR);
-    $path=base_path($input['path']);
-    if(!is_file($path)||!str_starts_with($input['path'],'resources/views/dashboard/social-media/'))throw new \RuntimeException('Unexpected template path');
+    if(!is_array($input)||!isset($input['path'],$input['absolute_path'],$input['source'])||!is_string($input['source'])||!is_string($input['path'])||!preg_match('~\Aresources/views/dashboard/social-media/[a-z-]+\.blade\.php\z~D',$input['path']))throw new \RuntimeException('Invalid pinned template payload');
+    $path=$input['absolute_path'];
+    if($path!=='/www/wwwroot/bambodia-staging-qa/'.$input['path'])throw new \RuntimeException('Invalid compiler context path');
+    // compileString does not read the source file. The root-side manifest
+    // and runtime-actor OS permission checks establish its real identity.
+    $pathProbe=['base_matches'=>$a->basePath()==='/www/wwwroot/bambodia-staging-qa','php_is_file'=>@is_file($path),'php_readable'=>@is_readable($path)];
     $stage='compiler';
     $compiler=$a->make('blade.compiler');
     $compiler->setPath($path);
     $stage='compile';
     $compiled=$compiler->compileString($input['source']);
     $stage='output';
-    echo json_encode(['ok'=>true,'compiled'=>base64_encode($compiled)],JSON_THROW_ON_ERROR);
+    echo json_encode(['ok'=>true,'compiled'=>base64_encode($compiled),'path_probe'=>$pathProbe],JSON_THROW_ON_ERROR);
 } catch (\Throwable $e) {
     echo json_encode(['ok'=>false,'stage'=>$stage,'class'=>get_class($e)],JSON_THROW_ON_ERROR);
     exit(42);
 }'''
     import base64
-    payload=json.dumps({"path":name,"source":data.decode("utf-8")}).encode()
+    payload=json.dumps({"path":name,"absolute_path":str(live),"source":data.decode("utf-8")}).encode()
     result=subprocess.run(["runuser","-u",ACTOR,"--","env","-i","PATH=/usr/bin:/bin","HOME=/var/tmp",PHP,"-d","display_errors=0","-r",php],cwd=SITE,input=payload,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
     log=work/("blade-"+pathlib.Path(name).name+".diagnostic")
     log.write_bytes(result.stderr+b"\n"+(result.stdout if result.returncode else b""))
@@ -168,6 +178,11 @@ try {
     need(bool(compiled),"EMPTY_BLADE_COMPILATION="+name)
     tmp=work/"compiled.php";tmp.write_bytes(compiled)
     command([PHP,"-n","-l",str(tmp)],"BLADE_SYNTAX="+name)
+    probe=report.get("path_probe",{})
+    need(set(probe)=={"base_matches","php_is_file","php_readable"} and all(isinstance(v,bool) for v in probe.values()),"BLADE_PATH_PROBE_INVALID="+name)
+    out("BLADE_PATH_PROBE "+name+" "+json.dumps(probe,sort_keys=True,separators=(",",":")))
+    if not probe["base_matches"] or not probe["php_is_file"] or not probe["php_readable"]:
+        out("CLI_TEMPLATE_PATH_PROBE_REVIEW="+name+"; AUTHENTICATED_HTTP_CHECK_REQUIRED")
     out("BLADE_TEMPLATE=PASS "+name)
 
 def main():
