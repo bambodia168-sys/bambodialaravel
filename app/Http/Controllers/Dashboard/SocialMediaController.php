@@ -49,7 +49,7 @@ class SocialMediaController extends Controller
     public function show(SocialMediaPost $post)
     {
         $this->enabled();
-        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected()]);
+        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected(),'attachments'=>$post->attachments()->orderBy('position')->get()]);
     }
     public function preview(SocialMediaPost $post)
     {

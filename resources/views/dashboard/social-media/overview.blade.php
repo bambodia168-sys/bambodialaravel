@@ -16,7 +16,7 @@
  @include('dashboard.social-media.form',['post'=>null])
  </section>
  <section class="panel smm-panel"><h2>Connected Pages</h2>
- @forelse($pages as $page)<p><strong>{{ ucfirst($page->provider) }}</strong> · {{ $page->name }}</p>
+ @forelse($pages as $page)<p class="smm-provider"><x-social-provider-icon :provider="$page->provider"/> <strong>{{ $page->name }}</strong> <span class="text-muted">{{ ucfirst($page->provider) }}</span></p>
  @empty<p class="text-muted">No connected Pages yet.</p>@endforelse
  <a class="btn subtle" href="{{ route('dashboard.social-media.pages') }}">Manage Pages</a></section>
 </div>

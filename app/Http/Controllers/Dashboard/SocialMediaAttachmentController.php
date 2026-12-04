@@ -75,7 +75,7 @@ final class SocialMediaAttachmentController extends Controller
             if($path&&!SocialMediaAttachment::query()->where('path',$path)->exists())Storage::disk('local')->delete($path);
             throw $e;
         }finally{fclose($temp);}
-        return redirect()->route('dashboard.social-media.media.index',$post)->with('status','Media attached.');
+        return redirect()->route($request->input('return_to')==='composer'?'dashboard.social-media.show':'dashboard.social-media.media.index',$post)->with('status','Media attached.');
     }
     public function preview(SocialMediaPost $post,SocialMediaAttachment $attachment)
     {
