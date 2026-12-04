@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Dashboard\SocialMediaController;
+use App\Http\Controllers\Dashboard\SocialMediaConnectionController;
+use App\Http\Controllers\Dashboard\SocialMediaAttachmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('social-media')->name('dashboard.social-media.')
@@ -9,6 +11,18 @@ Route::prefix('social-media')->name('dashboard.social-media.')
         Route::get('/', [SocialMediaController::class,'overview'])->name('overview');
         Route::get('/create', [SocialMediaController::class,'create'])->name('create');
         Route::get('/posts', [SocialMediaController::class,'index'])->name('posts');
+        Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {
+            Route::post('/connect/{provider}',[SocialMediaConnectionController::class,'begin'])->whereIn('provider',['facebook','linkedin'])->block()->name('connect');
+            Route::get('/connect/{provider}/callback',[SocialMediaConnectionController::class,'callback'])->whereIn('provider',['facebook','linkedin'])->block()->name('callback');
+            Route::get('/select-pages',[SocialMediaConnectionController::class,'select'])->block()->name('select-pages');
+            Route::post('/select-pages',[SocialMediaConnectionController::class,'save'])->block()->name('save-pages');
+            Route::post('/pages/{page}/disconnect',[SocialMediaConnectionController::class,'disconnect'])->whereNumber('page')->name('disconnect');
+        });
+        Route::get('/posts/{post}/media',[SocialMediaAttachmentController::class,'index'])->whereNumber('post')->name('media.index');
+        Route::post('/posts/{post}/media',[SocialMediaAttachmentController::class,'store'])->whereNumber('post')->middleware('throttle:12,1')->name('media.store');
+        Route::get('/posts/{post}/media/{attachment}',[SocialMediaAttachmentController::class,'preview'])->whereNumber('post')->whereNumber('attachment')->name('media.preview');
+        Route::delete('/posts/{post}/media/{attachment}',[SocialMediaAttachmentController::class,'destroy'])->whereNumber('post')->whereNumber('attachment')->middleware('throttle:12,1')->name('media.destroy');
+        Route::get('/posts/{post}/preview',[SocialMediaController::class,'preview'])->whereNumber('post')->name('preview');
         Route::get('/pages', [SocialMediaController::class,'pages'])->name('pages');
         Route::post('/posts', [SocialMediaController::class,'store'])->middleware('throttle:15,1')->name('store');
         Route::get('/posts/{post}', [SocialMediaController::class,'show'])->whereNumber('post')->name('show');

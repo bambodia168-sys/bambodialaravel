@@ -1,0 +1,94 @@
+<?php
+namespace App\Http\Controllers\Dashboard;
+
+use App\Http\Controllers\Controller;
+use App\Models\{AuditEvent,SocialMediaPage};
+use App\Support\SocialMedia\PageAuthorization;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+final class SocialMediaConnectionController extends Controller
+{
+    private function enabled(): void
+    {
+        abort_unless(config('social_media.enabled')===true && config('social_media.oauth_enabled')===true,404);
+    }
+    private function callbackUrl(string $provider): string
+    {
+        return rtrim(config('app.url'),'/').'/dashboard/social-media/connect/'.$provider.'/callback';
+    }
+    private function safeRedirect(string $message)
+    {
+        return redirect()->route('dashboard.social-media.pages')->with('status',$message)->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+    }
+    public function begin(Request $request,string $provider,PageAuthorization $auth)
+    {
+        $this->enabled();
+        $request->validate(['password'=>'required|current_password']);
+        $state=bin2hex(random_bytes(32));
+        try{$url=$auth->authorizeUrl($provider,$state,$this->callbackUrl($provider));}
+        catch(Throwable){return $this->safeRedirect('Provider configuration is incomplete.');}
+        $request->session()->forget('social_media_candidates');
+        $request->session()->put('social_media_oauth',['state'=>$state,'provider'=>$provider,'actor'=>$request->user()->id,'expires'=>time()+600]);
+        return redirect()->away($url)->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+    }
+    public function callback(Request $request,string $provider,PageAuthorization $auth)
+    {
+        $this->enabled();
+        $pending=$request->session()->pull('social_media_oauth');
+        $state=$request->query('state');
+        $code=$request->query('code');
+        if(!is_array($pending)||$pending['actor']!==$request->user()->id||$pending['provider']!==$provider||$pending['expires']<time()||!is_string($state)||!hash_equals($pending['state'],$state)||!is_string($code)||$code===''||strlen($code)>8192)return $this->safeRedirect('Authorization expired or was rejected. Connect again.');
+        try{
+            $grant=$auth->exchange($provider,$code,$this->callbackUrl($provider));
+            $pages=$auth->discover($provider,$grant['token'],$grant['expires']);
+            // Encrypt before saving in session. Never serialize tokens to views.
+            $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode(['actor'=>$pending['actor'],'provider'=>$provider,'expires'=>min($pending['expires'],time()+300),'pages'=>$pages],JSON_THROW_ON_ERROR)));
+        }catch(Throwable){return $this->safeRedirect('Could not verify authorized Pages. Review provider configuration and permissions.');}
+        return redirect()->route('dashboard.social-media.select-pages')->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+    }
+    private function candidates(Request $request,bool $consume=false): array
+    {
+        try{
+            $value=$consume?$request->session()->pull('social_media_candidates'):$request->session()->get('social_media_candidates');
+            $data=json_decode(Crypt::decryptString((string)$value),true,512,JSON_THROW_ON_ERROR);
+        }catch(Throwable){abort(409,'Page selection expired. Connect again.');}
+        abort_unless($data['actor']===$request->user()->id && $data['expires']>=time(),409,'Page selection expired. Connect again.');
+        return $data;
+    }
+    public function select(Request $request)
+    {
+        $this->enabled();
+        $data=$this->candidates($request);
+        $pages=array_map(fn($p)=>['id'=>$p['id'],'name'=>$p['name']],$data['pages']);
+        return response()->view('dashboard.social-media.select-pages',['pages'=>$pages,'provider'=>$data['provider']])->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+    }
+    public function save(Request $request)
+    {
+        $this->enabled();
+        $ids=$request->validate(['pages'=>'required|array|min:1|max:30','pages.*'=>'required|string|distinct|regex:/^[0-9]{1,30}$/D'])['pages'];
+        $data=$this->candidates($request,true);
+        $selected=collect($data['pages'])->whereInStrict('id',$ids);
+        if($selected->count()!==count($ids))throw ValidationException::withMessages(['pages'=>'Select authorized Pages only. Connect again.']);
+        DB::transaction(function()use($selected,$data,$request){
+            foreach($selected as $row){
+                SocialMediaPage::updateOrCreate(['provider'=>$data['provider'],'provider_page_id'=>$row['id']],['connected_by'=>$request->user()->id,'name'=>$row['name'],'access_token'=>$row['token'],'refresh_token'=>null,'expires_at'=>$row['expires'],'verified_at'=>now(),'disconnected_at'=>null]);
+                AuditEvent::record('social_media.page.connected',$request->user(),$request);
+            }
+        });
+        return $this->safeRedirect('Selected Pages connected.');
+    }
+    public function disconnect(Request $request,SocialMediaPage $page)
+    {
+        abort_unless(config('social_media.enabled')===true,404);
+        $request->validate(['password'=>'required|current_password']);
+        DB::transaction(function()use($request,$page){
+            $locked=SocialMediaPage::query()->lockForUpdate()->findOrFail($page->id);
+            $locked->update(['access_token'=>null,'refresh_token'=>null,'disconnected_at'=>now()]);
+            AuditEvent::record('social_media.page.disconnected',$request->user(),$request);
+        });
+        return $this->safeRedirect('Page disconnected.');
+    }
+}

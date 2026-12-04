@@ -11,6 +11,8 @@
  @endif
  @if($post)
  <div class="smm-actions">
+ <a class="btn subtle" href="{{ route('dashboard.social-media.media.index',$post) }}">Attachments</a>
+ <a class="btn subtle" href="{{ route('dashboard.social-media.preview',$post) }}">Preview</a>
  <form method="post" action="{{ route('dashboard.social-media.duplicate',$post) }}">@csrf<button class="btn subtle" type="submit">Duplicate as draft</button></form>
  @if($post->status==='draft')<form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle" type="submit">Delete draft</button></form>@endif
  </div>

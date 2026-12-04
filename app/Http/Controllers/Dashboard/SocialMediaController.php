@@ -51,6 +51,13 @@ class SocialMediaController extends Controller
         $this->enabled();
         return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected()]);
     }
+    public function preview(SocialMediaPost $post)
+    {
+        $this->enabled();
+        $pages=SocialMediaPage::query()->whereIn('id',$post->page_ids??[])->select(['id','name','provider','verified_at','expires_at','disconnected_at'])->get();
+        $attachments=$post->attachments()->orderBy('position')->get();
+        return view('dashboard.social-media.preview',compact('post','pages','attachments'));
+    }
     private function data(Request $request): array
     {
         $data=$request->validate(['body'=>['required','string','max:3000'],'page_ids'=>['nullable','array','max:30'],'page_ids.*'=>['integer','distinct','min:1']]);
@@ -90,10 +97,12 @@ class SocialMediaController extends Controller
         $this->enabled();
         $copy=DB::transaction(function() use($request,$post){
             $source=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
-            // Media-bearing duplication is enabled with the snapshot service, not silently lost.
-            abort_if($source->attachments()->exists(),409,'Media duplication is not available in this development phase.');
+
             $ids=SocialMediaPage::connected()->whereIn('id',$source->page_ids??[])->pluck('id')->map(fn($id)=>(int)$id)->all();
             $copy=SocialMediaPost::create(['body'=>$source->body,'page_ids'=>$ids,'created_by'=>$request->user()->id,'version'=>1,'status'=>'draft']);
+            foreach($source->attachments()->get() as $attachment){
+                $copy->attachments()->create($attachment->only(['media_asset_id','disk','path','mime','bytes','sha256','position']));
+            }
             AuditEvent::record('social_media.draft.duplicated',$request->user(),$request);
             return $copy;
         });
