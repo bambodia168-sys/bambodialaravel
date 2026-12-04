@@ -1,7 +1,8 @@
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-<form class="smm-form" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
+<form class="smm-form smm-composer" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
  @csrf
  @if($post) @method('PATCH') <input type="hidden" name="version" value="{{ $post->version }}"> @endif
+ <div class="smm-editor-column">
  <label for="smm-body">Post content</label>
 @if(!empty($listing))<div class="smm-listing-selected"><strong>{{ $listing['title'] }}</strong><small>{{ $listing['type_label'] }} · {{ $listing['public_id'] }}</small><a href="{{ $listing['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a></div>@endif
 <div class="smm-toolbar" role="group" aria-label="Post text editor toolbar">
@@ -20,14 +21,22 @@
  <textarea id="smm-body" name="body" maxlength="3000" aria-describedby="smm-counter" required placeholder="Write your post, including any website link…" oninput="document.getElementById('smm-counter').textContent=Array.from(this.value).length+' / 3000'">{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</textarea>
  <small class="text-muted">Social posts use plain text. Emphasis uses optional Unicode characters; appearance and accessibility vary by platform.</small>
  <small id="smm-counter" class="text-muted">{{ mb_strlen(old('body',$post?->body ?? ($initialBody ?? ''))) }} / 3000</small>
- <fieldset class="smm-pages"><legend>Destination Pages</legend>
- @forelse($pages as $page)
- <label class="smm-page-row"><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->provider"/> {{ $page->name }} <span class="text-muted">({{ ucfirst($page->provider) }})</span></label>
- @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
- </fieldset>
- <div class="smm-actions"><button class="btn primary" type="submit">Save draft</button><a class="btn subtle" href="{{ route('dashboard.social-media.pages') }}">Connected Pages</a></div>
- <p class="text-muted">{{ $post ? 'Save any content changes before attaching media or reviewing the saved post.' : 'Save your draft to add photos or video and review destinations.' }}</p>
+ <div class="smm-actions"><button class="btn primary" type="submit">Save draft</button></div>
+ <p class="text-muted">{{ $post ? 'Save content changes before attaching media or reviewing the saved post.' : 'Save your draft to attach media in this builder.' }}</p>
  @unless(config('social_media.live_publishing_enabled'))<small class="text-muted">Preview mode: live publishing is disabled.</small>@endunless
+ </div>
+ <aside class="smm-destinations" aria-label="Destination Pages">
+ <fieldset class="smm-pages"><legend>Destination Pages</legend>
+ @if($pages->isNotEmpty())<label for="smm-page-filter" class="sr-only">Search destination Pages</label><input id="smm-page-filter" data-smm-page-filter type="search" placeholder="Search Pages" autocomplete="off"><small class="text-muted">Select up to 30 connected Pages.</small>@endif
+ <div class="smm-page-list">
+ @forelse($pages as $page)
+ <label class="smm-page-row" data-smm-destination><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->provider"/> {{ $page->name }} <span class="text-muted">({{ ucfirst($page->provider) }})</span></label>
+ @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
+ </div>
+ <p class="text-muted" data-smm-no-destinations hidden>No matching Pages.</p>
+ <a class="btn subtle" href="{{ route('dashboard.social-media.pages') }}">Connected Pages</a>
+ </fieldset>
+ </aside>
 </form>
 
 @once<script src="{{ asset('js/social-media-composer.js') }}" defer></script>@endonce

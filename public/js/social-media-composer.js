@@ -83,3 +83,21 @@ panel.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){
 prev.addEventListener('click',()=>search(page-1));next.addEventListener('click',()=>search(page+1));
 refresh();
 })();
+
+// Filter destinations visually; hidden selections remain checked and submitted.
+(function () {
+    function initDestinationFilter() {
+        document.querySelectorAll('[data-smm-page-filter]').forEach(function (input) {
+            const form=input.closest('form');
+            if (!form) return;
+            const rows=Array.from(form.querySelectorAll('[data-smm-destination]'));
+            const empty=form.querySelector('[data-smm-no-destinations]');
+            input.addEventListener('input',function () {
+                const query=input.value.trim().toLocaleLowerCase();
+                rows.forEach(function (row) {row.hidden=!row.textContent.toLocaleLowerCase().includes(query);});
+                if(empty) empty.hidden=rows.some(function(row){return !row.hidden;});
+            });
+        });
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initDestinationFilter);else initDestinationFilter();
+})();

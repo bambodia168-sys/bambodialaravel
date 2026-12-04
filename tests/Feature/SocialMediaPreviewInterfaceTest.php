@@ -19,10 +19,10 @@ class SocialMediaPreviewInterfaceTest extends TestCase
         $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Fixture Page','access_token'=>'private-fixture-token','verified_at'=>now()]);
         $post=SocialMediaPost::create(['created_by'=>$actor->id,'body'=>'Interface fixture','page_ids'=>[$page->id],'status'=>'draft','version'=>1]);
         $this->actingAs($actor);
-        $this->get(route('dashboard.social-media.overview'))->assertOk()->assertSee('Social Media Manager')->assertSee('Unconfirmed')->assertSee('Fixture Page')->assertDontSee('private-fixture-token');
-        $this->get(route('dashboard.social-media.create'))->assertOk()->assertSee('Post content')->assertSee('Save draft');
+        $this->get(route('dashboard.social-media.overview'))->assertOk()->assertSee('Social Media Manager')->assertSee('Unconfirmed')->assertSee('Fixture Page')->assertDontSee('id="smm-body"',false)->assertDontSee('private-fixture-token');
+        $this->get(route('dashboard.social-media.create'))->assertOk()->assertSee('Post content')->assertSee('Save draft')->assertSee('Destination Pages')->assertSee('Media Library')->assertSee('smm-destinations',false)->assertSee('smm-page-filter',false);
         $this->get(route('dashboard.social-media.posts',['status'=>'draft']))->assertOk()->assertSee('Interface fixture');
-        $this->get(route('dashboard.social-media.pages'))->assertOk()->assertSee('Facebook')->assertSee('LinkedIn')->assertSee('Connection not enabled')->assertDontSee('private-fixture-token');
+        $this->get(route('dashboard.social-media.pages'))->assertOk()->assertSee('Facebook')->assertSee('LinkedIn')->assertSee('Connection not enabled')->assertSee('Connect Facebook Page')->assertSee('Connect LinkedIn Organization Page')->assertSee('Manual sharing only')->assertSee('LinkedIn Profile')->assertDontSee('private-fixture-token');
         $this->get(route('dashboard.social-media.show',$post))->assertOk()->assertSee('Upload media')->assertSee('Browse Media Library')->assertSee('Review saved post');
         $this->get(route('dashboard.social-media.media.index',$post))->assertOk()->assertSee('Media Library');
         $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Interface fixture')->assertSee('Fixture Page')->assertSee('live publishing is disabled')->assertDontSee('Confirm publication')->assertDontSee('private-fixture-token');

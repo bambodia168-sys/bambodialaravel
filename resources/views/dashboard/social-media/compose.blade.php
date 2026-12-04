@@ -9,7 +9,26 @@
  @else
  <p>{{ \App\Models\SocialMediaPost::STATUSES[$post->status] ?? $post->status }}</p><p class="smm-body">{{ $post->body }}</p>
  @endif
- @if($post)
+</section>
+@if(!$post || $post->status==='draft')
+<section class="panel smm-panel" aria-label="Media Library">
+ <h2>Media Library</h2>
+ <p class="text-muted">{{ $post ? 'Choose approved photos or video below. Save any content changes before attaching.' : 'Browse recent approved media. Save your draft first to attach photos or video without leaving this builder.' }}</p>
+ @if($post)<form method="get" class="smm-filter" action="{{ route('dashboard.social-media.show',$post) }}"><label class="sr-only" for="smm-media-q">Search Media Library</label><input id="smm-media-q" name="media_q" maxlength="100" value="{{ $mediaSearch }}" placeholder="Search approved media"><button class="btn subtle" type="submit">Search</button><a class="btn subtle" href="{{ route('dashboard.social-media.show',$post) }}">Reset</a></form>@endif
+ <div class="smm-library-grid">
+ @forelse($mediaAssets as $asset)
+ <article class="smm-library-item">
+ @if($asset->mime_type==='video/mp4')<video controls preload="none" src="{{ $asset->previewUrl() }}"></video>@else<img alt="" loading="lazy" src="{{ $asset->previewUrl() }}">@endif
+ <span>{{ $asset->original_name }}</span>
+ @if($post)<form method="post" action="{{ route('dashboard.social-media.media.store',$post) }}">@csrf<input type="hidden" name="version" value="{{ $post->version }}"><input type="hidden" name="asset_id" value="{{ $asset->id }}"><input type="hidden" name="return_to" value="composer"><button class="btn subtle" type="submit">Attach</button></form>@endif
+ </article>
+ @empty<p class="text-muted">No approved media found.</p>@endforelse
+ </div>
+ @if($post)<x-pagination :paginator="$mediaAssets" :always="false"/><a class="btn subtle" href="{{ route('dashboard.social-media.media.index',$post) }}">Browse Media Library</a>@endif
+</section>
+@endif
+@if($post)
+<section class="panel smm-panel">
  <hr class="smm-divider">
  <h2>Attachments</h2>
  <p class="text-muted">Up to four JPEG or PNG photos (5 MB each), or one MP4 video.</p>
@@ -35,6 +54,6 @@
  <form method="post" action="{{ route('dashboard.social-media.duplicate',$post) }}">@csrf<button class="btn subtle" type="submit">Duplicate as draft</button></form>
  @if($post->status==='draft')<form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle" type="submit">Delete draft</button></form>@endif
  </div>
- @endif
 </section>
+@endif
 @endsection

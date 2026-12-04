@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AuditEvent,SocialMediaAttachment,SocialMediaPage,SocialMediaPost};
+use App\Models\{AuditEvent,MediaAsset,SocialMediaAttachment,SocialMediaPage,SocialMediaPost};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Storage};
 use Illuminate\Validation\Rule;
@@ -17,6 +17,12 @@ class SocialMediaController extends Controller
     private function connected()
     {
         return SocialMediaPage::connected()->select(['id','name','provider','expires_at','verified_at'])->orderBy('name')->get();
+    }
+    private function mediaLibrary(Request $request): array
+    {
+        $search=$request->validate(['media_q'=>'nullable|string|max:100'])['media_q']??'';
+        $assets=MediaAsset::query()->where('review_status','approved')->whereIn('mime_type',['image/jpeg','image/png','video/mp4'])->when($search,fn($q)=>$q->where('original_name','like','%'.$search.'%'))->latest()->paginate(12,['*'],'media_page')->withQueryString();
+        return ['mediaAssets'=>$assets,'mediaSearch'=>$search];
     }
     public function overview()
     {
@@ -35,7 +41,7 @@ class SocialMediaController extends Controller
             abort_unless(isset($data['listing_type'],$data['listing_id']),422);
             $listing=$catalog->find($data['listing_type'],$data['listing_id']);
         }
-        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']);
+        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']+$this->mediaLibrary($request));
     }
     public function index(Request $request)
     {
@@ -52,10 +58,10 @@ class SocialMediaController extends Controller
         $pages=SocialMediaPage::query()->select(['id','name','provider','provider_page_id','expires_at','verified_at','disconnected_at'])->orderBy('name')->paginate(20);
         return view('dashboard.social-media.pages',compact('pages'));
     }
-    public function show(SocialMediaPost $post)
+    public function show(Request $request,SocialMediaPost $post)
     {
         $this->enabled();
-        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected(),'attachments'=>$post->attachments()->orderBy('position')->get()]);
+        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected(),'attachments'=>$post->attachments()->orderBy('position')->get()]+($post->status==='draft'?$this->mediaLibrary($request):[]));
     }
     public function preview(SocialMediaPost $post)
     {
