@@ -203,7 +203,10 @@ def main():
     out("REPORT="+str(work));need(len(ROWS)==12,"SCOPE_COUNT")
     for row in ROWS:
         name=row["path"];dest=SITE/name;safe_dir(dest.parent)
-        need(stat.S_IMODE(dest.parent.lstat().st_mode)&0o005==0o005,"SOURCE_PARENT_ACCESS="+name)
+        # Existing hardened source directories may be root-owned 0750 with
+        # traversal granted to the dedicated runtime group. Do not require
+        # world access or alter permission bits. Test effective access instead.
+        command(["runuser","-u",ACTOR,"--","/usr/bin/test","-x",str(dest.parent)],"SOURCE_PARENT_RUNTIME_TRAVERSE="+name)
         candidate=fetch(CANDIDATE,name,row["candidate"])
         if os.path.lexists(dest):
             data=get(dest);meta[name]=safe_file(dest)
@@ -227,6 +230,7 @@ def main():
             q=work/folder/name;q.parent.mkdir(parents=True,exist_ok=True);q.write_bytes(contents)
         if name.endswith(".php") and not name.endswith(".blade.php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
     (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"files":[{"path":k,"before":sha(old[k]) if old[k] is not None else None,"after":sha(v)} for k,v in new.items()],"env_sha256":sha(env),"console_sha256":sha(console),"routes_sha256":sha(routes)},indent=2)+"\n")
+    out("RUNTIME_PARENT_TRAVERSAL=PASS; DIRECTORY_PERMISSIONS_UNCHANGED")
     out("PINNED_RUNTIME_FILES=12; PHP_SYNTAX=PASS")
     import shutil
     node=shutil.which("node")
