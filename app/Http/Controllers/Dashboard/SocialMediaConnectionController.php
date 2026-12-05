@@ -19,9 +19,9 @@ final class SocialMediaConnectionController extends Controller
     {
         return rtrim(config('app.url'),'/').'/dashboard/social-media/connect/'.$provider.'/callback';
     }
-    private function safeRedirect(string $message)
+    private function safeRedirect(string $message,bool $error=false)
     {
-        return redirect()->route('dashboard.social-media.pages')->with('status',$message)->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+        return redirect()->route('dashboard.social-media.pages')->with($error?'error':'status',$message)->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
     }
     public function begin(Request $request,string $provider,PageAuthorization $auth)
     {
@@ -37,28 +37,41 @@ final class SocialMediaConnectionController extends Controller
             // credential_key is already excluded from Laravel validation flash data.
             $token=$request->input('credential_key');
             $request->session()->forget(['social_media_oauth','social_media_candidates']);
-            if(!is_string($token)||strlen($token)>8192||!preg_match('/^[A-Za-z0-9._~-]+$/D',$token)){
-                return $this->safeRedirect('Enter a valid Facebook User Access Token.');
+            if(!is_string($token)||strlen($token)>8192||!preg_match('/\A[\x21-\x7E]{1,8192}\z/',$token)){
+                return $this->safeRedirect('Enter a valid Facebook User Access Token.',true);
             }
             try{
                 $pages=$auth->discoverFacebookUserToken($token);
                 if($reconnect!==null){
                     $pages=array_values(array_filter($pages,fn($row)=>$row['id']===$reconnect['remote']));
-                    if(count($pages)!==1)throw new \RuntimeException('Original destination was not authorized.');
+                    if(count($pages)!==1)throw new \RuntimeException('FACEBOOK_RECONNECT_IDENTITY');
                 }
-                if(!$pages)return $this->safeRedirect('No eligible Facebook Pages were returned. Review Page permissions.');
+                if(!$pages)return $this->safeRedirect('No eligible Facebook Pages were returned. Check Page access and selected assets.',true);
                 $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode([
                     'actor'=>$request->user()->id,'provider'=>'facebook','selection'=>bin2hex(random_bytes(32)),
                     'expires'=>time()+300,'pages'=>$pages,'reconnect'=>$reconnect,
                 ],JSON_THROW_ON_ERROR)));
-            }catch(Throwable){
-                return $this->safeRedirect('Facebook User Token could not be verified. Check its app, permissions and expiry.');
+            }catch(Throwable $failure){
+                // Only our fixed diagnostics reach the UI; never expose Graph response bodies,
+                // request URLs, access tokens or exception messages.
+                $message=match($failure->getMessage()){
+                    'FACEBOOK_INVALID_TOKEN'=>'Facebook rejected the User Token. Generate a fresh User Token and try again.',
+                    'FACEBOOK_PERMISSIONS'=>'Required Page permissions are missing. Grant pages_show_list, pages_read_engagement and pages_manage_posts.',
+                    'FACEBOOK_PERMISSION_CHECK'=>'Facebook could not verify the User Token permissions. Use a User Token, not a Page or App token.',
+                    'FACEBOOK_PAGE_DISCOVERY'=>'Facebook could not retrieve Pages. Check granted Page access and app authorization.',
+                    'FACEBOOK_PAGINATION'=>'Facebook Page discovery was incomplete. Try again.',
+                    'FACEBOOK_RATE_LIMIT'=>'Facebook rate limit reached. Try again later.',
+                    'FACEBOOK_VERSION'=>'Facebook API version configuration is invalid.',
+                    'FACEBOOK_RECONNECT_IDENTITY'=>'The original Page was not authorized by this User Token.',
+                    default=>'Facebook connection failed. Check your User Token and try again.',
+                };
+                return $this->safeRedirect($message,true);
             }
             return redirect()->route('dashboard.social-media.select-pages')->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
         }
         $state=bin2hex(random_bytes(32));
         try{$url=$auth->authorizeUrl($provider,$state,$this->callbackUrl($provider));}
-        catch(Throwable){return $this->safeRedirect('Provider configuration is incomplete.');}
+        catch(Throwable){return $this->safeRedirect('Provider configuration is incomplete.',true);}
         $request->session()->forget('social_media_candidates');
         $request->session()->put('social_media_oauth',['state'=>$state,'provider'=>$provider,'actor'=>$request->user()->id,'expires'=>time()+600,'reconnect'=>$reconnect]);
         return redirect()->away($url)->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
@@ -69,9 +82,9 @@ final class SocialMediaConnectionController extends Controller
         $pending=$request->session()->pull('social_media_oauth');
         $state=$request->query('state');
         $code=$request->query('code');
-        if(!is_array($pending)||$pending['actor']!==$request->user()->id||$pending['provider']!==$provider||$pending['expires']<time()||!is_string($state)||!hash_equals($pending['state'],$state)||!is_string($code)||$code===''||strlen($code)>8192)return $this->safeRedirect('Authorization expired or was rejected. Connect again.');
+        if(!is_array($pending)||$pending['actor']!==$request->user()->id||$pending['provider']!==$provider||$pending['expires']<time()||!is_string($state)||!hash_equals($pending['state'],$state)||!is_string($code)||$code===''||strlen($code)>8192)return $this->safeRedirect('Authorization expired or was rejected. Connect again.',true);
         // Claim the state independently of session persistence before remote calls.
-        if(!Cache::add('social-media:oauth-used:'.hash('sha256',$state),true,now()->addMinutes(15)))return $this->safeRedirect('Authorization already used. Connect again.');
+        if(!Cache::add('social-media:oauth-used:'.hash('sha256',$state),true,now()->addMinutes(15)))return $this->safeRedirect('Authorization already used. Connect again.',true);
         try{
             $grant=$auth->exchange($provider,$code,$this->callbackUrl($provider));
             $pages=$auth->discover($provider,$grant['token'],$grant['expires']);
@@ -81,7 +94,7 @@ final class SocialMediaConnectionController extends Controller
             }
             // Encrypt before saving in session. Never serialize tokens to views.
             $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode(['actor'=>$pending['actor'],'provider'=>$provider,'selection'=>bin2hex(random_bytes(32)),'expires'=>min($pending['expires'],time()+300),'pages'=>$pages,'reconnect'=>$pending['reconnect']??null],JSON_THROW_ON_ERROR)));
-        }catch(Throwable){return $this->safeRedirect('Could not verify authorized Pages. Review provider configuration and permissions.');}
+        }catch(Throwable){return $this->safeRedirect('Could not verify authorized Pages. Review provider configuration and permissions.',true);}
         return redirect()->route('dashboard.social-media.select-pages')->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
     }
     private function candidates(Request $request,bool $consume=false): array

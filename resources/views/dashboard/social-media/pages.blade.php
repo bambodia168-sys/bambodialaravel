@@ -4,7 +4,6 @@
 @include('dashboard.social-media.styles')
 <div class="page-intro"><div><h1>Connected Pages</h1><p>Manage Facebook Pages, LinkedIn Organization Pages and your LinkedIn Profile.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.overview') }}">Overview</a></div>
 <section class="panel smm-panel"><h2>Page connections</h2>
-@if($errors->any())<div class="notice error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 @php
  $canPublish = \App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
 @endphp
@@ -12,7 +11,11 @@
 @foreach(['facebook'=>'Facebook Page','linkedin'=>'LinkedIn Organization Page','linkedin_member'=>'LinkedIn Profile'] as $provider=>$label)
 @php
  $configured=false;
- try { app(\App\Support\SocialMedia\PageAuthorization::class)->settings($provider); $configured=true; } catch (\RuntimeException $e) {}
+ try {
+     $authorization=app(\App\Support\SocialMedia\PageAuthorization::class);
+     if($provider==='facebook') $authorization->facebookVersion(); else $authorization->settings($provider);
+     $configured=true;
+ } catch (\RuntimeException $e) {}
 @endphp
 <article class="smm-connection-card">
  <h3 class="smm-provider"><x-social-provider-icon :provider="$provider===\App\Models\SocialMediaPage::MEMBER_PROVIDER?'linkedin':$provider"/>{{ $label }}</h3>
@@ -22,7 +25,7 @@
  @if($provider==='facebook')
  <label for="facebook-user-token">Facebook User Access Token</label>
  <input id="facebook-user-token" name="credential_key" type="password" autocomplete="off" spellcheck="false" required maxlength="8192">
- <small class="text-muted">Use a valid User Token issued for this app with Page permissions. Select multiple eligible Pages after verification.</small>
+ <small class="text-muted">Use a valid User Token from a Meta app you are authorized to use, with Page permissions. Select multiple eligible Pages. Tokens can expire or be revoked.</small>
  @endif
  <label for="password-{{ $provider }}">Confirm your password</label><input id="password-{{ $provider }}" name="password" type="password" autocomplete="current-password" required>
  <button class="btn primary" type="submit">{{ $provider==='facebook'?'Find Facebook Pages':'Connect '.$label }}</button></form>
