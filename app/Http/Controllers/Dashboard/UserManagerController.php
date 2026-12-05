@@ -237,6 +237,9 @@ class UserManagerController extends Controller
     private function savePermissions(User $user,array $permissions): void
     {
         foreach(UserManagementAccess::CAPABILITIES as $key=>$label) {
+            if (in_array($key, ['social_media_manager','social_media_publish'], true) && ! array_key_exists($key, $permissions)) {
+                continue;
+            }
             if ($key === 'commerce_orders' && (! config('commerce.enabled') || ! array_key_exists($key, $permissions))) {
                 continue;
             }

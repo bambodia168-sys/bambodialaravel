@@ -50,6 +50,18 @@ jobs:
         run: |
           npm install --ignore-scripts
           npm run build
+      - name: Configure trigger creation in disposable CI MySQL only
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$DB_HOST" = 127.0.0.1
+          test "${DB_DATABASE:-${DB_NAME:-}}" = bambodia_acceptance
+          test -n "$FIXTURE_CONTAINER"
+          test "$(docker inspect --format '{{.Config.Image}}' "$FIXTURE_CONTAINER")" = mysql:8.0
+          docker exec "$FIXTURE_CONTAINER" mysql -uroot -pacceptance-root-only -Nse 'SET GLOBAL log_bin_trust_function_creators = 1'
+          test "$(docker exec "$FIXTURE_CONTAINER" mysql -uroot -pacceptance-root-only -Nse 'SELECT @@global.log_bin_trust_function_creators')" = 1
       - name: Five-step browser installation against real MySQL
         run: bash tests/installer/acceptance.sh
       - name: Exercise private vault upload, review and authorized downloads against MySQL

@@ -129,6 +129,15 @@
         ['route'=>'dashboard.marketplace.index','label'=>'Services','icon'=>'wrench','params'=>['type'=>'service']],
       ]];
     }
+    if (config('social_media.enabled') && \App\Support\UserManagementAccess::allows($user, 'social_media_manager')) {
+      $groups[] = ['heading'=>'Social Media Manager','items'=>[
+        ['route'=>'dashboard.social-media.overview','label'=>'Overview','icon'=>'share-2'],
+        ['route'=>'dashboard.social-media.create','label'=>'Create Post','icon'=>'edit'],
+        ['route'=>'dashboard.social-media.posts','label'=>'All Posts','icon'=>'history'],
+        ['route'=>'dashboard.social-media.listings','label'=>'Listings','icon'=>'package'],
+        ['route'=>'dashboard.social-media.pages','label'=>'Connected Pages','icon'=>'link'],
+      ]];
+    }
     $adminSupport = [
       ['route'=>'dashboard.support-tickets.index','label'=>'My Support Tickets','icon'=>'message'],
       ['route'=>'dashboard.support-tickets.create','label'=>'Create Support Ticket','icon'=>'plus'],

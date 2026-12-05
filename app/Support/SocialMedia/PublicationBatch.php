@@ -1,0 +1,82 @@
+<?php
+namespace App\Support\SocialMedia;
+
+use App\Models\{AuditEvent,SocialMediaPage,SocialMediaPost,SocialMediaPublication,User};
+use App\Support\UserManagementAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
+
+final class PublicationBatch
+{
+    public function fingerprint(SocialMediaPost $post): string
+    {
+        $pages=SocialMediaPage::whereIn('id',$post->page_ids??[])->orderBy('id')->get(['id','provider','provider_page_id','name','connected_by','verified_at','disconnected_at','expires_at','updated_at']);
+        $attachments=$post->attachments()->orderBy('position')->get(['id','mime','bytes','sha256','position']);
+        return hash('sha256',json_encode([$post->id,$post->version,$post->body,$post->page_ids,$pages->toArray(),$attachments->map(fn($a)=>[$a->id,$a->mime,$a->bytes,$a->sha256,$a->position])->all()],JSON_THROW_ON_ERROR));
+    }
+    public function allowed(?User $user): bool
+    {
+        return $user && UserManagementAccess::allows($user,'social_media_manager') && UserManagementAccess::allows($user,'social_media_publish');
+    }
+    public function due(string $mode,?string $value): Carbon
+    {
+        if($mode==='now')return now();
+        abort_unless(config('social_media.scheduled_publishing_enabled')===true,409,'Automatic scheduling is disabled.');
+        abort_unless(is_string($value)&&preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D',$value),422,'Choose a Cambodia publication time.');
+        try{$date=Carbon::createFromFormat('!Y-m-d\TH:i',$value,'Asia/Phnom_Penh');}catch(\Throwable){abort(422,'Invalid publication time.');}
+        abort_unless($date&&$date->format('Y-m-d\TH:i')===$value&&$date->gt(now())&&$date->lte(now()->addDays(90)),422,'Choose a time within the next 90 days.');
+        return $date->utc();
+    }
+    public function confirm(Request $request,SocialMediaPost $post,array $data): void
+    {
+        abort_unless(config('social_media.enabled')===true && config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
+        abort_unless($this->allowed($request->user()),403);
+        DB::transaction(function()use($request,$post,$data){
+            $locked=SocialMediaPost::lockForUpdate()->findOrFail($post->id);
+            abort_unless($locked->status==='draft'&&!$locked->publications()->exists(),409,'This draft was already confirmed.');
+            $ids=$locked->page_ids??[];
+            abort_unless(count($ids)>0&&count($ids)<=30,422,'Select destination Pages.');
+            $pages=SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
+            abort_unless($pages->count()===count($ids),409,'A destination is no longer connected.');
+            abort_if($pages->contains('provider',SocialMediaPage::MEMBER_PROVIDER),409,'LinkedIn profile publishing requires separate provider acceptance.');
+            abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
+            // Video stays independently disabled pending provider and runtime acceptance.
+            abort_if($locked->attachments()->where('mime','video/mp4')->exists() && config('social_media.video_enabled')!==true,422,'Video publishing is not enabled yet.');
+            $due=$this->due($data['mode'],$data['scheduled_at']??null);
+            foreach($pages as $page){
+                abort_unless($this->allowed(User::find($page->connected_by)),409,'Page connection authorization must be renewed.');
+                $locked->publications()->create(['page_id'=>$page->id,'approved_by'=>$request->user()->id,'approval_hash'=>$data['fingerprint'],'status'=>'scheduled','mode'=>$data['mode'],'scheduled_at'=>$due]);
+            }
+            $locked->update(['status'=>'scheduled']);
+            AuditEvent::record('social_media.publication.confirmed',$request->user(),$request);
+        },3);
+    }
+    public function refresh(int $postId): void
+    {
+        DB::transaction(function()use($postId){
+            $post=SocialMediaPost::lockForUpdate()->findOrFail($postId);
+            $states=$post->publications()->pluck('status')->unique()->all();
+            if(!$states)return;
+            $status=count($states)===1?$states[0]:(in_array('unconfirmed',$states,true)?'unconfirmed':(in_array('publishing',$states,true)?'publishing':(in_array('processing',$states,true)?'processing':(in_array('scheduled',$states,true)?'scheduled':(in_array('failed',$states,true)?'failed':'published')))));
+            $post->update(['status'=>$status]);
+        },3);
+    }
+    public function change(Request $request,SocialMediaPost $post,bool $cancel,?string $date=null): void
+    {
+        abort_unless(config('social_media.enabled')===true && $this->allowed($request->user()),403);
+        DB::transaction(function()use($request,$post,$cancel,$date){
+            $locked=SocialMediaPost::lockForUpdate()->findOrFail($post->id);
+            $rows=$locked->publications()->orderBy('id')->lockForUpdate()->get();
+            abort_unless($rows->isNotEmpty()&&$rows->every(fn($row)=>($row->status==='scheduled'&&$row->claimed_at===null)||($cancel&&$row->status==='processing'&&($row->processing_state['stage']??null)==='linkedin_wait')),409,'Only unclaimed batches may be changed.');
+            if(!$cancel){
+                abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
+                foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');
+                $due=$this->due('scheduled',$date);
+            }
+            foreach($rows as $row)$row->update($cancel?['status'=>'cancelled']:['mode'=>'scheduled','scheduled_at'=>$due]);
+            $locked->update(['status'=>$cancel?'cancelled':'scheduled']);
+            AuditEvent::record($cancel?'social_media.publication.cancelled':'social_media.publication.rescheduled',$request->user(),$request);
+        },3);
+    }
+}
