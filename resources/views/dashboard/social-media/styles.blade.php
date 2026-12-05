@@ -54,11 +54,33 @@
 .smm-library-item{padding:8px;overflow-wrap:anywhere}.smm-library-item img,.smm-library-item video{width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--surface-2);border-radius:7px}
 @media(max-width:900px){.smm-composer{grid-template-columns:1fr}}
 @media(max-width:600px){.smm-connection-grid{grid-template-columns:1fr}}
-.smm-account-menu{display:block;min-width:36px}
-.smm-account-menu>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;cursor:pointer}
-.smm-account-menu>summary::-webkit-details-marker{display:none}
-.smm-account-menu-content{display:grid;gap:12px;width:min(240px,65vw);margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.smm-account-menu-content form+form{border-top:1px solid var(--line);padding-top:12px}
-.smm-account-menu-content input,.smm-account-menu-content button{width:100%}
-.smm-account-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smm-account-trigger,.smm-account-close{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;flex:none}
+.smm-account-trigger:hover,.smm-account-trigger:focus-visible,.smm-account-close:hover{background:var(--surface-2);border-color:var(--line);color:var(--text)}
+.smm-account-trigger:focus-visible,.smm-account-close:focus-visible,.smm-account-option:focus-visible,.smm-account-dialog input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smm-account-popover{position:fixed;inset:auto;margin:0;padding:5px;width:204px;max-width:calc(100vw - 20px);box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:0 12px 36px rgba(0,0,0,.18);overflow:auto;max-height:calc(100dvh - 20px)}
+.smm-account-popover:not(:popover-open){display:none}
+.smm-account-popover:popover-open{display:grid;gap:2px}
+.smm-account-popover-label{font-size:.72rem;letter-spacing:.03em;font-weight:650;color:var(--muted);padding:7px 9px 5px}
+.smm-account-option{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:.9rem;font-weight:550;text-align:left;cursor:pointer}
+.smm-account-option:hover{background:var(--surface-2)}
+.smm-account-danger{color:#b42318}
+[data-theme=dark] .smm-account-danger{color:#fda4af}
+.smm-account-dialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 24px 72px rgba(0,0,0,.24);text-align:left}
+.smm-account-dialog:not([open]){display:none}
+.smm-account-dialog::backdrop{background:rgba(15,23,42,.56)}
+.smm-account-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+.smm-account-dialog-symbol{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.smm-account-dialog h3{font-size:1.18rem;line-height:1.35;margin:0 0 6px;color:var(--text)}
+.smm-account-description{font-size:.88rem;color:var(--muted);margin:0 0 16px;line-height:1.5}
+.smm-account-identity{display:flex;gap:10px;align-items:center;padding:12px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);overflow-wrap:anywhere}
+.smm-account-identity div{min-width:0;display:grid;gap:3px}
+.smm-account-identity small{color:var(--muted);font-size:.78rem}
+.smm-account-dialog .smm-form{gap:9px}
+.smm-account-dialog .smm-form label{font-size:.87rem;font-weight:600}
+.smm-account-dialog .smm-form input:not([type=hidden]){width:100%}
+.smm-account-dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+.smm-account-dialog-actions .btn{min-height:42px;flex:1}
+.smm-account-destructive{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
+.smm-account-destructive:hover{background:#912018!important;border-color:#912018!important}
+@media(max-width:480px){.smm-account-dialog{padding:16px}.smm-account-dialog-actions .btn{min-width:0}}
 </style>

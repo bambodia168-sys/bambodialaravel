@@ -29,4 +29,36 @@ class SocialMediaPreviewInterfaceTest extends TestCase
         Http::assertNothingSent();
         $this->assertDatabaseCount('social_media_publications',0);
     }
+    public function test_connected_account_actions_use_floating_popovers_and_guarded_dialogs(): void
+    {
+        config(['social_media.enabled'=>true,'social_media.oauth_enabled'=>true,'social_media.live_publishing_enabled'=>false,'social_media.scheduled_publishing_enabled'=>false,'social_media.video_enabled'=>false]);
+        Http::preventStrayRequests();Http::fake([]);
+        $actor=User::create(['name'=>'Actions Admin','username'=>'smm_actions_admin','email'=>'smm-actions@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $facebook=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Fixture Facebook','access_token'=>'private-facebook-fixture','verified_at'=>now()]);
+        $member=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'linkedin_member','provider_page_id'=>'member-fixture','name'=>'Fixture Profile','access_token'=>'private-member-fixture','verified_at'=>now()]);
+        $disconnected=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'456','name'=>'Disconnected Fixture','disconnected_at'=>now()]);
+        $response=$this->actingAs($actor)->get(route('dashboard.social-media.pages'))->assertOk();
+        foreach([$facebook,$member,$disconnected] as $page){
+            $response->assertSee('popovertarget="smm-actions-'.$page->id.'"',false)
+                ->assertSee('id="smm-reconnect-'.$page->id.'"',false)
+                ->assertSee('name="reconnect_page_id" value="'.$page->id.'"',false);
+        }
+        $response->assertSee('id="smm-disconnect-'.$facebook->id.'"',false)
+            ->assertSee('id="smm-disconnect-'.$member->id.'"',false)
+            ->assertDontSee('id="smm-disconnect-'.$disconnected->id.'"',false)
+            ->assertSee('id="token-'.$facebook->id.'"',false)
+            ->assertDontSee('id="token-'.$member->id.'"',false)
+            ->assertSee('popover="auto"',false)
+            ->assertSee('name="password"',false)
+            ->assertDontSee('<details class="smm-account-menu">',false)
+            ->assertDontSee('private-facebook-fixture')->assertDontSee('private-member-fixture');
+        config(['social_media.oauth_enabled'=>false]);
+        $this->get(route('dashboard.social-media.pages'))->assertOk()
+            ->assertDontSee('id="smm-reconnect-'.$facebook->id.'"',false)
+            ->assertSee('id="smm-disconnect-'.$facebook->id.'"',false)
+            ->assertDontSee('popovertarget="smm-actions-'.$disconnected->id.'"',false);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('social_media_publications',0);
+    }
+
 }

@@ -44,22 +44,98 @@
 <div class="table-scroll"><table class="data-table"><thead><tr><th>Platform</th><th>Page</th><th>Status</th><th>Expiration (Cambodia)</th><th>Action</th></tr></thead><tbody>
 @forelse($pages as $page)<tr><td><span class="smm-provider"><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->providerLabel() }}</span></td><td>{{ $page->name }}</td><td>{{ $page->disconnected_at ? 'Disconnected' : ($page->expires_at?->isPast() ? 'Expired' : ($page->verified_at ? 'Connected' : 'Unverified')) }}</td><td>{{ $page->expires_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') ?? 'Not available' }}</td><td>
 @if($canPublish && (config('social_media.oauth_enabled') || !$page->disconnected_at))
-<details class="smm-account-menu">
-<summary class="btn subtle" aria-label="Actions for {{ $page->name }}" title="Account actions"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
-<div class="smm-account-menu-content">
+<button type="button" class="smm-account-trigger" id="smm-actions-trigger-{{ $page->id }}" popovertarget="smm-actions-{{ $page->id }}" aria-label="Actions for {{ $page->name }}" title="Account actions"><x-icon name="more-vertical" size="20"/></button>
+<div popover="auto" class="smm-account-popover" id="smm-actions-{{ $page->id }}" data-smm-account-popover aria-labelledby="smm-actions-trigger-{{ $page->id }}">
+    <span class="smm-account-popover-label">Account actions</span>
+    @if(config('social_media.oauth_enabled'))
+    <button type="button" class="smm-account-option" data-smm-open-dialog="smm-reconnect-{{ $page->id }}"><x-icon name="refresh-cw" size="18"/> Reconnect</button>
+    @endif
+    @unless($page->disconnected_at)
+    <button type="button" class="smm-account-option smm-account-danger" data-smm-open-dialog="smm-disconnect-{{ $page->id }}"><x-icon name="unlink" size="18"/> Disconnect</button>
+    @endunless
+</div>
 @if(config('social_media.oauth_enabled'))
-<form class="smm-form" method="post" action="{{ route('dashboard.social-media.connect',$page->provider) }}">@csrf
-<input type="hidden" name="reconnect_page_id" value="{{ $page->id }}">
-@if($page->provider==='facebook')
-<label for="token-{{ $page->id }}">New Facebook User Token</label>
-<input id="token-{{ $page->id }}" name="credential_key" type="password" autocomplete="off" spellcheck="false" required maxlength="8192">
+<dialog class="smm-account-dialog" id="smm-reconnect-{{ $page->id }}" data-smm-account-dialog data-smm-return-focus="smm-actions-trigger-{{ $page->id }}" aria-labelledby="smm-reconnect-title-{{ $page->id }}">
+    <div class="smm-account-dialog-header"><span class="smm-account-dialog-symbol"><x-icon name="refresh-cw" size="22"/></span><button type="button" class="smm-account-close" data-smm-close-dialog aria-label="Close reconnect dialog"><x-icon name="x" size="20"/></button></div>
+    <h3 id="smm-reconnect-title-{{ $page->id }}">Reconnect account</h3>
+    <p class="smm-account-description">Renew authorization for this connected destination.</p>
+    <div class="smm-account-identity"><x-social-provider-icon :provider="$page->iconProvider()"/><div><strong>{{ $page->name }}</strong><small>{{ $page->providerLabel() }}</small></div></div>
+    <form class="smm-form" method="post" action="{{ route('dashboard.social-media.connect',$page->provider) }}">
+        @csrf
+        <input type="hidden" name="reconnect_page_id" value="{{ $page->id }}">
+        @if($page->provider==='facebook')
+        <label for="token-{{ $page->id }}">New Facebook User Token</label>
+        <input id="token-{{ $page->id }}" name="credential_key" type="password" autocomplete="off" spellcheck="false" required maxlength="8192" autofocus>
+        @endif
+        <label for="reconnect-{{ $page->id }}">Confirm your Bambodia password</label>
+        <input id="reconnect-{{ $page->id }}" type="password" name="password" autocomplete="current-password" required @if($page->provider!=='facebook') autofocus @endif>
+        <div class="smm-account-dialog-actions"><button type="button" class="btn subtle" data-smm-close-dialog>Cancel</button><button class="btn primary" type="submit">Reconnect</button></div>
+    </form>
+</dialog>
 @endif
-<label class="sr-only" for="reconnect-{{ $page->id }}">Confirm password to reconnect</label>
-<input id="reconnect-{{ $page->id }}" type="password" name="password" autocomplete="current-password" placeholder="Confirm password" required>
-<button class="btn subtle" type="submit">Reconnect</button></form>
-@endif
-@if(!$page->disconnected_at && \App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish'))<form class="smm-form" method="post" action="{{ route('dashboard.social-media.disconnect',$page) }}">@csrf<label for="disconnect-{{ $page->id }}" class="sr-only">Confirm password</label><input id="disconnect-{{ $page->id }}" type="password" name="password" autocomplete="current-password" placeholder="Confirm password" required><button type="submit" class="btn subtle">Disconnect</button></form>@endif
-</div></details>@endif</td></tr>@empty<tr><td colspan="5" class="empty-cell">No Pages connected.</td></tr>@endforelse
+@unless($page->disconnected_at)
+<dialog class="smm-account-dialog" id="smm-disconnect-{{ $page->id }}" data-smm-account-dialog data-smm-return-focus="smm-actions-trigger-{{ $page->id }}" aria-labelledby="smm-disconnect-title-{{ $page->id }}">
+    <div class="smm-account-dialog-header"><span class="smm-account-dialog-symbol smm-account-danger"><x-icon name="unlink" size="22"/></span><button type="button" class="smm-account-close" data-smm-close-dialog aria-label="Close disconnect dialog"><x-icon name="x" size="20"/></button></div>
+    <h3 id="smm-disconnect-title-{{ $page->id }}">Disconnect account?</h3>
+    <p class="smm-account-description">Remove the saved connection from Bambodia. This does not revoke access at the provider.</p>
+    <div class="smm-account-identity"><x-social-provider-icon :provider="$page->iconProvider()"/><div><strong>{{ $page->name }}</strong><small>{{ $page->providerLabel() }}</small></div></div>
+    <form class="smm-form" method="post" action="{{ route('dashboard.social-media.disconnect',$page) }}">
+        @csrf
+        <label for="disconnect-{{ $page->id }}">Confirm your Bambodia password</label>
+        <input id="disconnect-{{ $page->id }}" type="password" name="password" autocomplete="current-password" required autofocus>
+        <div class="smm-account-dialog-actions"><button type="button" class="btn subtle" data-smm-close-dialog>Cancel</button><button type="submit" class="btn smm-account-destructive">Disconnect</button></div>
+    </form>
+</dialog>
+@endunless
+@endif</td></tr>@empty<tr><td colspan="5" class="empty-cell">No Pages connected.</td></tr>@endforelse
 </tbody></table></div><x-pagination :paginator="$pages" :always="false"/>
 </section>
+@once
+<script>
+(function () {
+    'use strict';
+    const menus = document.querySelectorAll('[data-smm-account-popover]');
+    function position(menu) {
+        const trigger = document.getElementById(menu.getAttribute('aria-labelledby'));
+        if (!trigger) return;
+        const rect = trigger.getBoundingClientRect();
+        const width = menu.offsetWidth || 204;
+        const height = menu.offsetHeight || 112;
+        const edge = 10;
+        const x = Math.max(edge, Math.min(rect.right - width, document.documentElement.clientWidth - width - edge));
+        const below = rect.bottom + 6;
+        const y = below + height <= window.innerHeight - edge ? below : Math.max(edge, rect.top - height - 6);
+        menu.style.left = x + 'px';
+        menu.style.top = y + 'px';
+    }
+    menus.forEach(function (menu) {
+        menu.addEventListener('beforetoggle', function (event) { if (event.newState === 'open') position(menu); });
+        menu.addEventListener('toggle', function (event) { if (event.newState === 'open') position(menu); });
+        menu.querySelectorAll('[data-smm-open-dialog]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const dialog = document.getElementById(button.dataset.smmOpenDialog);
+                if (!dialog || typeof dialog.showModal !== 'function') return;
+                if (menu.matches(':popover-open')) menu.hidePopover();
+                dialog.showModal();
+            });
+        });
+    });
+    function dismissMenus() {
+        menus.forEach(function (menu) { if (menu.matches(':popover-open')) menu.hidePopover(); });
+    }
+    window.addEventListener('resize', dismissMenus);
+    document.addEventListener('scroll', dismissMenus, true);
+    document.querySelectorAll('[data-smm-account-dialog]').forEach(function (dialog) {
+        dialog.querySelectorAll('[data-smm-close-dialog]').forEach(function (button) {
+            button.addEventListener('click', function () { dialog.close(); });
+        });
+        dialog.addEventListener('close', function () {
+            dialog.querySelectorAll('form').forEach(function (form) { form.reset(); });
+            const trigger = document.getElementById(dialog.dataset.smmReturnFocus);
+            if (trigger) trigger.focus({preventScroll:true});
+        });
+    });
+})();
+</script>
+@endonce
 @endsection
