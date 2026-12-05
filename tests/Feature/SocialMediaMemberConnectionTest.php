@@ -29,7 +29,7 @@ class SocialMediaMemberConnectionTest extends TestCase
         $this->assertSame('openid profile w_member_social',$query['scope']);
         return $query['state'];
     }
-    private function callback(string $state): \Illuminate\Testing\TestResponse
+    private function completeMemberOAuthCallback(string $state): \Illuminate\Testing\TestResponse
     {
         return $this->get(route('dashboard.social-media.callback',['provider'=>'linkedin_member','state'=>$state,'code'=>'fixture-code']));
     }
@@ -45,7 +45,7 @@ class SocialMediaMemberConnectionTest extends TestCase
     {
         $this->settings();$this->fakeMember();$owner=$this->actor('owner');$other=$this->actor('other');
         $state=$this->authorize($owner);
-        $this->callback($state)->assertRedirect(route('dashboard.social-media.select-pages'));
+        $this->completeMemberOAuthCallback($state)->assertRedirect(route('dashboard.social-media.select-pages'));
         $this->get(route('dashboard.social-media.select-pages'))->assertOk()->assertSee('Fixture Personal Profile')->assertDontSee('private-member-fixture');
         $this->post(route('dashboard.social-media.save-pages'),['pages'=>['Abc_-123']])->assertRedirect(route('dashboard.social-media.pages'));
         $page=SocialMediaPage::sole();
@@ -75,14 +75,14 @@ class SocialMediaMemberConnectionTest extends TestCase
         $this->settings();$owner=$this->actor('reconnect');
         $page=SocialMediaPage::create(['provider'=>'linkedin_member','provider_page_id'=>'Original-Id','name'=>'Original','connected_by'=>$owner->id,'access_token'=>'original','verified_at'=>now(),'expires_at'=>now()->addHour()]);
         $this->fakeMember('Different-Id');
-        $this->callback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
+        $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('original',$page->fresh()->access_token);
         $this->assertDatabaseCount('social_media_pages',1);
         $this->fakeMember('Original-Id','openid profile');
-        $this->callback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
+        $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('original',$page->fresh()->access_token);
         $this->fakeMember('Original-Id');
-        $this->callback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.select-pages'));
+        $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.select-pages'));
         $this->post(route('dashboard.social-media.save-pages'),['pages'=>['Original-Id']])->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('private-member-fixture',$page->fresh()->access_token);
         $this->assertDatabaseCount('social_media_pages',1);
@@ -92,7 +92,7 @@ class SocialMediaMemberConnectionTest extends TestCase
     {
         $this->settings();$this->fakeMember();$owner=$this->actor('first');$other=$this->actor('second');
         $page=SocialMediaPage::create(['provider'=>'linkedin_member','provider_page_id'=>'Abc_-123','name'=>'Original','connected_by'=>$owner->id,'access_token'=>'original','verified_at'=>now(),'expires_at'=>now()->addHour()]);
-        $this->callback($this->authorize($other))->assertRedirect(route('dashboard.social-media.select-pages'));
+        $this->completeMemberOAuthCallback($this->authorize($other))->assertRedirect(route('dashboard.social-media.select-pages'));
         $this->post(route('dashboard.social-media.save-pages'),['pages'=>['Abc_-123']])->assertForbidden();
         $this->assertSame($owner->id,$page->fresh()->connected_by);
         $this->assertSame('original',$page->fresh()->access_token);
