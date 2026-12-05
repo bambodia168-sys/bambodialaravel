@@ -2,7 +2,7 @@
 @section('title',$post ? 'View Post' : 'Create Post')
 @section('content')
 @include('dashboard.social-media.styles')
-<div class="page-intro"><div><h1>{{ $post ? 'View Post' : 'Create Post' }}</h1><p>Prepare content for your organization Pages.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.posts') }}">All Posts</a></div>
+<div class="page-intro"><div><h1>{{ $post ? 'View Post' : 'Create Post' }}</h1><p>Prepare content for your connected Facebook and LinkedIn destinations.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.posts') }}">All Posts</a></div>
 <section class="panel smm-panel">
  @if(!$post || $post->status==='draft')
  @include('dashboard.social-media.form')

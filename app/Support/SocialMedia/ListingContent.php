@@ -56,14 +56,37 @@ final class ListingContent
         abort_if(PreviewContentReview::isPreviewTitle($model->title),404);
         return $this->item($model);
     }
+    /** Compose from published listing facts without inventing benefits or offers. */
+    private function postBody(string $type,string $title,string $description,string $url): string
+    {
+        $category=match($type){
+            'product'=>'Digital Product',
+            'project'=>'Project',
+            'freelance'=>'Freelance',
+            'service'=>'Service',
+            'job'=>'Job Opportunity',
+        };
+        $action=match($type){
+            'product'=>'Explore the product details on Bambodia:',
+            'project'=>'Discover the project on Bambodia:',
+            'freelance'=>'Explore the freelance listing on Bambodia:',
+            'service'=>'Explore the service details on Bambodia:',
+            'job'=>'View the job details on Bambodia:',
+        };
+        $parts=[Str::limit($title,300,'…'),$category.' | Bambodia Marketplace'];
+        if($description!=='')$parts[]=Str::limit($description,900,'…');
+        $parts[]=$action."\n".$url;
+        $parts[]='#Bambodia';
+        return implode("\n\n",$parts);
+    }
     private function item(MarketplaceListing|MarketplaceJob $model): array
     {
         $type=$model instanceof MarketplaceJob?'job':$model->type;
         $title=trim(strip_tags($model->title));
         $url=$model->publicUrl();
-        $description=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags((string)$model->description),ENT_QUOTES|ENT_HTML5,'UTF-8'))??'');
-        $description=Str::limit($description,400,'…');
-        $body=Str::limit($title,300,'…').($description!==''?"\n\n".$description:'')."\n\n".$url;
+        $details=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags((string)$model->description),ENT_QUOTES|ENT_HTML5,'UTF-8'))??'');
+        $description=Str::limit($details,400,'…');
+        $body=$this->postBody($type,$title,$details,$url);
         $asset=$model->featuredAsset;
         if(!$asset?->isApproved()||!in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true))$asset=$model instanceof MarketplaceListing?$model->coverAsset:null;
         $image=$asset?->isApproved()&&in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true)?$asset->previewUrl():null;

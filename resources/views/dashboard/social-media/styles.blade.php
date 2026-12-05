@@ -83,4 +83,18 @@
 .smm-account-destructive{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
 .smm-account-destructive:hover{background:#912018!important;border-color:#912018!important}
 @media(max-width:480px){.smm-account-dialog{padding:16px}.smm-account-dialog-actions .btn{min-width:0}}
+.smm-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.smm-editor-heading>label,.smm-editor-heading>strong{font-weight:650}
+.smm-editor-heading>span,.smm-editor-heading>small{font-size:.78rem}
+.smm-picker-help{margin:6px 0 12px;font-size:.85rem}
+.smm-picker-close{min-width:32px;min-height:32px;padding:4px}
+.smm-live-preview{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface);min-width:0}
+.smm-live-preview h2{margin:0;font-size:.95rem}
+.smm-preview-identity{display:flex;gap:10px;align-items:center;margin:14px 0 10px}
+.smm-preview-avatar{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--surface-2);border:1px solid var(--line);flex:none}
+.smm-preview-identity>div{display:grid;gap:2px;min-width:0}
+.smm-preview-identity strong{font-size:.88rem}
+.smm-preview-identity small,.smm-live-preview>small{font-size:.76rem}
+.smm-live-preview .smm-body{font-size:.9rem;line-height:1.6;max-height:360px;overflow:auto;overflow-wrap:anywhere;margin:10px 0}
+.smm-live-preview [hidden]{display:none}
 </style>

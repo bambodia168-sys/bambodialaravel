@@ -24,6 +24,17 @@ class SocialMediaListingTest extends TestCase
         $this->get(route('dashboard.social-media.listings'))->assertOk()->assertSee('Visible service')->assertSee('Create post')->assertDontSee('Private service');
         $this->get(route('dashboard.social-media.create',['listing_type'=>'service','listing_id'=>$visible->public_id]))->assertOk()->assertSee('Visible service')->assertSee('Post text editor toolbar')->assertSee($visible->publicUrl());
         foreach([$hidden,$preview] as $item)$this->get(route('dashboard.social-media.create',['listing_type'=>'service','listing_id'=>$item->public_id]))->assertNotFound();
+        $service=app(\App\Support\SocialMedia\ListingContent::class)->find('service',$visible->public_id);
+        $this->assertStringContainsString('Service | Bambodia Marketplace',$service['body']);
+        $this->assertStringContainsString('Public details',$service['body']);
+        $this->assertStringContainsString('Explore the service details on Bambodia:',$service['body']);
+        $this->assertStringContainsString($visible->publicUrl(),$service['body']);
+        $this->assertStringEndsWith('#Bambodia',$service['body']);
+        $jobPost=app(\App\Support\SocialMedia\ListingContent::class)->find('job',$job->public_id);
+        $this->assertStringContainsString('Job Opportunity | Bambodia Marketplace',$jobPost['body']);
+        $this->assertStringContainsString('Job details',$jobPost['body']);
+        $this->assertStringContainsString($job->publicUrl(),$jobPost['body']);
+        $this->assertLessThanOrEqual(3000,mb_strlen($jobPost['body']));
         $this->assertDatabaseCount('social_media_posts',0);$this->assertDatabaseCount('social_media_publications',0);
         Http::assertNothingSent();
     }
