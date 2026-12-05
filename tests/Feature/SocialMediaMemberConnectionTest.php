@@ -74,19 +74,30 @@ class SocialMediaMemberConnectionTest extends TestCase
     {
         $this->settings();$owner=$this->actor('reconnect');
         $page=SocialMediaPage::create(['provider'=>'linkedin_member','provider_page_id'=>'Original-Id','name'=>'Original','connected_by'=>$owner->id,'access_token'=>'original','verified_at'=>now(),'expires_at'=>now()->addHour()]);
-        $this->fakeMember('Different-Id');
+        // Register each endpoint once; repeated Http::fake() registrations retain earlier matching stubs.
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://www.linkedin.com/oauth/v2/accessToken'=>Http::sequence()
+                ->push(['access_token'=>'private-member-fixture','expires_in'=>3600,'scope'=>'openid profile w_member_social'])
+                ->push(['access_token'=>'private-member-fixture','expires_in'=>3600,'scope'=>'openid profile'])
+                ->push(['access_token'=>'private-member-fixture','expires_in'=>3600,'scope'=>'openid profile w_member_social']),
+            'https://api.linkedin.com/v2/userinfo'=>Http::sequence()
+                ->push(['sub'=>'Different-Id','name'=>'Fixture Personal Profile'])
+                ->push(['sub'=>'Original-Id','name'=>'Fixture Personal Profile']),
+        ]);
         $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('original',$page->fresh()->access_token);
         $this->assertDatabaseCount('social_media_pages',1);
-        $this->fakeMember('Original-Id','openid profile');
+        Http::assertSentCount(2);
         $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('original',$page->fresh()->access_token);
-        $this->fakeMember('Original-Id');
+        Http::assertSentCount(3);
         $this->completeMemberOAuthCallback($this->authorize($owner,$page->id))->assertRedirect(route('dashboard.social-media.select-pages'));
         $this->post(route('dashboard.social-media.save-pages'),['pages'=>['Original-Id']])->assertRedirect(route('dashboard.social-media.pages'));
         $this->assertSame('private-member-fixture',$page->fresh()->access_token);
         $this->assertDatabaseCount('social_media_pages',1);
         $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertSentCount(5);
     }
     public function test_other_admin_cannot_claim_existing_profile_even_with_grant(): void
     {
