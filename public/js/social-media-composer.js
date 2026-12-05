@@ -2,14 +2,20 @@
 'use strict';
 const editor=document.getElementById('smm-body');
 if(!editor)return;
-const form=editor.closest('form'), counter=document.getElementById('smm-counter');
+const form=editor.closest('form'), root=editor.closest('[data-smm-composer]')||form, counter=document.getElementById('smm-counter');
 const panel=form.querySelector('[data-smm-picker-panel]'), toggle=form.querySelector('[data-smm-picker]');
 const tools=form.querySelector('[data-smm-tools]'), value=tools.querySelector('input');
 let range=[0,0], history=[editor.value], cursor=0, activeTool=null, page=1, request=0;
 const max=3000;
-const preview=form.querySelector('[data-smm-live-preview]'), previewEmpty=form.querySelector('[data-smm-preview-empty]');
-const destinationCount=form.querySelector('[data-smm-destination-count]');
-const destinationInputs=Array.from(form.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
+const preview=root.querySelector('[data-smm-live-preview]'), previewEmpty=root.querySelector('[data-smm-preview-empty]');
+const destinationCount=root.querySelector('[data-smm-destination-count]');
+const destinationInputs=Array.from(root.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
+const initialBody=editor.value, initialDestinations=destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',');
+function dirty(){return editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
+function checkSaved(event){if(dirty()){event.preventDefault();window.alert('Save your draft before changing attachments or using another draft action.');}}
+document.querySelectorAll('[data-smm-saved-action]').forEach(el=>el.addEventListener(el.tagName==='FORM'?'submit':'click',checkSaved));
+const uploadToggle=root.querySelector('[data-smm-upload-toggle]'), uploadPanel=root.querySelector('#smm-upload-panel');
+if(uploadToggle&&uploadPanel)uploadToggle.addEventListener('click',()=>{uploadPanel.hidden=!uploadPanel.hidden;uploadToggle.setAttribute('aria-expanded',String(!uploadPanel.hidden));});
 function refreshDestinations(){
  if(destinationCount)destinationCount.textContent=destinationInputs.filter(input=>input.checked).length+' / 30 selected';
 }
@@ -102,7 +108,7 @@ refresh();
 (function () {
     function initDestinationFilter() {
         document.querySelectorAll('[data-smm-page-filter]').forEach(function (input) {
-            const form=input.closest('form');
+            const form=input.closest('[data-smm-composer]')||input.closest('form');
             if (!form) return;
             const rows=Array.from(form.querySelectorAll('[data-smm-destination]'));
             const empty=form.querySelector('[data-smm-no-destinations]');

@@ -21,12 +21,15 @@ final class SocialMediaAttachmentController extends Controller
     public function index(Request $request,SocialMediaPost $post)
     {
         $this->enabled();
-        $search=$request->validate(['q'=>'nullable|string|max:100'])['q']??'';
+        $filters=$request->validate(['q'=>'nullable|string|max:100','media_type'=>'nullable|in:photo,video']);
+        $search=$filters['q']??'';$mediaType=$filters['media_type']??'';
         // Same admin visibility as Media Library; restrict publishing to approved assets.
         $assets=MediaAsset::query()->where('review_status','approved')->whereIn('mime_type',['image/jpeg','image/png','video/mp4'])
-            ->when($search,fn($q)=>$q->where('original_name','like','%'.$search.'%'))->latest()->paginate(10)->withQueryString();
+            ->when($mediaType==='photo',fn($q)=>$q->whereIn('mime_type',['image/jpeg','image/png']))
+            ->when($mediaType==='video',fn($q)=>$q->where('mime_type','video/mp4'))
+            ->when($search,fn($q)=>$q->where('original_name','like','%'.$search.'%'))->latest()->paginate(12)->withQueryString();
         $attachments=$post->attachments()->orderBy('position')->get();
-        return view('dashboard.social-media.media',compact('post','assets','attachments','search'));
+        return view('dashboard.social-media.media',compact('post','assets','attachments','search','mediaType'));
     }
     private function invalid(string $message): never {throw ValidationException::withMessages(['media'=>$message]);}
     public function store(Request $request,SocialMediaPost $post)

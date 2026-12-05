@@ -23,8 +23,8 @@ class SocialMediaPreviewInterfaceTest extends TestCase
         $this->get(route('dashboard.social-media.create'))->assertOk()->assertSee('Post content')->assertSee('Save draft')->assertSee('Destination Pages')->assertSee('Media Library')->assertSee('Live post preview')->assertSee('data-smm-live-preview',false)->assertSee('data-smm-destination-count',false)->assertSee('smm-destinations',false)->assertSee('smm-page-filter',false);
         $this->get(route('dashboard.social-media.posts',['status'=>'draft']))->assertOk()->assertSee('Interface fixture');
         $this->get(route('dashboard.social-media.pages'))->assertOk()->assertSee('Facebook')->assertSee('LinkedIn')->assertSee('Connection not enabled')->assertSee('Connect Facebook Page')->assertSee('Connect LinkedIn Organization Page')->assertSee('Manual sharing only')->assertSee('LinkedIn Profile')->assertDontSee('private-fixture-token');
-        $this->get(route('dashboard.social-media.show',$post))->assertOk()->assertSee('Upload media')->assertSee('Browse Media Library')->assertSee('Review saved post');
-        $this->get(route('dashboard.social-media.media.index',$post))->assertOk()->assertSee('Media Library');
+        $this->get(route('dashboard.social-media.show',$post))->assertOk()->assertSee('Upload media')->assertSee('Browse Media Library')->assertSee('Review saved post')->assertSeeInOrder(['id="smm-attachments-title"','<legend>Destination Pages</legend>','id="smm-live-preview-title"'],false)->assertSee('form="smm-draft-form"',false)->assertDontSee('aria-label="Media Library"',false);
+        $this->get(route('dashboard.social-media.media.index',$post))->assertOk()->assertSee('Media Library')->assertSee('name="media_type"',false)->assertSee('Photos')->assertSee('Videos');
         $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Interface fixture')->assertSee('Fixture Page')->assertSee('live publishing is disabled')->assertDontSee('Confirm publication')->assertDontSee('private-fixture-token');
         Http::assertNothingSent();
         $this->assertDatabaseCount('social_media_publications',0);
@@ -59,6 +59,23 @@ class SocialMediaPreviewInterfaceTest extends TestCase
             ->assertDontSee('popovertarget="smm-actions-'.$disconnected->id.'"',false);
         Http::assertNothingSent();
         $this->assertDatabaseCount('social_media_publications',0);
+    }
+
+    public function test_save_and_review_or_browse_only_creates_drafts(): void
+    {
+        config(['social_media.enabled'=>true,'social_media.live_publishing_enabled'=>true]);
+        Http::preventStrayRequests();Http::fake([]);
+        $actor=User::create(['name'=>'Composer Admin','username'=>'smm_composer_admin','email'=>'smm-composer@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Fixture Page','access_token'=>'private-token','verified_at'=>now()]);
+        $response=$this->actingAs($actor)->post(route('dashboard.social-media.store'),['body'=>'Original draft','page_ids'=>[$page->id],'intent'=>'media']);
+        $post=SocialMediaPost::sole();
+        $response->assertRedirect(route('dashboard.social-media.media.index',$post));
+        $this->assertSame('draft',$post->status);
+        $this->assertSame([$page->id],$post->page_ids);
+        $this->patch(route('dashboard.social-media.update',$post),['version'=>1,'body'=>'Edited draft','page_ids'=>[$page->id],'intent'=>'review'])->assertRedirect(route('dashboard.social-media.preview',$post));
+        $this->assertSame('Edited draft',$post->fresh()->body);
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
     }
 
 }

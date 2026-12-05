@@ -1,8 +1,8 @@
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-<form class="smm-form smm-composer" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
+<div class="smm-composer smm-composer-layout" data-smm-composer>
+<form id="smm-draft-form" class="smm-form smm-editor-column" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
  @csrf
  @if($post) @method('PATCH') <input type="hidden" name="version" value="{{ $post->version }}"> @endif
- <div class="smm-editor-column">
  <div class="smm-editor-heading"><label for="smm-body">Post content</label><span class="text-muted">Draft editor</span></div>
 @if(!empty($listing))<div class="smm-listing-selected"><strong>{{ $listing['title'] }}</strong><small>{{ $listing['type_label'] }} · {{ $listing['public_id'] }}</small><a href="{{ $listing['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a></div>@endif
 <div class="smm-toolbar" role="group" aria-label="Post text editor toolbar">
@@ -23,16 +23,20 @@
  <textarea id="smm-body" name="body" maxlength="3000" aria-describedby="smm-counter smm-editor-note" required placeholder="Write your post, including any website link…">{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</textarea>
  <small id="smm-editor-note" class="text-muted">Social posts use plain text. Emphasis uses optional Unicode characters; appearance and accessibility vary by platform.</small>
  <small id="smm-counter" class="text-muted">{{ mb_strlen(old('body',$post?->body ?? ($initialBody ?? ''))) }} / 3000</small>
- <div class="smm-actions"><button class="btn primary" type="submit">Save draft</button></div>
- <p class="text-muted">{{ $post ? 'Save content changes before attaching media or reviewing the saved post.' : 'Save your draft to attach media in this builder.' }}</p>
- @unless(config('social_media.live_publishing_enabled'))<small class="text-muted">Preview mode: live publishing is disabled.</small>@endunless
+ <div class="smm-composer-actionbar">
+ <button class="btn subtle" type="submit" name="intent" value="save"><x-icon name="check-circle" size="17"/> Save draft</button>
+ <button class="btn primary" type="submit" name="intent" value="review"><x-icon name="eye" size="17"/> {{ $post ? 'Review saved post' : 'Save & review' }}</button>
  </div>
- <aside class="smm-destinations" aria-label="Destination Pages">
- <fieldset class="smm-pages"><legend>Destination Pages</legend>
+ <p class="text-muted smm-sidebar-hint">Review saves the current draft first. Publication still requires explicit confirmation.</p>
+ @unless(config('social_media.live_publishing_enabled'))<small class="text-muted">Preview mode: live publishing is disabled.</small>@endunless
+ </form>
+ <aside class="smm-destinations smm-composer-sidebar" aria-label="Post settings">
+ @include('dashboard.social-media.attachment-sidebar')
+ <fieldset class="smm-pages smm-sidebar-card"><legend>Destination Pages</legend>
  @if($pages->isNotEmpty())<label for="smm-page-filter" class="sr-only">Search destination Pages</label><input id="smm-page-filter" data-smm-page-filter type="search" placeholder="Search Pages" autocomplete="off"><small class="text-muted" id="smm-destination-count" data-smm-destination-count aria-live="polite">{{ $pages->filter(fn($page)=>in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))->count() }} / 30 selected</small>@endif
  <div class="smm-page-list">
  @forelse($pages as $page)
- <label class="smm-page-row" data-smm-destination><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->name }} <span class="text-muted">({{ $page->providerLabel() }}{{ $page->provider==='linkedin_member'?' · publishing pending':'' }})</span></label>
+ <label class="smm-page-row" data-smm-destination><input form="smm-draft-form" type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->iconProvider()"/> <span class="smm-destination-label"><strong>{{ $page->name }}</strong><small class="text-muted">{{ $page->providerLabel() }}{{ $page->provider==='linkedin_member'?' · publishing pending':'' }}</small></span></label>
  @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
  </div>
  <p class="text-muted" data-smm-no-destinations hidden>No matching Pages.</p>
@@ -46,6 +50,11 @@
  <small class="text-muted">Illustrative text preview. Media and exact saved content are reviewed separately.</small>
  </section>
  </aside>
-</form>
-
-@once<script src="{{ asset('js/social-media-composer.js') }}" defer></script>@endonce
+</div>
+@if($post)
+<div class="smm-secondary-actions">
+ <form method="post" action="{{ route('dashboard.social-media.duplicate',$post) }}" data-smm-saved-action>@csrf<button class="btn subtle" type="submit"><x-icon name="copy" size="17"/> Duplicate as draft</button></form>
+ <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
+</div>
+@endif
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=45.1" defer></script>@endonce

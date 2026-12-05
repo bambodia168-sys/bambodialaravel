@@ -18,12 +18,6 @@ class SocialMediaController extends Controller
     {
         return SocialMediaPage::connected()->visibleTo(auth()->id())->select(['id','name','provider','expires_at','verified_at','connected_by'])->orderBy('name')->get();
     }
-    private function mediaLibrary(Request $request): array
-    {
-        $search=$request->validate(['media_q'=>'nullable|string|max:100'])['media_q']??'';
-        $assets=MediaAsset::query()->where('review_status','approved')->whereIn('mime_type',['image/jpeg','image/png','video/mp4'])->when($search,fn($q)=>$q->where('original_name','like','%'.$search.'%'))->latest()->paginate(12,['*'],'media_page')->withQueryString();
-        return ['mediaAssets'=>$assets,'mediaSearch'=>$search];
-    }
     public function overview()
     {
         $this->enabled();
@@ -41,7 +35,7 @@ class SocialMediaController extends Controller
             abort_unless(isset($data['listing_type'],$data['listing_id']),422);
             $listing=$catalog->find($data['listing_type'],$data['listing_id']);
         }
-        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']+$this->mediaLibrary($request));
+        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']);
     }
     public function index(Request $request)
     {
@@ -61,7 +55,7 @@ class SocialMediaController extends Controller
     public function show(Request $request,SocialMediaPost $post)
     {
         $this->enabled();
-        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected(),'attachments'=>$post->attachments()->orderBy('position')->get()]+($post->status==='draft'?$this->mediaLibrary($request):[]));
+        return view('dashboard.social-media.compose',['post'=>$post,'pages'=>$this->connected(),'attachments'=>$post->attachments()->orderBy('position')->get()]);
     }
     public function preview(SocialMediaPost $post)
     {
@@ -87,16 +81,19 @@ class SocialMediaController extends Controller
     public function store(Request $request)
     {
         $this->enabled();
+        $intent=$request->validate(['intent'=>'nullable|in:save,review,media'])['intent']??'save';
         $post=DB::transaction(function() use($request){
             $post=SocialMediaPost::create($this->data($request)+['created_by'=>$request->user()->id,'status'=>'draft','version'=>1]);
             AuditEvent::record('social_media.draft.created',$request->user(),$request);
             return $post;
         });
-        return redirect()->route('dashboard.social-media.show',$post)->with('status','Draft saved.');
+        $route=match($intent){'review'=>'dashboard.social-media.preview','media'=>'dashboard.social-media.media.index',default=>'dashboard.social-media.show'};
+        return redirect()->route($route,$post)->with('status','Draft saved.');
     }
     public function update(Request $request,SocialMediaPost $post)
     {
         $this->enabled();
+        $intent=$request->validate(['intent'=>'nullable|in:save,review,media'])['intent']??'save';
         $version=$request->validate(['version'=>'required|integer|min:1'])['version'];
         DB::transaction(function() use($request,$post,$version){
             $locked=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
@@ -104,6 +101,7 @@ class SocialMediaController extends Controller
             $locked->update($this->data($request)+['version'=>$locked->version+1]);
             AuditEvent::record('social_media.draft.updated',$request->user(),$request);
         });
+        if($intent!=='save')return redirect()->route($intent==='review'?'dashboard.social-media.preview':'dashboard.social-media.media.index',$post)->with('status','Draft updated.');
         return back()->with('status','Draft updated.');
     }
     public function duplicate(Request $request,SocialMediaPost $post)
