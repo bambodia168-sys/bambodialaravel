@@ -48,6 +48,31 @@ final class PageAuthorization
         }
         return ['token'=>$data['access_token'],'expires'=>$expires];
     }
+    /** Import a user grant for this app; the administrator supplies only the User Access Token. */
+    public function discoverFacebookUserToken(string $token): array
+    {
+        $c=$this->settings('facebook');
+        $base='https://graph.facebook.com/'.$c['version'];
+        $response=$this->http()->withToken($c['client_id'].'|'.$c['client_secret'])
+            ->get($base.'/debug_token',['input_token'=>$token]);
+        $data=$response->json('data');
+        if(!$response->successful()||!is_array($data)||($data['is_valid']??false)!==true
+            ||($data['type']??null)!=='USER'||(string)($data['app_id']??'')!==(string)$c['client_id']
+            ||!preg_match('/^[0-9]{1,30}$/D',(string)($data['user_id']??''))
+            ||!is_array($data['scopes']??null)
+            ||array_diff(['pages_show_list','pages_read_engagement','pages_manage_posts'],$data['scopes'])){
+            throw new RuntimeException('Invalid or insufficient Facebook user grant.');
+        }
+        $expiry=[];
+        foreach(['expires_at','data_access_expires_at'] as $field){
+            $value=$data[$field]??null;
+            if(!is_int($value)||$value<0||($value>0&&$value<=time()))throw new RuntimeException('User grant expiry unavailable or expired.');
+            if($value>0)$expiry[]=$value;
+        }
+        if(!$expiry)throw new RuntimeException('User grant expiry unavailable.');
+        // Use the earliest grant expiry conservatively; Page tokens can be revoked earlier.
+        return $this->discover('facebook',$token,now()->setTimestamp(min($expiry))->toIso8601String());
+    }
     public function discover(string $provider,string $token,?string $expires): array
     {
         $c=$this->settings($provider);

@@ -54,5 +54,11 @@
 .smm-library-item{padding:8px;overflow-wrap:anywhere}.smm-library-item img,.smm-library-item video{width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--surface-2);border-radius:7px}
 @media(max-width:900px){.smm-composer{grid-template-columns:1fr}}
 @media(max-width:600px){.smm-connection-grid{grid-template-columns:1fr}}
+.smm-account-menu{display:block;min-width:36px}
+.smm-account-menu>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;cursor:pointer}
+.smm-account-menu>summary::-webkit-details-marker{display:none}
+.smm-account-menu-content{display:grid;gap:12px;width:min(240px,65vw);margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.smm-account-menu-content form+form{border-top:1px solid var(--line);padding-top:12px}
+.smm-account-menu-content input,.smm-account-menu-content button{width:100%}
+.smm-account-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
-@if(session('status'))<div class="notice success" role="status">{{ session('status') }}</div>@endif

@@ -32,6 +32,30 @@ final class SocialMediaConnectionController extends Controller
             $page=SocialMediaPage::visibleTo($request->user()->id)->where('provider',$provider)->findOrFail($input['reconnect_page_id']);
             $reconnect=['id'=>$page->id,'remote'=>$page->provider_page_id];
         }
+        if($request->exists('credential_key')){
+            abort_unless($provider==='facebook',422);
+            // credential_key is already excluded from Laravel validation flash data.
+            $token=$request->input('credential_key');
+            $request->session()->forget(['social_media_oauth','social_media_candidates']);
+            if(!is_string($token)||strlen($token)>8192||!preg_match('/^[A-Za-z0-9._~-]+$/D',$token)){
+                return $this->safeRedirect('Enter a valid Facebook User Access Token.');
+            }
+            try{
+                $pages=$auth->discoverFacebookUserToken($token);
+                if($reconnect!==null){
+                    $pages=array_values(array_filter($pages,fn($row)=>$row['id']===$reconnect['remote']));
+                    if(count($pages)!==1)throw new \RuntimeException('Original destination was not authorized.');
+                }
+                if(!$pages)return $this->safeRedirect('No eligible Facebook Pages were returned. Review Page permissions.');
+                $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode([
+                    'actor'=>$request->user()->id,'provider'=>'facebook','selection'=>bin2hex(random_bytes(32)),
+                    'expires'=>time()+300,'pages'=>$pages,'reconnect'=>$reconnect,
+                ],JSON_THROW_ON_ERROR)));
+            }catch(Throwable){
+                return $this->safeRedirect('Facebook User Token could not be verified. Check its app, permissions and expiry.');
+            }
+            return redirect()->route('dashboard.social-media.select-pages')->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+        }
         $state=bin2hex(random_bytes(32));
         try{$url=$auth->authorizeUrl($provider,$state,$this->callbackUrl($provider));}
         catch(Throwable){return $this->safeRedirect('Provider configuration is incomplete.');}
