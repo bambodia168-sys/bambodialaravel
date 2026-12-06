@@ -26,7 +26,7 @@ final class PublicationWorker
             $row=SocialMediaPublication::lockForUpdate()->findOrFail($id);
             if(!in_array($row->status,['scheduled','processing'],true)||($row->status==='scheduled'&&$row->claimed_at)||$row->scheduled_at->gt(now())||($row->mode==='scheduled'&&config('social_media.scheduled_publishing_enabled')!==true))return null;
             $page=SocialMediaPage::connected()->whereKey($row->page_id)->lockForUpdate()->first();
-            if(!$page||$page->provider===SocialMediaPage::MEMBER_PROVIDER||!$this->batch->allowed(User::find($row->approved_by))||!$this->batch->allowed(User::find($page->connected_by))||!hash_equals($row->approval_hash,$this->batch->fingerprint($post))){
+            if(!$page||($page->provider===SocialMediaPage::MEMBER_PROVIDER&&($row->status==='processing'||!$this->batch->memberAllowed($post,$page,(int)$row->approved_by,$row->mode)))||!$this->batch->allowed(User::find($row->approved_by))||!$this->batch->allowed(User::find($page->connected_by))||!hash_equals($row->approval_hash,$this->batch->fingerprint($post))){
                 $row->update(['status'=>'failed','result_code'=>'approval_or_permission_changed']);
                 return [$row,$post,null,false];
             }

@@ -3,6 +3,7 @@ return [
     'enabled'=>env('SOCIAL_MEDIA_MANAGER_ENABLED',false),
     'oauth_enabled'=>env('SOCIAL_MEDIA_OAUTH_ENABLED',false),
     'live_publishing_enabled'=>env('SOCIAL_MEDIA_LIVE_PUBLISHING_ENABLED',false),
+    'linkedin_member_publishing_enabled'=>env('SOCIAL_MEDIA_LINKEDIN_MEMBER_PUBLISHING_ENABLED',false),
     'scheduled_publishing_enabled'=>env('SOCIAL_MEDIA_SCHEDULED_PUBLISHING_ENABLED',false),
     'timezone'=>'Asia/Phnom_Penh',
     'video_enabled'=>env('SOCIAL_MEDIA_VIDEO_PUBLISHING_ENABLED',false),

@@ -19,7 +19,7 @@
 @endphp
 <article class="smm-connection-card">
  <h3 class="smm-provider"><x-social-provider-icon :provider="$provider===\App\Models\SocialMediaPage::MEMBER_PROVIDER?'linkedin':$provider"/>{{ $label }}</h3>
- @if($provider===\App\Models\SocialMediaPage::MEMBER_PROVIDER)<p class="text-muted">Private to your administrator account. Connection only; profile publishing is not enabled.</p>@endif
+ @if($provider===\App\Models\SocialMediaPage::MEMBER_PROVIDER)<p class="text-muted">Private to your administrator account. {{ config('social_media.linkedin_member_publishing_enabled') ? 'Publish text or one photo using Publish now.' : 'Connection only; profile publishing is not enabled.' }}</p>@endif
  @if(config('social_media.oauth_enabled') && $canPublish && $configured)
  <form method="post" action="{{ route('dashboard.social-media.connect',$provider) }}" class="smm-form">@csrf
  @if($provider==='facebook')

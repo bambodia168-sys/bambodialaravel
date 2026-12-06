@@ -19,6 +19,19 @@ final class PublicationBatch
     {
         return $user && UserManagementAccess::allows($user,'social_media_manager') && UserManagementAccess::allows($user,'social_media_publish');
     }
+    public function memberMediaAllowed(SocialMediaPost $post): bool
+    {
+        $items=$post->attachments()->get(['mime']);
+        return $items->count()<=1 && $items->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true));
+    }
+    public function memberAllowed(SocialMediaPost $post,SocialMediaPage $page,int $actor,string $mode): bool
+    {
+        return config('social_media.linkedin_member_publishing_enabled')===true
+            && $page->provider===SocialMediaPage::MEMBER_PROVIDER
+            && (int)$page->connected_by===$actor && $mode==='now'
+            && $page->expires_at!==null && $page->expires_at->isFuture()
+            && $this->memberMediaAllowed($post);
+    }
     public function due(string $mode,?string $value): Carbon
     {
         if($mode==='now')return now();
@@ -39,7 +52,10 @@ final class PublicationBatch
             abort_unless(count($ids)>0&&count($ids)<=30,422,'Select destination Pages.');
             $pages=SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($pages->count()===count($ids),409,'A destination is no longer connected.');
-            abort_if($pages->contains('provider',SocialMediaPage::MEMBER_PROVIDER),409,'LinkedIn profile publishing requires separate provider acceptance.');
+            foreach($pages->where('provider',SocialMediaPage::MEMBER_PROVIDER) as $member){
+                abort_unless(config('social_media.linkedin_member_publishing_enabled')===true,409,'LinkedIn profile publishing requires separate provider acceptance.');
+                abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,'LinkedIn profile requires your own unexpired connection, Publish now and at most one JPEG or PNG photo.');
+            }
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
             // Video stays independently disabled pending provider and runtime acceptance.
             abort_if($locked->attachments()->where('mime','video/mp4')->exists() && config('social_media.video_enabled')!==true,422,'Video publishing is not enabled yet.');
@@ -69,6 +85,9 @@ final class PublicationBatch
             $locked=SocialMediaPost::lockForUpdate()->findOrFail($post->id);
             $rows=$locked->publications()->orderBy('id')->lockForUpdate()->get();
             abort_unless($rows->isNotEmpty()&&$rows->every(fn($row)=>($row->status==='scheduled'&&$row->claimed_at===null)||($cancel&&$row->status==='processing'&&($row->processing_state['stage']??null)==='linkedin_wait')),409,'Only unclaimed batches may be changed.');
+            $members=SocialMediaPage::whereIn('id',$rows->pluck('page_id'))->where('provider',SocialMediaPage::MEMBER_PROVIDER)->get(['connected_by']);
+            abort_if($members->contains(fn($member)=>(int)$member->connected_by!==$request->user()->id),403);
+            abort_if(!$cancel&&$members->isNotEmpty(),409,'LinkedIn profile scheduling is not supported.');
             if(!$cancel){
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');

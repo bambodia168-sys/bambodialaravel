@@ -38,8 +38,17 @@ class ProviderPublisher
     public function publish(SocialMediaPost $post,SocialMediaPage $page): array
     {
         if(!config('social_media.enabled')||!config('social_media.live_publishing_enabled'))throw new RuntimeException('Live publishing disabled.');
-        $id=$this->id($page->provider_page_id);
         $items=$post->attachments()->orderBy('position')->get();
+        if($page->provider===SocialMediaPage::MEMBER_PROVIDER){
+            if(config('social_media.linkedin_member_publishing_enabled')!==true||$items->count()>1||$items->contains('mime','video/mp4'))return ['status'=>'failed','code'=>'member_publication_unavailable'];
+            $photo=null;
+            if($items->isNotEmpty()){
+                try{$item=$items->first();$file=$this->file($item);$bytes=file_get_contents($file);if(!is_string($bytes)||strlen($bytes)!==(int)$item->bytes||!hash_equals($item->sha256,hash('sha256',$bytes)))throw new RuntimeException('Media integrity rejected.');$photo=['bytes'=>$bytes,'mime'=>$item->mime];}
+                catch(\Throwable){return ['status'=>'failed','code'=>'member_media_integrity_rejected'];}
+            }
+            return app(LinkedInMemberPublisher::class)->publish($page,$post->body,$photo);
+        }
+        $id=$this->id($page->provider_page_id);
         if($items->count()>4||$items->contains('mime','video/mp4'))throw new RuntimeException('Unsupported media.');
         $files=$items->map(fn($a)=>$this->file($a))->all();
         if($page->provider==='facebook'){
