@@ -78,4 +78,24 @@ class SocialMediaPreviewInterfaceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_publication_media_has_responsive_preview_and_full_screen_viewer(): void
+    {
+        config(['social_media.enabled'=>true,'social_media.live_publishing_enabled'=>true,'social_media.linkedin_member_publishing_enabled'=>true]);
+        Http::preventStrayRequests();Http::fake([]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $actor=User::create(['name'=>'Media Preview Admin','username'=>'smm_media_preview','email'=>'smm-media-preview@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Preview Page','access_token'=>'private-preview-token','verified_at'=>now()]);
+        $post=SocialMediaPost::create(['created_by'=>$actor->id,'body'=>'Photo preview','page_ids'=>[$page->id],'status'=>'draft','version'=>1]);
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
+        $this->actingAs($actor)->post(route('dashboard.social-media.media.store',$post),['version'=>1,'upload'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('cover.png',$png)])->assertRedirect();
+        $attachment=$post->attachments()->sole();
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()
+            ->assertSee('smm-review-media-single',false)->assertSee('data-smm-expand-photo',false)
+            ->assertSee('id="smm-photo-dialog"',false)->assertSee('Close full-screen preview')
+            ->assertSee(route('dashboard.social-media.media.preview',[$post,$attachment]))
+            ->assertDontSee('style="max-width:180px"',false)->assertDontSee('private-preview-token');
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
+    }
+
 }

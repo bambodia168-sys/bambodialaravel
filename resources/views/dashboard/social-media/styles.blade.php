@@ -122,4 +122,19 @@
 .smm-library-item .btn{width:100%}
 @media(max-width:900px){.smm-composer-layout{grid-template-columns:1fr}}
 @media(max-width:480px){.smm-composer-actionbar .btn,.smm-secondary-actions form{flex:1}.smm-secondary-actions .btn{width:100%}}
+.smm-review-media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px;align-items:start}
+.smm-review-media-single{grid-template-columns:minmax(0,1fr)}
+.smm-review-photo{display:block;position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);text-decoration:none}
+.smm-review-photo img,.smm-review-media>video{display:block;width:100%;height:auto;max-height:75dvh;object-fit:contain;border-radius:12px}
+.smm-review-expand{display:flex;align-items:center;gap:6px;position:absolute;bottom:10px;right:10px;border:1px solid rgba(255,255,255,.32);border-radius:8px;background:rgba(15,23,42,.85);color:#fff;padding:8px 12px;font-size:.8rem;font-weight:600}
+.smm-review-photo:focus-visible,.smm-photo-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smm-photo-dialog{position:fixed;inset:0;box-sizing:border-box;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;background:#10141c;color:#fff;overflow:hidden}
+.smm-photo-dialog:not([open]){display:none}.smm-photo-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.smm-photo-dialog::backdrop{background:#10141c}
+.smm-photo-dialog-header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:12px;border-bottom:1px solid rgba(255,255,255,.15)}
+.smm-photo-dialog-header h2{color:#fff;font-size:1rem;margin:0}
+.smm-photo-close{display:flex;align-items:center;gap:8px;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}
+.smm-photo-dialog-content{min-height:0;min-width:0;display:grid;place-items:center;padding:12px;overflow:hidden}
+.smm-photo-dialog-content img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+@media(max-width:600px){.smm-review-media{grid-template-columns:minmax(0,1fr)}.smm-photo-dialog-header{padding:10px 12px}.smm-photo-dialog-content{padding:6px}}
 </style>

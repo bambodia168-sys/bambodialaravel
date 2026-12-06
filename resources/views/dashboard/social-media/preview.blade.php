@@ -3,7 +3,42 @@
 @section('content')
 @include('dashboard.social-media.styles')
 <div class="page-intro"><div><h1>Publication preview</h1><p>Review saved content, destinations and publication results.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.show',$post) }}">Back to post</a></div>
-<section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->body }}</p><div class="smm-actions">@foreach($attachments as $item)@if($item->mime==='video/mp4')<video controls preload="metadata" style="max-width:240px" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}"></video>@else<img alt="Post photo" style="max-width:180px" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}">@endif @endforeach</div></section>
+<section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->body }}</p>
+@if($attachments->isNotEmpty())
+<div class="smm-review-media {{ $attachments->count()===1?'smm-review-media-single':'' }}" aria-label="Attached media">
+@foreach($attachments as $item)
+ @if($item->mime==='video/mp4')
+ <video controls playsinline preload="metadata" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}"></video>
+ @else
+ <a class="smm-review-photo" href="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}" data-smm-expand-photo aria-label="View photo {{ $loop->iteration }} full screen">
+ <img alt="Post photo {{ $loop->iteration }}" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}">
+ <span class="smm-review-expand"><x-icon name="maximize-2" size="18"/> Full screen</span>
+ </a>
+ @endif
+@endforeach
+</div>
+@if($attachments->contains(fn($item)=>$item->mime!=='video/mp4'))
+<dialog class="smm-photo-dialog" id="smm-photo-dialog" aria-labelledby="smm-photo-dialog-title">
+ <header class="smm-photo-dialog-header"><h2 id="smm-photo-dialog-title">Media preview</h2><form method="dialog"><button type="submit" class="smm-photo-close" aria-label="Close full-screen preview" autofocus><x-icon name="x" size="24"/> Close</button></form></header>
+ <div class="smm-photo-dialog-content"><img id="smm-full-photo" alt="Expanded post photo"></div>
+</dialog>
+<script>
+(function(){
+ const dialog=document.getElementById('smm-photo-dialog'), image=document.getElementById('smm-full-photo');
+ if(!dialog||!image||typeof dialog.showModal!=='function')return;
+ let opener=null;
+ document.querySelectorAll('[data-smm-expand-photo]').forEach(link=>link.addEventListener('click',event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+  event.preventDefault();
+  opener=link;image.src=link.href;image.alt=link.querySelector('img').alt;
+  dialog.showModal();
+ }));
+ dialog.addEventListener('close',()=>{image.removeAttribute('src');if(opener){opener.focus();opener=null;}});
+})();
+</script>
+@endif
+@endif
+</section>
 <section class="panel smm-panel"><h2>Destinations</h2>@forelse($pages as $page)<p><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->name }} · {{ $page->providerLabel() }} · {{ !$page->verified_at||$page->disconnected_at||$page->expires_at?->isPast()?'Connection unavailable':'Saved destination' }}</p>@empty<p>No Pages selected.</p>@endforelse</section>
 <section class="panel smm-panel"><h2>Publication</h2>
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
