@@ -7,8 +7,8 @@
 <section class="panel smm-panel"><h2>Destinations</h2>@forelse($pages as $page)<p><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->name }} · {{ $page->providerLabel() }} · {{ !$page->verified_at||$page->disconnected_at||$page->expires_at?->isPast()?'Connection unavailable':'Saved destination' }}</p>@empty<p>No Pages selected.</p>@endforelse</section>
 <section class="panel smm-panel"><h2>Publication</h2>
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-@php($mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish'))
 @php
+$mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
 $hasMember=$pages->contains('provider','linkedin_member');
 $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_enabled') && $attachments->count()<=1 && $attachments->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true)) && $pages->where('provider','linkedin_member')->every(fn($page)=>$page->expires_at?->isFuture()));
 @endphp
