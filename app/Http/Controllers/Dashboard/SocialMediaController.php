@@ -49,7 +49,7 @@ class SocialMediaController extends Controller
     public function pages()
     {
         $this->enabled();
-        $pages=SocialMediaPage::visibleTo(auth()->id())->select(['id','name','provider','provider_page_id','expires_at','verified_at','disconnected_at','connected_by'])->orderBy('name')->paginate(20);
+        $pages=SocialMediaPage::visibleTo(auth()->id())->select(['id','name','provider','provider_page_id','expires_at','token_expiry_verified','verified_at','disconnected_at','connected_by'])->orderBy('name')->paginate(20);
         return view('dashboard.social-media.pages',compact('pages'));
     }
     public function show(Request $request,SocialMediaPost $post)

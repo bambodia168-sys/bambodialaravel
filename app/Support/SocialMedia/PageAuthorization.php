@@ -59,10 +59,80 @@ final class PageAuthorization
     public function discoverFacebookUserToken(string $token): array
     {
         if(!preg_match('/\A[\x21-\x7E]{1,8192}\z/',$token))throw new RuntimeException('FACEBOOK_INVALID_TOKEN');
-        // Meta validates the bearer and its actual permissions. No app secret or
-        // debug_token call is needed for this administrator-only manual flow.
-        // Page-token expiry is not returned by /me/accounts; record it as unknown.
+        // Only exchange a token that Meta positively identifies as issued by our app.
+        // Other authorized apps retain the original permission/discovery flow.
+        $metadata=$this->facebookDebug($token);
+        if($metadata!==null){
+            if(($metadata['is_valid']??false)!==true)throw new RuntimeException('FACEBOOK_INVALID_TOKEN');
+            if(($metadata['type']??null)!=='USER')throw new RuntimeException('FACEBOOK_PERMISSION_CHECK');
+            $c=$this->facebookAppCredentials();
+            try{
+                $exchange=$this->http()->get('https://graph.facebook.com/'.$this->facebookVersion().'/oauth/access_token',[
+                    'grant_type'=>'fb_exchange_token','client_id'=>$c['client_id'],
+                    'client_secret'=>$c['client_secret'],'fb_exchange_token'=>$token,
+                ]);
+                $candidate=$exchange->json('access_token');
+                if($exchange->successful()&&is_string($candidate)&&preg_match('/\A[\x21-\x7E]{1,8192}\z/',$candidate))$token=$candidate;
+            }catch(\Throwable){/* A validated original token can still be used for discovery. */}
+        }
         return $this->discoverFacebook($this->facebookVersion(),$token,null);
+    }
+
+    private function facebookAppCredentials(): ?array
+    {
+        $c=config('social_media.facebook');
+        return is_array($c)&&is_string($c['client_id']??null)&&preg_match('/\A[0-9]{1,30}\z/',$c['client_id'])
+            &&is_string($c['client_secret']??null)&&filled($c['client_secret'])?$c:null;
+    }
+
+    // No raw provider response, URL or exception is returned to the UI or logs.
+    private function facebookDebug(string $token): ?array
+    {
+        $c=$this->facebookAppCredentials();
+        if($c===null)return null;
+        try{
+            $r=$this->http()->withToken($c['client_id'].'|'.$c['client_secret'])
+                ->get('https://graph.facebook.com/'.$this->facebookVersion().'/debug_token',['input_token'=>$token]);
+            $data=$r->json('data');
+            if(!$r->successful()||!is_array($data)||(string)($data['app_id']??'')!==$c['client_id'])return null;
+            return $data;
+        }catch(\Throwable){return null;}
+    }
+
+    /** Validate a Page bearer. Direct tokens require authoritative type and scope metadata;
+     * discovered tokens already have provider-verified user grants and content tasks. */
+    public function verifyFacebookPageToken(string $token,?string $expectedId=null,bool $direct=false): array
+    {
+        if(!preg_match('/\A[\x21-\x7E]{1,8192}\z/',$token))throw new RuntimeException('FACEBOOK_INVALID_TOKEN');
+        $debug=$this->facebookDebug($token);
+        if($direct&&$debug===null)throw new RuntimeException('FACEBOOK_PAGE_DEBUG_REQUIRED');
+        if($debug!==null){
+            if(($debug['is_valid']??false)!==true)throw new RuntimeException('FACEBOOK_INVALID_TOKEN');
+            if(($debug['type']??null)!=='PAGE')throw new RuntimeException('FACEBOOK_PAGE_TYPE');
+            if(!is_array($debug['scopes']??null)||array_diff(['pages_read_engagement','pages_manage_posts'],$debug['scopes']))
+                throw new RuntimeException('FACEBOOK_PERMISSIONS');
+            foreach(['expires_at','data_access_expires_at'] as $field){
+                $value=$debug[$field]??null;
+                if(is_numeric($value)&&(int)$value>0&&(int)$value<=time())throw new RuntimeException('FACEBOOK_INVALID_TOKEN');
+            }
+        }
+        $response=$this->http()->withToken($token)->get('https://graph.facebook.com/'.$this->facebookVersion().'/me',['fields'=>'id,name']);
+        $this->facebookResponse($response,'FACEBOOK_PAGE_IDENTITY');
+        $id=(string)$response->json('id');$name=$response->json('name');
+        if(!preg_match('/\A[1-9][0-9]{0,29}\z/',$id)||!is_string($name)||trim($name)===''
+            ||($expectedId!==null&&!hash_equals($expectedId,$id))
+            ||(isset($debug['profile_id'])&&!hash_equals((string)$debug['profile_id'],$id)))
+            throw new RuntimeException('FACEBOOK_PAGE_IDENTITY');
+        foreach($debug['granular_scopes']??[] as $scope){
+            if(in_array($scope['scope']??null,['pages_read_engagement','pages_manage_posts'],true)&&isset($scope['target_ids'])
+                &&(!is_array($scope['target_ids'])||!in_array($id,array_map('strval',$scope['target_ids']),true)))
+                throw new RuntimeException('FACEBOOK_PERMISSIONS');
+        }
+        $expires=$debug['expires_at']??null;
+        $known=is_numeric($expires)&&(int)$expires>=0;
+        return ['id'=>$id,'name'=>mb_substr(trim($name),0,191),'token'=>$token,
+            'expires'=>$known&&(int)$expires>0?\Illuminate\Support\Carbon::createFromTimestampUTC((int)$expires)->toIso8601String():null,
+            'expiry_verified'=>$known];
     }
 
     private function facebookResponse($response,string $fallback): void

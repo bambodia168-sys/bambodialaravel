@@ -23,12 +23,14 @@
  @if(config('social_media.oauth_enabled') && $canPublish && $configured)
  <form method="post" action="{{ route('dashboard.social-media.connect',$provider) }}" class="smm-form">@csrf
  @if($provider==='facebook')
- <label for="facebook-user-token">Facebook User Access Token</label>
+ <label for="facebook-token-type">Connection method</label>
+ <select id="facebook-token-type" name="token_type"><option value="user">User Access Token — discover Pages</option><option value="page">Page Access Token — connect one Page</option></select>
+ <label for="facebook-user-token">Facebook Access Token</label>
  <input id="facebook-user-token" name="credential_key" type="password" autocomplete="off" spellcheck="false" required maxlength="8192">
- <small class="text-muted">Use a valid User Token from a Meta app you are authorized to use, with Page permissions. Select multiple eligible Pages. Tokens can expire or be revoked.</small>
+ <small class="text-muted">Use a long-lived User Token to discover Pages, or a Page Token from the configured Meta app. Matching User Tokens are extended when possible. Saved Page tokens are reused until expired or revoked.</small>
  @endif
  <label for="password-{{ $provider }}">Confirm your password</label><input id="password-{{ $provider }}" name="password" type="password" autocomplete="current-password" required>
- <button class="btn primary" type="submit">{{ $provider==='facebook'?'Find Facebook Pages':'Connect '.$label }}</button></form>
+ <button class="btn primary" type="submit">{{ $provider==='facebook'?'Verify & find Pages':'Connect '.$label }}</button></form>
  @else
  <p class="text-muted">{{ !$canPublish ? 'Publishing permission required' : (!config('social_media.oauth_enabled') ? 'Connection not enabled' : 'Provider configuration required') }}</p>
  <button class="btn subtle" type="button" disabled>Connect {{ $label }}</button>
@@ -42,7 +44,7 @@
 </article>
 </div>
 <div class="table-scroll"><table class="data-table"><thead><tr><th>Platform</th><th>Page</th><th>Status</th><th>Expiration (Cambodia)</th><th>Action</th></tr></thead><tbody>
-@forelse($pages as $page)<tr><td><span class="smm-provider"><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->providerLabel() }}</span></td><td>{{ $page->name }}</td><td>{{ $page->disconnected_at ? 'Disconnected' : ($page->expires_at?->isPast() ? 'Expired' : ($page->verified_at ? 'Connected' : 'Unverified')) }}</td><td>{{ $page->expires_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') ?? 'Not available' }}</td><td>
+@forelse($pages as $page)<tr><td><span class="smm-provider"><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->providerLabel() }}</span></td><td>{{ $page->name }}</td><td>{{ $page->disconnected_at ? 'Disconnected' : ($page->expires_at?->isPast() ? 'Expired' : ($page->verified_at ? 'Connected' : 'Unverified')) }}</td><td>{{ $page->expires_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') ?? ($page->provider==='facebook'&&$page->token_expiry_verified&&!$page->disconnected_at?'No fixed expiration (verified)':'Not verified') }}</td><td>
 @if($canPublish && (config('social_media.oauth_enabled') || !$page->disconnected_at))
 <button type="button" class="smm-account-trigger" id="smm-actions-trigger-{{ $page->id }}" popovertarget="smm-actions-{{ $page->id }}" aria-label="Actions for {{ $page->name }}" title="Account actions"><x-icon name="more-vertical" size="20"/></button>
 <div popover="auto" class="smm-account-popover" id="smm-actions-{{ $page->id }}" data-smm-account-popover aria-labelledby="smm-actions-trigger-{{ $page->id }}">
@@ -64,7 +66,9 @@
         @csrf
         <input type="hidden" name="reconnect_page_id" value="{{ $page->id }}">
         @if($page->provider==='facebook')
-        <label for="token-{{ $page->id }}">New Facebook User Token</label>
+        <label for="token-type-{{ $page->id }}">Connection method</label>
+        <select id="token-type-{{ $page->id }}" name="token_type"><option value="user">User Access Token</option><option value="page">Page Access Token</option></select>
+        <label for="token-{{ $page->id }}">New Facebook Access Token</label>
         <input id="token-{{ $page->id }}" name="credential_key" type="password" autocomplete="off" spellcheck="false" required maxlength="8192" autofocus>
         @endif
         <label for="reconnect-{{ $page->id }}">Confirm your Bambodia password</label>

@@ -25,6 +25,7 @@ class SocialMediaFacebookUserTokenTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             'https://graph.facebook.com/v26.0/me/permissions'=>Http::response(['data'=>array_map(fn($p)=>['permission'=>$p,'status'=>'granted'],['pages_show_list','pages_read_engagement','pages_manage_posts'])]),
+            'https://graph.facebook.com/v26.0/me?*'=>fn($request)=>Http::response($request->hasHeader('Authorization','Bearer first-private-page-token')?['id'=>'101','name'=>'First Page']:['id'=>'102','name'=>'Second Page']),
             'https://graph.facebook.com/v26.0/me/accounts*'=>Http::response(['data'=>[
                 ['id'=>'101','name'=>'First Page','access_token'=>'first-private-page-token','tasks'=>['CREATE_CONTENT']],
                 ['id'=>'102','name'=>'Second Page','access_token'=>'second-private-page-token','tasks'=>['PROFILE_PLUS_FULL_CONTROL']],
@@ -42,7 +43,7 @@ class SocialMediaFacebookUserTokenTest extends TestCase
         $this->assertSame('first-private-page-token',SocialMediaPage::where('provider_page_id','101')->sole()->access_token);
         $this->assertNotSame('first-private-page-token',DB::table('social_media_pages')->where('provider_page_id','101')->value('access_token'));
         $this->assertNull(SocialMediaPage::where('provider_page_id','101')->sole()->expires_at);
-        Http::assertSentCount(2);
+        Http::assertSentCount(4);
         Http::assertSent(fn($request)=>str_contains($request->url(),'/me/accounts') && $request->hasHeader('Authorization','Bearer private-user-token'));
         Http::assertNotSent(fn($request)=>str_contains($request->url(),'debug_token'));
     }
@@ -88,4 +89,57 @@ class SocialMediaFacebookUserTokenTest extends TestCase
         ])->assertSessionHasErrors('password')->assertSessionMissing('_old_input.credential_key');
         Http::assertNothingSent();
     }
+
+    public function test_direct_page_token_verifies_permissions_identity_and_no_fixed_expiration(): void
+    {
+        $actor=$this->actor();
+        config(['social_media.facebook.client_id'=>'123456','social_media.facebook.client_secret'=>'fixture-app-secret']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.facebook.com/v26.0/debug_token*'=>Http::response(['data'=>['app_id'=>'123456','type'=>'PAGE','is_valid'=>true,'profile_id'=>'101','expires_at'=>0,'scopes'=>['pages_read_engagement','pages_manage_posts']]]),
+            'https://graph.facebook.com/v26.0/me?*'=>Http::response(['id'=>'101','name'=>'Persistent Page']),
+        ]);
+        $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'101','name'=>'Old Page','access_token'=>'old-fixture','verified_at'=>now()]);
+        $this->actingAs($actor)->post(route('dashboard.social-media.connect','facebook'),['password'=>'TestPassword123!','credential_key'=>'fixture-page-token','token_type'=>'page','reconnect_page_id'=>$page->id])->assertRedirect(route('dashboard.social-media.select-pages'));
+        $this->post(route('dashboard.social-media.save-pages'),['pages'=>['101']])->assertRedirect(route('dashboard.social-media.pages'));
+        $this->assertSame('fixture-page-token',$page->fresh()->access_token);
+        $this->assertTrue($page->fresh()->token_expiry_verified);
+        $this->assertNull($page->fresh()->expires_at);
+        $this->assertDatabaseCount('social_media_pages',1);
+        $this->get(route('dashboard.social-media.pages'))->assertOk()->assertSee('No fixed expiration (verified)')->assertDontSee('fixture-page-token');
+        Http::assertSentCount(2);
+    }
+
+    public function test_direct_page_token_rejects_wrong_type_or_scope(): void
+    {
+        $actor=$this->actor();
+        config(['social_media.facebook.client_id'=>'123456','social_media.facebook.client_secret'=>'fixture-app-secret']);
+        Http::preventStrayRequests();
+        Http::fake(['https://graph.facebook.com/v26.0/debug_token*'=>Http::sequence()
+            ->push(['data'=>['app_id'=>'123456','type'=>'USER','is_valid'=>true,'scopes'=>['pages_read_engagement','pages_manage_posts']]])
+            ->push(['data'=>['app_id'=>'123456','type'=>'PAGE','is_valid'=>true,'scopes'=>['pages_read_engagement']]])
+            ->push(['data'=>['app_id'=>'999','type'=>'PAGE','is_valid'=>true,'scopes'=>['pages_read_engagement','pages_manage_posts']]])]);
+        foreach(range(1,3) as $i){
+            $this->actingAs($actor)->post(route('dashboard.social-media.connect','facebook'),['password'=>'TestPassword123!','credential_key'=>'fixture-page-token','token_type'=>'page'])->assertRedirect(route('dashboard.social-media.pages'))->assertSessionHas('error')->assertSessionMissing('social_media_candidates');
+        }
+        $this->assertDatabaseCount('social_media_pages',0);Http::assertSentCount(3);
+    }
+
+    public function test_same_app_user_token_is_extended_before_discovery(): void
+    {
+        $actor=$this->actor();
+        config(['social_media.facebook.client_id'=>'123456','social_media.facebook.client_secret'=>'fixture-app-secret']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.facebook.com/v26.0/debug_token*'=>Http::response(['data'=>['app_id'=>'123456','type'=>'USER','is_valid'=>true]]),
+            'https://graph.facebook.com/v26.0/oauth/access_token*'=>Http::response(['access_token'=>'long-lived-fixture']),
+            'https://graph.facebook.com/v26.0/me/permissions'=>Http::response(['data'=>array_map(fn($p)=>['permission'=>$p,'status'=>'granted'],['pages_show_list','pages_read_engagement','pages_manage_posts'])]),
+            'https://graph.facebook.com/v26.0/me/accounts*'=>Http::response(['data'=>[['id'=>'101','name'=>'First Page','access_token'=>'page-fixture','tasks'=>['CREATE_CONTENT']]]]),
+        ]);
+        $this->actingAs($actor)->post(route('dashboard.social-media.connect','facebook'),['password'=>'TestPassword123!','credential_key'=>'short-lived-fixture'])->assertRedirect(route('dashboard.social-media.select-pages'));
+        Http::assertSent(fn($r)=>str_contains($r->url(),'/me/accounts')&&$r->hasHeader('Authorization','Bearer long-lived-fixture'));
+        Http::assertSentCount(4);
+        $this->assertDatabaseCount('social_media_pages',0);
+    }
+
 }

@@ -36,12 +36,14 @@ final class SocialMediaConnectionController extends Controller
             abort_unless($provider==='facebook',422);
             // credential_key is already excluded from Laravel validation flash data.
             $token=$request->input('credential_key');
+            $method=$request->input('token_type','user');
             $request->session()->forget(['social_media_oauth','social_media_candidates']);
+            if(!in_array($method,['user','page'],true))return $this->safeRedirect('Choose a valid Facebook token type.',true);
             if(!is_string($token)||strlen($token)>8192||!preg_match('/\A[\x21-\x7E]{1,8192}\z/',$token)){
                 return $this->safeRedirect('Enter a valid Facebook User Access Token.',true);
             }
             try{
-                $pages=$auth->discoverFacebookUserToken($token);
+                $pages=$method==='page'?[$auth->verifyFacebookPageToken($token,$reconnect['remote']??null,true)]:$auth->discoverFacebookUserToken($token);
                 if($reconnect!==null){
                     $pages=array_values(array_filter($pages,fn($row)=>$row['id']===$reconnect['remote']));
                     if(count($pages)!==1)throw new \RuntimeException('FACEBOOK_RECONNECT_IDENTITY');
@@ -49,7 +51,7 @@ final class SocialMediaConnectionController extends Controller
                 if(!$pages)return $this->safeRedirect('No eligible Facebook Pages were returned. Check Page access and selected assets.',true);
                 $request->session()->put('social_media_candidates',Crypt::encryptString(json_encode([
                     'actor'=>$request->user()->id,'provider'=>'facebook','selection'=>bin2hex(random_bytes(32)),
-                    'expires'=>time()+300,'pages'=>$pages,'reconnect'=>$reconnect,
+                    'expires'=>time()+300,'pages'=>$pages,'reconnect'=>$reconnect,'facebook_manual'=>$method,
                 ],JSON_THROW_ON_ERROR)));
             }catch(Throwable $failure){
                 // Only our fixed diagnostics reach the UI; never expose Graph response bodies,
@@ -63,6 +65,9 @@ final class SocialMediaConnectionController extends Controller
                     'FACEBOOK_RATE_LIMIT'=>'Facebook rate limit reached. Try again later.',
                     'FACEBOOK_VERSION'=>'Facebook API version configuration is invalid.',
                     'FACEBOOK_RECONNECT_IDENTITY'=>'The original Page was not authorized by this User Token.',
+                    'FACEBOOK_PAGE_DEBUG_REQUIRED'=>'Direct Page Token verification requires the issuing Meta app configured in Bambodia. Use a long-lived User Token to discover Pages from another authorized app.',
+                    'FACEBOOK_PAGE_TYPE'=>'Select a Page Access Token, not a User or App token.',
+                    'FACEBOOK_PAGE_IDENTITY'=>'Facebook Page identity could not be verified or does not match the original Page.',
                     default=>'Facebook connection failed. Check your User Token and try again.',
                 };
                 return $this->safeRedirect($message,true);
@@ -114,7 +119,7 @@ final class SocialMediaConnectionController extends Controller
         $pages=array_map(fn($p)=>['id'=>$p['id'],'name'=>$p['name']],$data['pages']);
         return response()->view('dashboard.social-media.select-pages',['pages'=>$pages,'provider'=>$data['provider']])->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
     }
-    public function save(Request $request)
+    public function save(Request $request,PageAuthorization $auth)
     {
         $this->enabled();
         $data=$this->candidates($request,true);
@@ -122,6 +127,10 @@ final class SocialMediaConnectionController extends Controller
         $ids=$request->validate(['pages'=>'required|array|min:1|max:30','pages.*'=>['required','string','distinct:strict',$pattern]])['pages'];
         $selected=collect($data['pages'])->whereInStrict('id',$ids);
         if($selected->count()!==count($ids))throw ValidationException::withMessages(['pages'=>'Select authorized Pages only. Connect again.']);
+        if(($data['facebook_manual']??null)==='user'){
+            try{$selected=$selected->map(fn($row)=>$auth->verifyFacebookPageToken($row['token'],$row['id']));}
+            catch(Throwable){return $this->safeRedirect('Facebook could not verify a selected Page token. Reconnect with a valid long-lived User Token. No connections were changed.',true);}
+        }
         DB::transaction(function()use($selected,$data,$request){
             foreach($selected as $row){
                 $identity=['provider'=>$data['provider'],'provider_page_id'=>$row['id']];
@@ -131,7 +140,7 @@ final class SocialMediaConnectionController extends Controller
                 abort_unless($locked->provider_page_id===$row['id'],409,'Destination identity mismatch.');
                 abort_if($locked->provider===SocialMediaPage::MEMBER_PROVIDER&&(int)$locked->connected_by!==(int)$request->user()->id,403,'This personal profile belongs to another administrator.');
                 if($data['reconnect']??null)abort_unless($locked->id===$data['reconnect']['id']&&$locked->provider_page_id===$data['reconnect']['remote'],409,'Reconnect identity mismatch.');
-                $locked->update(['connected_by'=>$request->user()->id,'name'=>$row['name'],'access_token'=>$row['token'],'refresh_token'=>null,'expires_at'=>$row['expires'],'verified_at'=>now(),'disconnected_at'=>null]);
+                $locked->update(['connected_by'=>$request->user()->id,'name'=>$row['name'],'access_token'=>$row['token'],'refresh_token'=>null,'expires_at'=>$row['expires'],'token_expiry_verified'=>$row['expiry_verified']??false,'verified_at'=>now(),'disconnected_at'=>null]);
                 AuditEvent::record('social_media.page.connected',$request->user(),$request);
             }
         });
@@ -143,7 +152,7 @@ final class SocialMediaConnectionController extends Controller
         $request->validate(['password'=>'required|current_password']);
         DB::transaction(function()use($request,$page){
             $locked=SocialMediaPage::visibleTo($request->user()->id)->lockForUpdate()->findOrFail($page->id);
-            $locked->update(['access_token'=>null,'refresh_token'=>null,'disconnected_at'=>now()]);
+            $locked->update(['access_token'=>null,'refresh_token'=>null,'token_expiry_verified'=>false,'disconnected_at'=>now()]);
             AuditEvent::record('social_media.page.disconnected',$request->user(),$request);
         });
         return $this->safeRedirect('Destination disconnected locally. Revoke app access at the provider if desired.');

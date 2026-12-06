@@ -20,8 +20,7 @@ class ProviderPublisher
     }
     protected function facebook(SocialMediaPage $page): string
     {
-        $c=$this->authorization->settings('facebook');
-        return 'https://graph.facebook.com/'.$c['version'];
+        return 'https://graph.facebook.com/'.$this->authorization->facebookVersion();
     }
     protected function id(string $id): string
     {
@@ -55,7 +54,15 @@ class ProviderPublisher
             $base=$this->facebook($page);
             $http=$this->http()->withToken($page->access_token);
             $identity=$http->get($base.'/me',['fields'=>'id']);
-            if(!$identity->successful()||(string)$identity->json('id')!==$id)return ['status'=>'failed','code'=>'page_authorization_rejected'];
+            if(!$identity->successful()||(string)$identity->json('id')!==$id){
+                $code=(int)$identity->json('error.code',0);$sub=(int)$identity->json('error.error_subcode',0);
+                return ['status'=>'failed','code'=>match(true){
+                    $code===190&&$sub===463=>'facebook_token_expired',
+                    in_array($code,[102,190],true)=>'facebook_token_invalid',
+                    in_array($code,[10,200,294],true)=>'facebook_permission_rejected',
+                    default=>'page_authorization_rejected',
+                }];
+            }
             $media=[];
             foreach($files as $file){
                 $stream=fopen($file,'rb');
