@@ -11,7 +11,8 @@ const preview=root.querySelector('[data-smm-live-preview]'), previewEmpty=root.q
 const destinationCount=root.querySelector('[data-smm-destination-count]');
 const destinationInputs=Array.from(root.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
 const initialBody=editor.value, initialDestinations=destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',');
-function dirty(){return editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
+const shortener=form.querySelector('input[type=checkbox][name=shorten_urls]'), initialShortener=shortener?.checked;
+function dirty(){return shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
 function checkSaved(event){if(dirty()){event.preventDefault();window.alert('Save your draft before changing attachments or using another draft action.');}}
 document.querySelectorAll('[data-smm-saved-action]').forEach(el=>el.addEventListener(el.tagName==='FORM'?'submit':'click',checkSaved));
 const uploadToggle=root.querySelector('[data-smm-upload-toggle]'), uploadPanel=root.querySelector('#smm-upload-panel');
