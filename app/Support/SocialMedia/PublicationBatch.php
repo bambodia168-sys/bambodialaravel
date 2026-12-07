@@ -22,14 +22,29 @@ final class PublicationBatch
     {
         return $user && UserManagementAccess::allows($user,'social_media_manager') && UserManagementAccess::allows($user,'social_media_publish');
     }
-    public function memberMediaAllowed(SocialMediaPost $post): bool
+    public static function memberVideoMaxBytes(): int
+    {
+        // Leave multipart overhead below the accepted 50 MiB PHP POST limit.
+        return min(45*1024, max(1,(int)config('social_media.video_max_kb')))*1024;
+    }
+    public function memberMediaRejection(SocialMediaPost $post): ?string
     {
         $items=$post->attachments()->get(['mime','bytes']);
         if($items->count()===1&&$items->first()->mime==='video/mp4'){
-            return config('social_media.video_enabled')===true&&config('social_media.linkedin_member_video_enabled')===true
-                && (int)$items->first()->bytes>0&&(int)$items->first()->bytes<=min(20*1024*1024,1024*max(1,(int)config('social_media.video_max_kb')));
+            if(config('social_media.video_enabled')!==true||config('social_media.linkedin_member_video_enabled')!==true)
+                return 'LinkedIn profile video publishing is not enabled.';
+            $bytes=(int)$items->first()->bytes;
+            if($bytes<=0)return 'The saved MP4 has an invalid size.';
+            if($bytes>self::memberVideoMaxBytes())
+                return sprintf('The saved MP4 is %.2f MiB; LinkedIn profile videos may be at most %.2f MiB. Choose a smaller video.',$bytes/1048576,self::memberVideoMaxBytes()/1048576);
+            return null;
         }
-        return $items->count()<=1 && $items->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true));
+        return $items->count()<=1&&$items->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true))
+            ?null:'LinkedIn profiles support text, one JPEG or PNG photo, or one MP4 without photos.';
+    }
+    public function memberMediaAllowed(SocialMediaPost $post): bool
+    {
+        return $this->memberMediaRejection($post)===null;
     }
     public function memberAllowed(SocialMediaPost $post,SocialMediaPage $page,int $actor,string $mode): bool
     {
@@ -63,7 +78,7 @@ final class PublicationBatch
             $due=$this->due($data['mode'],$data['scheduled_at']??null);
             foreach($pages->where('provider',SocialMediaPage::MEMBER_PROVIDER) as $member){
                 abort_unless(config('social_media.linkedin_member_publishing_enabled')===true,409,'LinkedIn profile publishing requires separate provider acceptance.');
-                abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,'LinkedIn profile requires your own unexpired connection and text, one JPEG or PNG photo, or one enabled MP4 up to 20 MiB.');
+                abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,$this->memberMediaRejection($locked)??'LinkedIn profile requires your own unexpired connection and an enabled publication mode.');
             }
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
             abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Review the draft before publishing.');
@@ -110,7 +125,7 @@ final class PublicationBatch
                 foreach($pages as $page){
                     abort_unless($page->verified_at&&$page->disconnected_at===null&&$page->access_token&&$this->allowed(User::find($page->connected_by)),409,'Page connection authorization must be renewed.');
                     abort_if($page->expires_at!==null&&$page->expires_at->lte($due),422,'A destination token expires before the selected time. Choose an earlier time or reconnect and review again.');
-                    if($page->provider===SocialMediaPage::MEMBER_PROVIDER)abort_unless($this->memberAllowed($locked,$page,$request->user()->id,'scheduled'),422,'LinkedIn profile requires your own unexpired connection and text, one JPEG or PNG photo, or one enabled MP4 up to 20 MiB.');
+                    if($page->provider===SocialMediaPage::MEMBER_PROVIDER)abort_unless($this->memberAllowed($locked,$page,$request->user()->id,'scheduled'),422,$this->memberMediaRejection($locked)??'LinkedIn profile requires your own unexpired connection and an enabled publication mode.');
                 }
             }
             foreach($rows as $row)$row->update($cancel?['status'=>'cancelled']:['mode'=>'scheduled','scheduled_at'=>$due]);
