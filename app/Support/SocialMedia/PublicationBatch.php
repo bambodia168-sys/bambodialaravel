@@ -104,6 +104,7 @@ final class PublicationBatch
             if(!$cancel){
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');
+                abort_unless(app(PostLinkShortener::class)->readyForPublication($locked),409,'Saved short links are unavailable. Restore short-link availability before rescheduling.');
                 $due=$this->due('scheduled',$date);
                 abort_unless($pages->count()===$rows->count(),409,'A destination is unavailable.');
                 foreach($pages as $page){
