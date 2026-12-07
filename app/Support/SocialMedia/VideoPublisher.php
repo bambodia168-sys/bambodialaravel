@@ -81,7 +81,7 @@ final class VideoPublisher extends ProviderPublisher
         if($member&&!$this->memberVideoEnabled($page,$row))return $this->result('failed','member_video_disabled');
         try{
             $item=$post->attachments()->sole();
-            if($member&&(int)$item->bytes>20*1024*1024)throw new RuntimeException('Member video exceeds limit.');
+            if($member&&(int)$item->bytes>PublicationBatch::memberVideoMaxBytes())throw new RuntimeException('Member video exceeds limit.');
             $file=$this->validatedFile($item);
         }catch(\Throwable){return $this->result('failed','video_validation_rejected');}
         $id=$member?$page->provider_page_id:$this->id($page->provider_page_id);
