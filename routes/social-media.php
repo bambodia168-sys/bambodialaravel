@@ -12,6 +12,9 @@ Route::prefix('social-media')->name('dashboard.social-media.')
         Route::get('/', [SocialMediaController::class,'overview'])->name('overview');
         Route::get('/listings', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'index'])->name('listings');
         Route::get('/listings/search', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'search'])->middleware('throttle:60,1')->name('listings.search');
+        Route::get('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'index'])->name('short-links.index');
+        Route::post('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'store'])->middleware('throttle:15,1')->name('short-links.store');
+        Route::patch('/short-links/{link}/availability', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'availability'])->whereNumber('link')->middleware('throttle:10,1')->name('short-links.availability');
         Route::get('/create', [SocialMediaController::class,'create'])->name('create');
         Route::get('/posts', [SocialMediaController::class,'index'])->name('posts');
         Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {
