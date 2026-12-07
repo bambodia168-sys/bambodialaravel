@@ -112,6 +112,8 @@ use App\Support\OrderReference;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class,'index'])->name('home');
+Route::get('/s/{code}', \App\Http\Controllers\ShortLinkController::class)
+    ->where('code', '[a-z0-9]{8}')->middleware('throttle:120,1,short-link:')->name('short-links.redirect');
 Route::get('/creators', [CreatorProfileController::class,'directory'])->name('creators.index');
 Route::get('/creators/{creator}', [CreatorProfileController::class,'show'])
     ->where('creator','[0-9]{8}')->name('creators.show');
