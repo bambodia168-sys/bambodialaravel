@@ -66,7 +66,7 @@ final class PublicationBatch
                 abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,'LinkedIn profile requires your own unexpired connection and text, one JPEG or PNG photo, or one enabled MP4 up to 20 MiB.');
             }
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
-            abort_unless(app(PostLinkShortener::class)->readyForPublication($locked),409,'Saved short links are unavailable. Review the draft before publishing.');
+            abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Review the draft before publishing.');
             // Video stays independently disabled pending provider and runtime acceptance.
             if($locked->attachments()->where('mime','video/mp4')->exists()){
                 abort_unless(config('social_media.video_enabled')===true,422,'Video publishing is not enabled yet.');
@@ -104,7 +104,7 @@ final class PublicationBatch
             if(!$cancel){
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');
-                abort_unless(app(PostLinkShortener::class)->readyForPublication($locked),409,'Saved short links are unavailable. Restore short-link availability before rescheduling.');
+                abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Restore short-link availability before rescheduling.');
                 $due=$this->due('scheduled',$date);
                 abort_unless($pages->count()===$rows->count(),409,'A destination is unavailable.');
                 foreach($pages as $page){
