@@ -50,11 +50,18 @@
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 @php
 $mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
-$shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post);
 $hasMember=$pages->contains('provider','linkedin_member');
 $hasVideo=$attachments->contains('mime','video/mp4');
 $videoReady=!$hasVideo || (config('social_media.video_enabled') && $attachments->count()===1);
-$memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_enabled') && app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaAllowed($post) && $pages->where('provider','linkedin_member')->every(fn($page)=>$page->expires_at?->isFuture()));
+// The preview controller already scopes personal destinations to the authenticated owner.
+$memberRejection=null;
+if($hasMember){
+    if(!config('social_media.linkedin_member_publishing_enabled'))$memberRejection='LinkedIn profile publishing requires separate provider acceptance.';
+    elseif(!$pages->where('provider','linkedin_member')->every(fn($page)=>$page->verified_at&&!$page->disconnected_at&&$page->expires_at?->isFuture()))$memberRejection='LinkedIn profile requires your own verified, unexpired connection.';
+    else $memberRejection=app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaRejection($post);
+}
+$memberReady=$memberRejection===null;
+$shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post);
 @endphp
 @if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $shortLinksReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
@@ -69,7 +76,7 @@ $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_ena
 <label><input type="checkbox" name="confirm" value="1" required> I approve the exact saved content and all listed Pages for public publication.</label>
 <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" name="password" autocomplete="current-password" required>
 <button class="btn primary">Confirm publication</button></form>
-@elseif($post->status==='draft')<p class="text-muted">{{ !config('social_media.live_publishing_enabled') ? 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' : (!$videoReady ? 'Video publishing is not enabled or the attachment is invalid.' : ($hasMember && !$memberReady ? (config('social_media.linkedin_member_publishing_enabled') ? 'LinkedIn profile requires an unexpired connection and supported media. Member video requires separate activation and one MP4 up to 20 MiB.' : 'LinkedIn profile publishing requires separate provider acceptance.') : 'Publishing permission and available destinations are required.')) }}</p>@endif
+@elseif($post->status==='draft')<p class="text-muted">{{ !config('social_media.live_publishing_enabled') ? 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' : (!$videoReady ? 'Video publishing is not enabled or the attachment is invalid.' : ($hasMember && !$memberReady ? $memberRejection : 'Publishing permission and available destinations are required.')) }}</p>@endif
 @foreach($publications as $publication)<div class="smm-actions"><strong>{{ $publication->page?->name }}</strong><span>{{ $publication->status==='scheduled'&&$publication->mode==='now'?'Queued for publishing':ucfirst($publication->status) }}</span>
 @if($publication->status==='failed' && $publication->page?->provider==='facebook' && in_array($publication->result_code,['facebook_token_expired','facebook_token_invalid','facebook_permission_rejected','page_authorization_rejected'],true))
 <small class="text-muted">{{ $publication->result_code==='facebook_token_expired'?'Facebook token expired.':($publication->result_code==='facebook_permission_rejected'?'Facebook publishing permission rejected.':'Facebook authorization could not be verified.') }} <a href="{{ route('dashboard.social-media.pages') }}">Reconnect the affected Page.</a> Do not resend to destinations that already succeeded.</small>
