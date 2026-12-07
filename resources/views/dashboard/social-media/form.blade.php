@@ -23,6 +23,16 @@
  <textarea id="smm-body" name="body" maxlength="3000" aria-describedby="smm-counter smm-editor-note" required placeholder="Write your post, including any website link…">{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</textarea>
  <small id="smm-editor-note" class="text-muted">Social posts use plain text. Emphasis uses optional Unicode characters; appearance and accessibility vary by platform.</small>
  <small id="smm-counter" class="text-muted">{{ mb_strlen(old('body',$post?->body ?? ($initialBody ?? ''))) }} / 3000</small>
+ @if(app(\App\Support\SocialMedia\PostLinkShortener::class)->available())
+ <input type="hidden" name="shorten_urls" value="0">
+ <label><input type="checkbox" name="shorten_urls" value="1" @checked(old('shorten_urls',$post?->shorten_urls ?? false))> Automatically shorten approved URLs when saving</label>
+ <div class="smm-actions"><button class="btn subtle" type="submit" name="intent" value="shorten"><x-icon name="link" size="17"/> Shorten URLs &amp; save</button></div>
+ <small class="text-muted">Original text is retained. Unapproved or ambiguous links stay unchanged; put URLs on separate lines for best results.</small>
+ @endif
+ @if($post?->publishing_body!==null)
+ <details><summary>Saved shortened publishing text</summary><p class="smm-body">{{ $post->publishingBody() }}</p></details>
+ <button class="btn subtle" type="submit" name="intent" value="original">Use original URLs &amp; save</button>
+ @endif
  <div class="smm-composer-actionbar">
  <button class="btn subtle" type="submit" name="intent" value="save"><x-icon name="check-circle" size="17"/> Save draft</button>
  <button class="btn primary" type="submit" name="intent" value="review"><x-icon name="eye" size="17"/> {{ $post ? 'Review saved post' : 'Save & review' }}</button>
