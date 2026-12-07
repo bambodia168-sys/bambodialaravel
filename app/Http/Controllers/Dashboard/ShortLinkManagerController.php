@@ -71,8 +71,10 @@ final class ShortLinkManagerController extends Controller
     public function availability(Request $request, int $link, ShortLinkService $service)
     {
         $this->enabled();
-        $data = $request->validate(['active' => 'required|boolean', 'password' => 'required|current_password',
-            'unshared' => 'required_if:active,0|accepted']);
+        $data = $request->validate(['active' => 'required|boolean', 'password' => 'required|current_password']);
+        if (!(bool) $data['active']) {
+            $request->validate(['unshared' => 'accepted']);
+        }
 
         DB::transaction(function () use ($request, $link, $data, $service) {
             $record = ShortLink::query()->where('created_by', $request->user()->id)->lockForUpdate()->findOrFail($link);
