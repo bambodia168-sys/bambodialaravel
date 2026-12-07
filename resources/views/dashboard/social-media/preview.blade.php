@@ -50,12 +50,13 @@
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 @php
 $mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
+$shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post);
 $hasMember=$pages->contains('provider','linkedin_member');
 $hasVideo=$attachments->contains('mime','video/mp4');
 $videoReady=!$hasVideo || (config('social_media.video_enabled') && $attachments->count()===1);
 $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_enabled') && app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaAllowed($post) && $pages->where('provider','linkedin_member')->every(fn($page)=>$page->expires_at?->isFuture()));
 @endphp
-@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
+@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $shortLinksReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
 <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
 <label><input type="radio" name="mode" value="now" @checked(old('mode','now')!=='scheduled' || !config('social_media.scheduled_publishing_enabled'))> Publish now</label>
