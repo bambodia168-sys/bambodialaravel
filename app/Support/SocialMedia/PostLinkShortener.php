@@ -2,7 +2,7 @@
 
 namespace App\Support\SocialMedia;
 
-use App\Models\{SocialMediaPost, User};
+use App\Models\{ShortLink, SocialMediaPost, User};
 use Illuminate\Validation\ValidationException;
 
 final class PostLinkShortener
@@ -35,6 +35,24 @@ final class PostLinkShortener
         }
 
         return $result === $body ? null : $result;
+    }
+
+    public function readyForPublication(SocialMediaPost $post): bool
+    {
+        if ($post->publishing_body === null) {
+            return true;
+        }
+        if (config('short_links.redirect_enabled') !== true) {
+            return false;
+        }
+        preg_match_all('~https://bambodia\.com/s/([a-z0-9]{8})(?![a-zA-Z0-9])~', $post->publishingBody(), $matches);
+        $codes = array_values(array_unique($matches[1]));
+        if (!$codes) {
+            return false;
+        }
+        $records = ShortLink::query()->whereIn('code', $codes)->where('is_active', true)->get();
+        return $records->count() === count($codes)
+            && $records->every(fn (ShortLink $link) => $this->links->validDestination($link->original_url));
     }
 
     // Called only within the existing draft save transaction and version lock.
