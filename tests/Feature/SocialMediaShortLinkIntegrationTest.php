@@ -91,8 +91,11 @@ class SocialMediaShortLinkIntegrationTest extends TestCase
         $actor=$this->actor();
         $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'facebook','provider_page_id'=>'123',
             'name'=>'Fixture Page','access_token'=>'fixture','verified_at'=>now()]);
+        config(['social_media.linkedin_member_publishing_enabled'=>true]);
+        $member=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'linkedin_member','provider_page_id'=>'Member_A7',
+            'name'=>'Fixture Member','access_token'=>'fixture-member','verified_at'=>now(),'expires_at'=>now()->addDays(4)]);
         $this->actingAs($actor)->post(route('dashboard.social-media.store'),[
-            'body'=>'https://bambodia.com/product?ref=123','shorten_urls'=>'1','page_ids'=>[$page->id],
+            'body'=>'https://bambodia.com/product?ref=123','shorten_urls'=>'1','page_ids'=>[$page->id,$member->id],
         ])->assertRedirect();
         $post=SocialMediaPost::firstOrFail();
         $saved=$post->publishingBody();
@@ -104,13 +107,19 @@ class SocialMediaShortLinkIntegrationTest extends TestCase
         config(['short_links.creation_enabled'=>false]);
         Http::preventStrayRequests();
         Http::fake(['https://graph.facebook.com/v27.0/me*'=>Http::response(['id'=>'123']),
-            'https://graph.facebook.com/v27.0/123/feed'=>Http::response(['id'=>'123_456'])]);
+            'https://graph.facebook.com/v27.0/123/feed'=>Http::response(['id'=>'123_456']),
+            'https://api.linkedin.com/v2/userinfo'=>Http::response(['sub'=>'Member_A7']),
+            'https://api.linkedin.com/v2/ugcPosts'=>Http::response([],201,['X-Restli-Id'=>'urn:li:share:123'])]);
         $this->travel(2)->days();
         $worker=app(PublicationWorker::class);
         $this->assertSame('published',$worker->runOne());
+        $this->assertSame('published',$worker->runOne());
         $this->assertSame('idle',$worker->runOne());
         Http::assertSent(fn($request)=>str_ends_with($request->url(),'/123/feed') && $request['message']===$saved);
-        Http::assertSentCount(2);
+        Http::assertSent(fn($request)=>$request->url()==='https://api.linkedin.com/v2/ugcPosts'
+            && $request['specificContent']['com.linkedin.ugc.ShareContent']['shareCommentary']['text']===$saved);
+        Http::assertSentCount(4);
+        $this->travelBack();
         $this->assertSame($saved,$post->fresh()->publishingBody());
         $this->assertDatabaseCount('short_links',1);
     }
