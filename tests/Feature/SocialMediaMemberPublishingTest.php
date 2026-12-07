@@ -47,6 +47,7 @@ class SocialMediaMemberPublishingTest extends TestCase
         Http::fake(['https://api.linkedin.com/v2/userinfo'=>Http::response(['sub'=>'Member_A7','name'=>'Member']),'https://api.linkedin.com/v2/ugcPosts'=>Http::response([],201,['X-Restli-Id'=>'urn:li:share:123'])]);
         $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Confirm publication')->assertDontSee('fixture-member-token');
         $this->actingAs($this->actor('other'));
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertDontSee('Confirm publication')->assertDontSee('Private member')->assertDontSee('fixture-member-token');
         $this->confirmPost($post)->assertStatus(409);
         $this->actingAs($owner);
         config(['social_media.linkedin_member_publishing_enabled'=>false]);$this->confirmPost($post)->assertStatus(409);
