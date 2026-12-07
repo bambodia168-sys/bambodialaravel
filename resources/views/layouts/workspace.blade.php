@@ -137,6 +137,9 @@
         ['route'=>'dashboard.social-media.listings','label'=>'Listings','icon'=>'package'],
         ['route'=>'dashboard.social-media.pages','label'=>'Connected Pages','icon'=>'link'],
       ]];
+      if (config('short_links.creation_enabled') || config('short_links.redirect_enabled')) {
+        $groups[array_key_last($groups)]['items'][] = ['route'=>'dashboard.social-media.short-links.index','label'=>'Short Links','icon'=>'link'];
+      }
     }
     $adminSupport = [
       ['route'=>'dashboard.support-tickets.index','label'=>'My Support Tickets','icon'=>'message'],
