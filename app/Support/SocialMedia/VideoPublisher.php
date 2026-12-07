@@ -98,7 +98,7 @@ final class VideoPublisher extends ProviderPublisher
                 });
             }
             $stream=fopen($file,'rb');
-            try{$r=$this->http()->timeout(180)->withToken($page->access_token)->attach('source',$stream,'video.mp4',['Content-Type'=>'video/mp4'])->post('https://graph-video.facebook.com/'.$version.'/'.$id.'/videos',['description'=>$post->body,'published'=>'true']);}
+            try{$r=$this->http()->timeout(180)->withToken($page->access_token)->attach('source',$stream,'video.mp4',['Content-Type'=>'video/mp4'])->post('https://graph-video.facebook.com/'.$version.'/'.$id.'/videos',['description'=>$post->publishingBody(),'published'=>'true']);}
             finally{fclose($stream);}
             $video=(string)$r->json('id');
             if(!$r->successful()||!preg_match('/^[0-9]{1,30}$/D',$video))return $this->result('unconfirmed','video_request_unconfirmed');
@@ -158,7 +158,7 @@ final class VideoPublisher extends ProviderPublisher
         if($member&&!$this->memberVideoEnabled($page,$row))return $this->result('failed','member_video_disabled');
         // The worker has atomically claimed this row. Never resend this POST on ambiguity.
         $row->update(['processing_state'=>['stage'=>'linkedin_public_request','started'=>$state['started']]]);
-        $r=$http->post('https://api.linkedin.com/rest/posts',['author'=>$owner,'commentary'=>$post->body,'visibility'=>'PUBLIC','distribution'=>['feedDistribution'=>'MAIN_FEED','targetEntities'=>[],'thirdPartyDistributionChannels'=>[]],'content'=>['media'=>['id'=>$video]],'lifecycleState'=>'PUBLISHED','isReshareDisabledByAuthor'=>false]);
+        $r=$http->post('https://api.linkedin.com/rest/posts',['author'=>$owner,'commentary'=>$post->publishingBody(),'visibility'=>'PUBLIC','distribution'=>['feedDistribution'=>'MAIN_FEED','targetEntities'=>[],'thirdPartyDistributionChannels'=>[]],'content'=>['media'=>['id'=>$video]],'lifecycleState'=>'PUBLISHED','isReshareDisabledByAuthor'=>false]);
         $remote=(string)$r->header('x-restli-id');
         if($r->status()===201&&preg_match('/^urn:li:(share|ugcPost):[0-9]+$/D',$remote))return $this->result('published','provider_acknowledged',['id'=>$remote,'video_id'=>$video]);
         return $this->result('unconfirmed','public_request_unconfirmed');
