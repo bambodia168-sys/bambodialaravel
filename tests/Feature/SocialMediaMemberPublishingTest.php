@@ -78,7 +78,7 @@ class SocialMediaMemberPublishingTest extends TestCase
         Http::assertSent(fn(Request $r)=>$r->url()==='https://api.linkedin.com/v2/ugcPosts'&&$r['specificContent']['com.linkedin.ugc.ShareContent']['media']===[['status'=>'READY','media'=>'urn:li:digitalmediaAsset:Asset_123']]);
     }
 
-    public function test_member_multiple_images_and_scheduling_are_rejected_before_claim(): void
+    public function test_member_multiple_images_and_schedule_beyond_token_expiry_are_rejected_before_claim(): void
     {
         [$owner,$page,$post]=$this->fixture();Http::fake([]);
         config(['social_media.scheduled_publishing_enabled'=>true]);
@@ -112,4 +112,91 @@ class SocialMediaMemberPublishingTest extends TestCase
         $worker=app(PublicationWorker::class);
         $this->assertSame('unconfirmed',$worker->runOne());$this->assertSame('idle',$worker->runOne());Http::assertSentCount(2);
     }
+
+    public function test_member_scheduled_single_image_reschedules_and_publishes_only_when_due(): void
+    {
+        [$owner,$page,$post]=$this->fixture();
+        $this->attachPhoto($post);
+        $page->update(['expires_at'=>now()->addDays(4)]);
+        $due=now()->addHour()->startOfMinute();
+        $local=$due->copy()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i');
+        Http::fake([]);
+        $this->confirmPost($post,['mode'=>'scheduled','scheduled_at'=>$local])->assertStatus(409);
+        config(['social_media.scheduled_publishing_enabled'=>true]);
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Schedule post')->assertSee('Publication date and time (Cambodia)');
+        $this->confirmPost($post,['mode'=>'scheduled','scheduled_at'=>$local])->assertRedirect()->assertSessionHas('status','Post scheduled successfully.');
+        $worker=app(PublicationWorker::class);
+        $this->assertSame('idle',$worker->runOne());
+        $this->assertSame($due->timestamp,$post->publications()->sole()->scheduled_at->timestamp);
+        $later=$due->copy()->addHour();
+        $this->post(route('dashboard.social-media.reschedule',$post),['scheduled_at'=>$later->copy()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i'),'password'=>'TestPassword123!'])->assertRedirect();
+        $this->assertSame($later->timestamp,$post->publications()->sole()->scheduled_at->timestamp);
+        Http::assertNothingSent();
+        $url='https://www.linkedin.com/dms-uploads/sp/sync/opaqueA/Asset_123/uploaded-image/opaqueB/0?sync=1&ut=test-signature';
+        Http::fake([
+            'https://api.linkedin.com/v2/userinfo'=>Http::response(['sub'=>'Member_A7']),
+            'https://api.linkedin.com/v2/assets?action=registerUpload'=>Http::response(['value'=>['asset'=>'urn:li:digitalmediaAsset:Asset_123','uploadMechanism'=>['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'=>['uploadUrl'=>$url]]]]),
+            $url=>Http::response('',201),
+            'https://api.linkedin.com/v2/ugcPosts'=>Http::response([],201,['X-Restli-Id'=>'urn:li:ugcPost:456']),
+        ]);
+        $this->travelTo($due);
+        $this->assertSame('idle',$worker->runOne());
+        $this->travelTo($later);
+        config(['social_media.scheduled_publishing_enabled'=>false]);
+        $this->assertSame('idle',$worker->runOne());
+        config(['social_media.scheduled_publishing_enabled'=>true]);
+        $this->assertSame('published',$worker->runOne());
+        $this->assertSame('idle',$worker->runOne());
+        Http::assertSentCount(4);
+        $this->travelBack();
+    }
+
+    public function test_mixed_destinations_schedule_and_cancel_preserves_owner_boundary(): void
+    {
+        [$owner,$page,$post]=$this->fixture();
+        $page->update(['expires_at'=>now()->addDays(4)]);
+        $facebook=SocialMediaPage::create(['connected_by'=>$owner->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Fixture Page','access_token'=>'fixture-page-token','verified_at'=>now()]);
+        $post->update(['page_ids'=>[$page->id,$facebook->id]]);
+        config(['social_media.scheduled_publishing_enabled'=>true]);
+        Http::fake([]);
+        $local=now()->addDay()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i');
+        $this->confirmPost($post,['mode'=>'scheduled','scheduled_at'=>$local])->assertRedirect();
+        $this->assertDatabaseCount('social_media_publications',2);
+        $this->actingAs($this->actor('other'));
+        $this->post(route('dashboard.social-media.cancel',$post),['password'=>'TestPassword123!'])->assertForbidden();
+        $this->post(route('dashboard.social-media.reschedule',$post),['password'=>'TestPassword123!','scheduled_at'=>$local])->assertForbidden();
+        $this->actingAs($owner);
+        $this->post(route('dashboard.social-media.cancel',$post),['password'=>'TestPassword123!'])->assertRedirect();
+        $this->assertSame(['cancelled'],$post->publications()->pluck('status')->unique()->values()->all());
+        $this->assertSame('idle',app(PublicationWorker::class)->runOne());
+        Http::assertNothingSent();
+    }
+
+    public function test_scheduled_mixed_text_is_published_once_per_destination(): void
+    {
+        [$owner,$page,$post]=$this->fixture();
+        $page->update(['expires_at'=>now()->addDays(4)]);
+        $facebook=SocialMediaPage::create(['connected_by'=>$owner->id,'provider'=>'facebook','provider_page_id'=>'123','name'=>'Fixture Page','access_token'=>'fixture-page-token','verified_at'=>now()]);
+        $post->update(['page_ids'=>[$page->id,$facebook->id]]);
+        config(['social_media.scheduled_publishing_enabled'=>true,'social_media.facebook.version'=>'v26.0']);
+        Http::fake([
+            'https://api.linkedin.com/v2/userinfo'=>Http::response(['sub'=>'Member_A7']),
+            'https://api.linkedin.com/v2/ugcPosts'=>Http::response([],201,['X-Restli-Id'=>'urn:li:share:123']),
+            'https://graph.facebook.com/v26.0/me*'=>Http::response(['id'=>'123']),
+            'https://graph.facebook.com/v26.0/123/feed'=>Http::response(['id'=>'123_456']),
+        ]);
+        $due=now()->addHour()->startOfMinute();
+        $local=$due->copy()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i');
+        $this->confirmPost($post,['mode'=>'scheduled','scheduled_at'=>$local])->assertRedirect();
+        $worker=app(PublicationWorker::class);
+        $this->assertSame('idle',$worker->runOne());Http::assertNothingSent();
+        $this->travelTo($due);
+        $this->assertSame('published',$worker->runOne());
+        $this->assertSame('published',$worker->runOne());
+        $this->assertSame('idle',$worker->runOne());
+        $this->assertSame('published',$post->fresh()->status);
+        Http::assertSentCount(4);
+        $this->travelBack();
+    }
+
 }

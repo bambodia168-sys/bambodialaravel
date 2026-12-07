@@ -22,7 +22,7 @@ class SocialMediaController extends Controller
     {
         $this->enabled();
         $counts=SocialMediaPost::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total','status');
-        $posts=SocialMediaPost::query()->latest()->limit(8)->get();
+        $posts=SocialMediaPost::query()->withMin(['publications as next_scheduled_at'=>fn($q)=>$q->where('status','scheduled')->where('mode','scheduled')],'scheduled_at')->latest()->limit(8)->get();
         $pages=$this->connected();
         return view('dashboard.social-media.overview',compact('counts','posts','pages'));
     }
@@ -41,7 +41,7 @@ class SocialMediaController extends Controller
     {
         $this->enabled();
         $filters=$request->validate(['status'=>['nullable',Rule::in(array_keys(SocialMediaPost::STATUSES))],'q'=>['nullable','string','max:100']]);
-        $posts=SocialMediaPost::query()->when($filters['status']??null,fn($q,$status)=>$q->where('status',$status))
+        $posts=SocialMediaPost::query()->withMin(['publications as next_scheduled_at'=>fn($q)=>$q->where('status','scheduled')->where('mode','scheduled')],'scheduled_at')->when($filters['status']??null,fn($q,$status)=>$q->where('status',$status))
             ->when($filters['q']??null,fn($q,$search)=>$q->where('body','like','%'.$search.'%'))
             ->latest()->paginate(15)->withQueryString();
         return view('dashboard.social-media.posts',compact('posts','filters'));

@@ -50,8 +50,13 @@ $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_ena
 @if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $memberReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
 <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
-<label><input type="radio" name="mode" value="now" checked> Publish now</label>
-@if(config('social_media.scheduled_publishing_enabled') && !$hasMember)<label><input type="radio" name="mode" value="scheduled"> Schedule post</label><label for="scheduled_at">Publication date and time (Cambodia)</label><input type="datetime-local" id="scheduled_at" name="scheduled_at">@endif
+<label><input type="radio" name="mode" value="now" @checked(old('mode','now')!=='scheduled' || !config('social_media.scheduled_publishing_enabled'))> Publish now</label>
+@if(config('social_media.scheduled_publishing_enabled'))
+<label><input type="radio" name="mode" value="scheduled" @checked(old('mode')==='scheduled')> Schedule post</label>
+<label for="scheduled_at">Publication date and time (Cambodia)</label>
+<input type="datetime-local" id="scheduled_at" name="scheduled_at" min="{{ now()->addMinute()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i') }}" max="{{ now()->addDays(90)->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i') }}" value="{{ old('scheduled_at') }}">
+<small class="text-muted">Cambodia time (UTC+7). Choose a future time within 90 days and before any selected connection expires. Each destination is processed separately when due.</small>
+@endif
 <label><input type="checkbox" name="confirm" value="1" required> I approve the exact saved content and all listed Pages for public publication.</label>
 <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" name="password" autocomplete="current-password" required>
 <button class="btn primary">Confirm publication</button></form>
@@ -65,7 +70,7 @@ $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_ena
 @if($mayPublish && $publication->page?->provider!=='linkedin_member' && $publication->status==='unconfirmed')<form method="post" action="{{ route('dashboard.social-media.check',[$post,$publication]) }}">@csrf<button class="btn subtle">Check status</button></form>@endif
 </div>@endforeach
 @if($mayPublish && $publications->isNotEmpty() && $publications->every(fn($p)=>($p->status==='scheduled' && !$p->claimed_at)||($p->status==='processing' && ($p->processing_state['stage']??null)==='linkedin_wait')))
-@if(config('social_media.scheduled_publishing_enabled') && config('social_media.live_publishing_enabled') && !$hasMember && $publications->every(fn($p)=>$p->status==='scheduled' && !$p->claimed_at))<form class="smm-form" method="post" action="{{ route('dashboard.social-media.reschedule',$post) }}">@csrf<label for="new-date">New Cambodia publication time</label><input id="new-date" name="scheduled_at" type="datetime-local" required><label for="reschedule-password">Confirm password</label><input id="reschedule-password" type="password" name="password" autocomplete="current-password" required><button class="btn subtle">Reschedule</button></form>@endif
+@if(config('social_media.scheduled_publishing_enabled') && config('social_media.live_publishing_enabled') && $pages->count()===count($post->page_ids??[]) && $publications->every(fn($p)=>$p->status==='scheduled' && !$p->claimed_at && (int)$p->approved_by===(int)auth()->id()))<form class="smm-form" method="post" action="{{ route('dashboard.social-media.reschedule',$post) }}">@csrf<label for="new-date">New Cambodia publication time</label><input id="new-date" name="scheduled_at" type="datetime-local" min="{{ now()->addMinute()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i') }}" max="{{ now()->addDays(90)->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i') }}" required><small class="text-muted">Choose a future time before any destination token expires.</small><label for="reschedule-password">Confirm password</label><input id="reschedule-password" type="password" name="password" autocomplete="current-password" required><button class="btn subtle">Reschedule</button></form>@endif
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.cancel',$post) }}">@csrf<label for="cancel-password">Confirm password</label><input id="cancel-password" type="password" name="password" autocomplete="current-password" required><button class="btn subtle">Cancel publication</button></form>
 @endif
 </section>

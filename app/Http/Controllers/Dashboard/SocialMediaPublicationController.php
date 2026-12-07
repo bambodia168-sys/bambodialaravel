@@ -13,7 +13,7 @@ final class SocialMediaPublicationController extends Controller
     {
         $data=$request->validate(['fingerprint'=>'required|regex:/^[a-f0-9]{64}$/D','mode'=>'required|in:now,scheduled','scheduled_at'=>'nullable|string|max:16','confirm'=>'accepted','password'=>'required|current_password']);
         $batch->confirm($request,$post,$data);
-        return redirect()->route('dashboard.social-media.preview',$post)->with('status','Confirmed for publication.');
+        return redirect()->route('dashboard.social-media.preview',$post)->with('status',$data['mode']==='scheduled'?'Post scheduled successfully.':'Confirmed for publication.');
     }
     public function reschedule(Request $request,SocialMediaPost $post,PublicationBatch $batch)
     {
