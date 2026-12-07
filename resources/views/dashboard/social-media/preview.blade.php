@@ -45,9 +45,11 @@
 @php
 $mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
 $hasMember=$pages->contains('provider','linkedin_member');
-$memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_enabled') && $attachments->count()<=1 && $attachments->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true)) && $pages->where('provider','linkedin_member')->every(fn($page)=>$page->expires_at?->isFuture()));
+$hasVideo=$attachments->contains('mime','video/mp4');
+$videoReady=!$hasVideo || (config('social_media.video_enabled') && $attachments->count()===1);
+$memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_enabled') && app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaAllowed($post) && $pages->where('provider','linkedin_member')->every(fn($page)=>$page->expires_at?->isFuture()));
 @endphp
-@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $memberReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
+@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
 <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
 <label><input type="radio" name="mode" value="now" @checked(old('mode','now')!=='scheduled' || !config('social_media.scheduled_publishing_enabled'))> Publish now</label>
@@ -60,12 +62,14 @@ $memberReady=!$hasMember || (config('social_media.linkedin_member_publishing_ena
 <label><input type="checkbox" name="confirm" value="1" required> I approve the exact saved content and all listed Pages for public publication.</label>
 <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" name="password" autocomplete="current-password" required>
 <button class="btn primary">Confirm publication</button></form>
-@elseif($post->status==='draft')<p class="text-muted">{{ !config('social_media.live_publishing_enabled') ? 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' : ($hasMember && !$memberReady ? (config('social_media.linkedin_member_publishing_enabled') ? 'LinkedIn profile requires an unexpired connection and at most one JPEG or PNG photo. Video is not supported.' : 'LinkedIn profile publishing requires separate provider acceptance.') : 'Publishing permission and available destinations are required.') }}</p>@endif
+@elseif($post->status==='draft')<p class="text-muted">{{ !config('social_media.live_publishing_enabled') ? 'Preview only: live publishing is disabled. Nothing will be sent to a provider.' : (!$videoReady ? 'Video publishing is not enabled or the attachment is invalid.' : ($hasMember && !$memberReady ? (config('social_media.linkedin_member_publishing_enabled') ? 'LinkedIn profile requires an unexpired connection and supported media. Member video requires separate activation and one MP4 up to 20 MiB.' : 'LinkedIn profile publishing requires separate provider acceptance.') : 'Publishing permission and available destinations are required.')) }}</p>@endif
 @foreach($publications as $publication)<div class="smm-actions"><strong>{{ $publication->page?->name }}</strong><span>{{ $publication->status==='scheduled'&&$publication->mode==='now'?'Queued for publishing':ucfirst($publication->status) }}</span>
 @if($publication->status==='failed' && $publication->page?->provider==='facebook' && in_array($publication->result_code,['facebook_token_expired','facebook_token_invalid','facebook_permission_rejected','page_authorization_rejected'],true))
 <small class="text-muted">{{ $publication->result_code==='facebook_token_expired'?'Facebook token expired.':($publication->result_code==='facebook_permission_rejected'?'Facebook publishing permission rejected.':'Facebook authorization could not be verified.') }} <a href="{{ route('dashboard.social-media.pages') }}">Reconnect the affected Page.</a> Do not resend to destinations that already succeeded.</small>
 @endif<span>{{ $publication->scheduled_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') }}</span>
 @if(($publication->provider_post_id || ($publication->page?->provider==='facebook' && $publication->provider_video_id)) && $publication->status==='published')<a class="btn subtle" rel="noopener noreferrer" target="_blank" href="{{ $publication->page?->provider==='facebook' ? 'https://www.facebook.com/'.($publication->provider_post_id ?? $publication->provider_video_id) : 'https://www.linkedin.com/feed/update/'.rawurlencode($publication->provider_post_id).'/' }}">View published post</a>@endif
+@if($publication->status==='processing')<small class="text-muted">Video uploaded. Waiting for provider processing. Do not submit again.</small>@endif
+@if($publication->status==='failed' && in_array($publication->result_code,['video_validation_rejected','video_processing_failed','video_identity_rejected','video_status_rejected','member_video_disabled','video_disabled'],true))<small class="text-muted">Video publication rejected or disabled. Review the video format and connection before creating a new draft.</small>@endif
 @if($publication->page?->provider==='linkedin_member' && $publication->status==='unconfirmed')<small class="text-muted">Check your LinkedIn feed manually. Do not resend an unconfirmed post.</small>@endif
 @if($mayPublish && $publication->page?->provider!=='linkedin_member' && $publication->status==='unconfirmed')<form method="post" action="{{ route('dashboard.social-media.check',[$post,$publication]) }}">@csrf<button class="btn subtle">Check status</button></form>@endif
 </div>@endforeach

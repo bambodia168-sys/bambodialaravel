@@ -21,7 +21,11 @@ final class PublicationBatch
     }
     public function memberMediaAllowed(SocialMediaPost $post): bool
     {
-        $items=$post->attachments()->get(['mime']);
+        $items=$post->attachments()->get(['mime','bytes']);
+        if($items->count()===1&&$items->first()->mime==='video/mp4'){
+            return config('social_media.video_enabled')===true&&config('social_media.linkedin_member_video_enabled')===true
+                && (int)$items->first()->bytes>0&&(int)$items->first()->bytes<=min(20*1024*1024,1024*max(1,(int)config('social_media.video_max_kb')));
+        }
         return $items->count()<=1 && $items->every(fn($item)=>in_array($item->mime,['image/jpeg','image/png'],true));
     }
     public function memberAllowed(SocialMediaPost $post,SocialMediaPage $page,int $actor,string $mode): bool
@@ -56,11 +60,14 @@ final class PublicationBatch
             $due=$this->due($data['mode'],$data['scheduled_at']??null);
             foreach($pages->where('provider',SocialMediaPage::MEMBER_PROVIDER) as $member){
                 abort_unless(config('social_media.linkedin_member_publishing_enabled')===true,409,'LinkedIn profile publishing requires separate provider acceptance.');
-                abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,'LinkedIn profile requires your own unexpired connection and at most one JPEG or PNG photo.');
+                abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,'LinkedIn profile requires your own unexpired connection and text, one JPEG or PNG photo, or one enabled MP4 up to 20 MiB.');
             }
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
             // Video stays independently disabled pending provider and runtime acceptance.
-            abort_if($locked->attachments()->where('mime','video/mp4')->exists() && config('social_media.video_enabled')!==true,422,'Video publishing is not enabled yet.');
+            if($locked->attachments()->where('mime','video/mp4')->exists()){
+                abort_unless(config('social_media.video_enabled')===true,422,'Video publishing is not enabled yet.');
+                abort_unless($locked->attachments()->count()===1,422,'Use one MP4 video without photos.');
+            }
             foreach($pages as $page){
                 abort_if($data['mode']==='scheduled'&&$page->expires_at!==null&&$page->expires_at->lte($due),422,'A destination token expires before the selected time. Choose an earlier time or reconnect and review again.');
                 abort_unless($this->allowed(User::find($page->connected_by)),409,'Page connection authorization must be renewed.');
@@ -98,7 +105,7 @@ final class PublicationBatch
                 foreach($pages as $page){
                     abort_unless($page->verified_at&&$page->disconnected_at===null&&$page->access_token&&$this->allowed(User::find($page->connected_by)),409,'Page connection authorization must be renewed.');
                     abort_if($page->expires_at!==null&&$page->expires_at->lte($due),422,'A destination token expires before the selected time. Choose an earlier time or reconnect and review again.');
-                    if($page->provider===SocialMediaPage::MEMBER_PROVIDER)abort_unless($this->memberAllowed($locked,$page,$request->user()->id,'scheduled'),422,'LinkedIn profile requires your own unexpired connection and at most one JPEG or PNG photo.');
+                    if($page->provider===SocialMediaPage::MEMBER_PROVIDER)abort_unless($this->memberAllowed($locked,$page,$request->user()->id,'scheduled'),422,'LinkedIn profile requires your own unexpired connection and text, one JPEG or PNG photo, or one enabled MP4 up to 20 MiB.');
                 }
             }
             foreach($rows as $row)$row->update($cancel?['status'=>'cancelled']:['mode'=>'scheduled','scheduled_at'=>$due]);
