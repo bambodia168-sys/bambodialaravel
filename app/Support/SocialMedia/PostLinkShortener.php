@@ -37,22 +37,26 @@ final class PostLinkShortener
         return $result === $body ? null : $result;
     }
 
-    public function readyForPublication(SocialMediaPost $post): bool
+    public function readyForPublication(SocialMediaPost $post, bool $lock = false): bool
     {
-        if ($post->publishing_body === null) {
-            return true;
+        // Manual branded links can also appear in original, unshortened text.
+        preg_match_all('~(?i:https?://(?:www\.)?bambodia\.com)/s/([a-z0-9]{8})(?![a-zA-Z0-9])~', $post->publishingBody(), $matches);
+        $codes = array_values(array_unique($matches[1]));
+        if (!$codes) {
+            return $post->publishing_body === null;
         }
         if (config('short_links.redirect_enabled') !== true) {
             return false;
         }
-        preg_match_all('~https://bambodia\.com/s/([a-z0-9]{8})(?![a-zA-Z0-9])~', $post->publishingBody(), $matches);
-        $codes = array_values(array_unique($matches[1]));
-        if (!$codes) {
-            return false;
+        // Serialize approval with availability updates; only used inside
+        // existing publication transactions when the caller requests a lock.
+        $query = ShortLink::query()->whereIn('code', $codes)->orderBy('id');
+        if ($lock) {
+            $query->lockForUpdate();
         }
-        $records = ShortLink::query()->whereIn('code', $codes)->where('is_active', true)->get();
+        $records = $query->get();
         return $records->count() === count($codes)
-            && $records->every(fn (ShortLink $link) => $this->links->validDestination($link->original_url));
+            && $records->every(fn (ShortLink $link) => $link->is_active && $this->links->validDestination($link->original_url));
     }
 
     // Called only within the existing draft save transaction and version lock.
