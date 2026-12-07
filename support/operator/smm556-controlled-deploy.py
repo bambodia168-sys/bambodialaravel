@@ -307,6 +307,7 @@ def main():
     pending_free(initial)
     out("EXISTING_PUBLISHING_AND_VIDEO_FLAGS=PASS; PENDING_PUBLICATIONS=0")
     for name,pin in PROTECTED_PINS.items():need(blob(get(SITE/name))==pin,"PROTECTED_BASELINE_DRIFT="+name)
+    need(blob(get(SITE/"routes/console.php"))=="7ac28717e0189fb1b7c23f09c649af63733e2c4b","ACCEPTED_SCHEDULER_SOURCE_DRIFT")
     env=get(SITE/".env");env_meta=safe_file(SITE/".env")
     candidate_env=activate_env(env)
     protected={name:sha(get(SITE/name)) for name in [*PROTECTED_PINS,"routes/console.php",MCP]}
@@ -315,7 +316,8 @@ def main():
     before=snapshot()
     need(before["schema"]==[False,False,False] and before["flags"]==[False,False] and not before["external_hosts"] and not any(before["routes"].values()) and not any(m["migration"] in SHORT_MIGRATIONS for m in before["rows"]["migrations"]),"SHORT_LINK_BASELINE_NOT_PRISTINE")
     # Config does not exist yet; reject an already configured external allowlist.
-    need(not re.search(rb"(?m)^[ \t]*(?:export[ \t]+)?SHORT_LINK_EXTERNAL_HOSTS[ \t]*=",env),"EXTERNAL_HOST_CONFIGURATION_REVIEW")
+    hosts=re.findall(rb"(?m)^[ \t]*(?:export[ \t]+)?SHORT_LINK_EXTERNAL_HOSTS[ \t]*=[ \t]*([^\r\n]*)",env)
+    need(len(hosts)<=1 and all(re.fullmatch(rb"""(?:""|'')?[ \t]*(?:#[^\r\n]*)?""",v) for v in hosts),"EXTERNAL_HOST_CONFIGURATION_REVIEW")
     out("POST5_ATTACHMENT_AND_LEGACY_APPROVALS=PASS")
     work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-smm556-",dir="/var/backups"))
     work.chmod(0o700)
@@ -343,7 +345,10 @@ def main():
         if name.endswith(".blade.php"):compile_blade(name,new[name],work)
         elif name.endswith(".php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
         elif name.endswith(".js"):command(["node","--check",str(work/"candidate"/name)],"JS_SYNTAX="+name)
-    durable(work/"manifest.json",json.dumps({"baseline":BASE,"candidate":CANDIDATE,"files":ROWS,"env_sha256":sha(env),"affected_tables_sha256":sha(backup),"protected":protected,"server_config":server_hashes},indent=2).encode())
+    file_manifest=[dict(r,original_sha256=sha(old[r["path"]]) if old[r["path"]] is not None else None,candidate_sha256=sha(new[r["path"]]),original_metadata={"uid":meta[r["path"]].st_uid,"gid":meta[r["path"]].st_gid,"mode":stat.S_IMODE(meta[r["path"]].st_mode)} if meta[r["path"]] is not None else None) for r in ROWS]
+    durable(work/"manifest.json",json.dumps({"baseline":BASE,"candidate":CANDIDATE,"files":file_manifest,"env_sha256":sha(env),"env_metadata":{"uid":env_meta.st_uid,"gid":env_meta.st_gid,"mode":stat.S_IMODE(env_meta.st_mode)},"affected_tables_sha256":sha(backup),"protected":protected,"server_config":server_hashes},indent=2).encode())
+    need(all((old[n] is None or get(work/"original"/n)==old[n]) and get(work/"candidate"/n)==new[n] for n in new),"RECOVERY_SOURCE_READBACK")
+    out("RECOVERY_FILE_METADATA_AND_SOURCE_READBACK=PASS")
     out("PINNED_RUNTIME_FILES=24; PHP_JS_BLADE_PREFLIGHT=PASS")
     def unchanged():
         need(get(SITE/".env")==env and all(sha(get(SITE/n))==h for n,h in protected.items()) and all(sha(get(pathlib.Path(n)))==h for n,h in server_hashes.items()),"PROTECTED_SOURCE_OR_CONFIG_DRIFT")
@@ -395,6 +400,8 @@ def main():
         active=snapshot()
         verify_schema(before,active);verify_records(before,active)
         need(active["flags"]==[True,True] and not active["external_hosts"] and all(active["routes"].values()),"SHORT_LINK_ACTIVATION_MISMATCH")
+        current_env_meta=safe_file(SITE/".env")
+        need((current_env_meta.st_uid,current_env_meta.st_gid,stat.S_IMODE(current_env_meta.st_mode))==(env_meta.st_uid,env_meta.st_gid,stat.S_IMODE(env_meta.st_mode)),"ENV_METADATA_DRIFT")
         need(get(SITE/".env")==candidate_env and same_runtime(initial,state()),"ACTIVE_RUNTIME_DRIFT")
         need(all(sha(get(SITE/n))==h for n,h in protected.items()) and all(sha(get(pathlib.Path(n)))==h for n,h in server_hashes.items()),"PROTECTED_SOURCE_OR_CONFIG_DRIFT")
         health();need(missing()==b"404","UNKNOWN_SHORT_CODE_NOT_REJECTED")
@@ -418,6 +425,7 @@ def main():
                 for name in reversed(installed):
                     if migration_attempted and name in migration_paths:continue
                     dest=SITE/name
+                    if old[name] is None and not os.path.lexists(dest):continue
                     if old[name] is not None and get(dest)==old[name]:continue
                     need(get(dest)==new[name],"ROLLBACK_SOURCE_DRIFT="+name)
                     if old[name] is None:dest.unlink();syncdir(dest.parent)
