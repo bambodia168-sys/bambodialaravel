@@ -117,4 +117,44 @@ class SocialMediaVideoProcessingTest extends TestCase
         $this->assertFalse($video->validVideoPartition($parts,20,$urn,true));
     }
 
+
+    public function test_existing_large_video_draft_can_be_reviewed_and_confirmed_without_reupload(): void
+    {
+        [$actor,$page,$post]=$this->memberFixture();
+        Http::fake([]);
+        config(['social_media.video_max_kb'=>102400]);
+        $post->attachments()->update(['bytes'=>38503831]);
+        $batch=app(PublicationBatch::class);
+        $this->assertTrue($batch->memberMediaAllowed($post));
+        $this->assertNull($batch->memberMediaRejection($post));
+        $this->actingAs($actor)->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Confirm publication');
+        $this->post(route('dashboard.social-media.confirm',$post),['fingerprint'=>$batch->fingerprint($post),'mode'=>'now','confirm'=>'1','password'=>'TestPassword123!'])->assertRedirect();
+        $this->assertDatabaseCount('social_media_publications',1);
+        $this->assertSame(38503831,(int)$post->attachments()->sole()->bytes);
+        Http::assertNothingSent();
+    }
+
+    public function test_member_video_limit_and_lower_application_cap_are_enforced(): void
+    {
+        [$actor,$page,$post]=$this->memberFixture();
+        Http::fake([]);
+        config(['social_media.video_max_kb'=>102400]);
+        $batch=app(PublicationBatch::class);
+        $limit=45*1024*1024;
+        $this->assertSame($limit,PublicationBatch::memberVideoMaxBytes());
+        $post->attachments()->update(['bytes'=>$limit]);
+        $this->assertTrue($batch->memberMediaAllowed($post));
+        $post->attachments()->update(['bytes'=>$limit+1]);
+        $this->assertFalse($batch->memberMediaAllowed($post));
+        $this->assertStringContainsString('at most 45.00 MiB',$batch->memberMediaRejection($post));
+        $this->actingAs($actor)->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('at most 45.00 MiB')->assertDontSee('Confirm publication');
+        $this->post(route('dashboard.social-media.confirm',$post),['fingerprint'=>$batch->fingerprint($post),'mode'=>'now','confirm'=>'1','password'=>'TestPassword123!'])->assertStatus(422);
+        $this->assertDatabaseCount('social_media_publications',0);
+        config(['social_media.video_max_kb'=>20480]);
+        $post->attachments()->update(['bytes'=>38503831]);
+        $this->assertFalse($batch->memberMediaAllowed($post));
+        $this->assertSame(20*1024*1024,PublicationBatch::memberVideoMaxBytes());
+        Http::assertNothingSent();
+    }
+
 }
