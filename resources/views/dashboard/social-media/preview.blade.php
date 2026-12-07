@@ -6,9 +6,9 @@
 <section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->publishingBody() }}</p>
 @if($post->publishing_body!==null)
 <details><summary>Original post content</summary><p class="smm-body">{{ $post->body }}</p></details>
+@endif
 @if(!app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post))
 <p role="alert">Saved short links are unavailable. Review the draft or restore short-link availability before publication.</p>
-@endif
 @endif
 @if($attachments->isNotEmpty())
 <div class="smm-review-media {{ $attachments->count()===1?'smm-review-media-single':'' }}" aria-label="Attached media">
