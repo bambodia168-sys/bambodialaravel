@@ -57,7 +57,7 @@
  <div class="smm-preview-identity"><span class="smm-preview-avatar"><x-icon name="package" size="21"/></span><div><strong>Post preview</strong><small class="text-muted">Draft · Not published</small></div></div>
  <p class="smm-body" data-smm-live-preview>{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</p>
  <p class="text-muted" data-smm-preview-empty @if(trim((string)old('body',$post?->body ?? ($initialBody ?? '')))!=='') hidden @endif>Your post will appear here as you write.</p>
- <small class="text-muted">Illustrative text preview. Media and exact saved content are reviewed separately.</small>
+ <small class="text-muted">Illustrative original text preview. Shortened publishing text and media are reviewed after saving.</small>
  </section>
  </aside>
 </div>
@@ -67,4 +67,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=45.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=55.2" defer></script>@endonce
