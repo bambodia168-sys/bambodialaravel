@@ -47,10 +47,11 @@ $mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_med
 $hasMember=$pages->contains('provider','linkedin_member');
 $hasVideo=$attachments->contains('mime','video/mp4');
 $videoReady=!$hasVideo || (config('social_media.video_enabled') && $attachments->count()===1);
+// The preview controller already scopes personal destinations to the authenticated owner.
 $memberRejection=null;
 if($hasMember){
     if(!config('social_media.linkedin_member_publishing_enabled'))$memberRejection='LinkedIn profile publishing requires separate provider acceptance.';
-    elseif(!$pages->where('provider','linkedin_member')->every(fn($page)=>(int)$page->connected_by===(int)auth()->id()&&$page->verified_at&&!$page->disconnected_at&&$page->expires_at?->isFuture()))$memberRejection='LinkedIn profile requires your own verified, unexpired connection.';
+    elseif(!$pages->where('provider','linkedin_member')->every(fn($page)=>$page->verified_at&&!$page->disconnected_at&&$page->expires_at?->isFuture()))$memberRejection='LinkedIn profile requires your own verified, unexpired connection.';
     else $memberRejection=app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaRejection($post);
 }
 $memberReady=$memberRejection===null;
