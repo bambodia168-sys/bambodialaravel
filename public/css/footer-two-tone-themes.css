@@ -1,5 +1,5 @@
 /* Bambodia public footer: restrained Aurora surfaces for light and dark themes.
-   Static CSS only: no images, scripts, layout shifts or decorative animation.
+   CSS-only interactive social motion; no scripts, images or continuous animation.
    Scoped to the public site footer; account/admin workspaces are unchanged. */
 :root:not([data-theme="dark"]) .site-body .site-footer {
   --footer-main-bg: #f1f5fb;
@@ -97,4 +97,85 @@
   .site-body .site-footer .footer-social a {
     transition: none;
   }
+}
+
+/* Footer brand buttons: larger hit targets without changing the four columns. */
+.site-body .site-footer .footer-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+}
+.site-body .site-footer .footer-social {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.site-body .site-footer .footer-social a {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border: 1px solid var(--footer-divider-color);
+  border-radius: 14px;
+  background: var(--footer-main-bg);
+  color: var(--footer-link-color);
+  box-shadow: 0 3px 8px rgb(15 35 60 / 7%);
+  transition: transform .22s cubic-bezier(.2,.75,.3,1), background-color .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.site-body .site-footer .footer-social a svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  transition: transform .22s cubic-bezier(.2,.75,.3,1);
+}
+.site-body .site-footer .footer-social a svg[data-social-brand="facebook"] {color:#0866ff}
+.site-body .site-footer .footer-social a svg[data-social-brand="instagram"] {color:#c13584}
+.site-body .site-footer .footer-social a svg[data-social-brand="x"],
+.site-body .site-footer .footer-social a svg[data-social-brand="github"],
+.site-body .site-footer .footer-social a svg[data-social-brand="tiktok"] {color:var(--footer-heading-color)}
+.site-body .site-footer .footer-social a svg[data-social-brand="youtube"] {color:#e00000}
+.site-body .site-footer .footer-social a svg[data-social-brand="linkedin"] {color:#0a66c2}
+.site-body .site-footer .footer-social a svg[data-social-brand="telegram"] {color:#0079b4}
+.site-body .site-footer .footer-social a svg[data-social-brand="pinterest"] {color:#bd081c}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="facebook"] {color:#77a8ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="instagram"] {color:#f28ac6}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="youtube"] {color:#ff6565}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="linkedin"] {color:#78b9ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="telegram"] {color:#64c9ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="pinterest"] {color:#ff7380}
+.site-body .site-footer .footer-social a:hover,
+.site-body .site-footer .footer-social a:focus-visible {
+  border-color: var(--footer-interactive-color);
+  background: var(--footer-bottom-highlight);
+  transform: translateY(-3px);
+  box-shadow: 0 7px 16px rgb(15 35 60 / 14%);
+  border-radius: 14px;
+}
+.site-body .site-footer .footer-social a:hover svg,
+.site-body .site-footer .footer-social a:focus-visible svg {
+  transform: scale(1.12);
+}
+.site-body .site-footer .footer-social a:active {transform: translateY(0) scale(.96)}
+@media (max-width: 760px) {
+  .site-body .site-footer .footer-bottom {flex-wrap: wrap; gap: 12px;}
+  .site-body .site-footer .footer-social {gap: 8px;}
+}
+@media (max-width: 520px) {
+  .site-body .site-footer .footer-bottom {flex-direction: column;align-items: flex-start;gap: 12px;}
+  .site-body .site-footer .footer-actions {margin-left: 0;flex: 0 1 auto;}
+  .site-body .site-footer .footer-social {justify-content: flex-start;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-body .site-footer .footer-social a,
+  .site-body .site-footer .footer-social a svg {transition: none;transform: none;}
+  .site-body .site-footer .footer-social a:hover,
+  .site-body .site-footer .footer-social a:focus-visible,
+  .site-body .site-footer .footer-social a:active,
+  .site-body .site-footer .footer-social a:hover svg,
+  .site-body .site-footer .footer-social a:focus-visible svg {transform: none;}
 }

@@ -29,6 +29,8 @@ final class SiteSocialLink extends Model
     public function iconName(): string
     {
         // Supported real SVGs only: never silently render placeholder circles.
-        return $this->platform === 'github' ? 'github' : 'globe';
+        return array_key_exists($this->platform, self::PLATFORMS)
+            ? 'social-'.$this->platform
+            : 'social-website';
     }
 }
