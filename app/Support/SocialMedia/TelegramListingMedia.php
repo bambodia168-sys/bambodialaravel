@@ -14,9 +14,7 @@ final class TelegramListingMedia
         $prefix=Str::limit($item['title'],180,'…')."\n\n".$item['type_label']." | Bambodia Marketplace\n\n";
         $suffix="\n\nView listing on Bambodia:\n".$url."\n\n#Bambodia";
         $units=fn($s)=>strlen(mb_convert_encoding($s,'UTF-16LE','UTF-8'))/2;
-        $text=$item['description'];
-        while($units($prefix.$text.$suffix)>1000 && mb_strlen($text)>0)$text=mb_substr($text,0,-1);
-        if($text!==$item['description'])$text=rtrim(mb_substr($text,0,max(0,mb_strlen($text)-1))).'…';
+        $text=ListingPostText::excerpt($item['post_description']??$item['description'],max(0,1000-$units($prefix.$suffix)),true);
         $caption=$prefix.$text.$suffix;
         if($units($caption)>1024)throw ValidationException::withMessages(['media'=>'The listing caption is too long.']);
         return $caption;

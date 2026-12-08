@@ -31,7 +31,7 @@ final class TelegramComposerTest extends TestCase
         $telegram=SocialMediaPage::where('provider','telegram')->sole();
         $this->assertNull($telegram->access_token);
         $this->get(route('dashboard.social-media.create'))->assertOk()->assertSee('Bambodia Telegram Group')->assertSee('Fixture Page')->assertSee('Fixture LinkedIn');
-        $this->post(route('dashboard.social-media.store'),['body'=>'One post https://bambodia.com/service','shorten_urls'=>'1','page_ids'=>[$facebook->id,$telegram->id,$linkedin->id]])->assertRedirect();
+        $this->post(route('dashboard.social-media.store'),['body'=>"One post\n\nWhat's included\n• First step\n• Second step\n\nhttps://bambodia.com/service",'shorten_urls'=>'1','page_ids'=>[$facebook->id,$telegram->id,$linkedin->id]])->assertRedirect();
         $post=SocialMediaPost::sole();
         $this->assertStringContainsString('https://bambodia.com/s/',$post->publishingBody());
         $batch=app(PublicationBatch::class);
@@ -56,6 +56,11 @@ final class TelegramComposerTest extends TestCase
         $this->assertDatabaseHas('social_media_publications',['page_id'=>$linkedin->id,'status'=>'published','provider_post_id'=>'urn:li:share:987']);
         $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('https://t.me/bambodia/43');
         Http::assertSent(fn($request)=>str_ends_with($request->url(),'/sendMessage')&&$request['text']===$post->publishingBody());
+        $saved=$post->publishingBody();
+        $this->assertStringContainsString("What's included\n• First step\n• Second step\n\n",$saved);
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee(e($saved),false);
+        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/123/feed')&&$request['message']===$saved);
+        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/ugcPosts')&&($request->data()['specificContent']['com.linkedin.ugc.ShareContent']['shareCommentary']['text']??null)===$saved);
         Http::assertSentCount(8);
         config(['telegram_listings.composer_enabled'=>false]);
         $this->assertFalse(SocialMediaPage::connected()->whereKey($telegram->id)->exists());

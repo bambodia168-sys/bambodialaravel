@@ -1,7 +1,7 @@
 name: Telegram Listing Targeted Acceptance
 on:
   push:
-    branches: [feature/smm-telegram-listings-20261208, feature/smm76-telegram-media-20261208, feature/smm77-telegram-composer-20261208, feature/smm710-listing-attachments-20261208]
+    branches: [feature/smm-telegram-listings-20261208, feature/smm76-telegram-media-20261208, feature/smm77-telegram-composer-20261208, feature/smm710-listing-attachments-20261208, feature/smm712-formatting-20261208]
 permissions:
   contents: read
 jobs:
@@ -35,6 +35,8 @@ jobs:
           php artisan test tests/Feature/TelegramListingMediaTest.php
           node --check public/js/social-media-composer.js
           php -l app/Support/SocialMedia/ListingDraftAttachment.php
+          php -l app/Support/SocialMedia/ListingPostText.php
+          php artisan test tests/Feature/SocialMediaListingFormattingTest.php
           php artisan test tests/Feature/SocialMediaListingTest.php
           php artisan test tests/Feature/SocialMediaListingAttachmentTest.php
           php artisan test tests/Feature/TelegramComposerTest.php

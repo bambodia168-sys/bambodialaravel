@@ -33,7 +33,7 @@
 <div data-smm-results aria-live="polite"></div><div class="smm-actions"><button type="button" class="btn subtle" data-smm-prev disabled>Previous</button><button type="button" class="btn subtle" data-smm-next disabled>Next</button></div>
 </div>
  <textarea id="smm-body" name="body" maxlength="3000" aria-describedby="smm-counter smm-editor-note" required placeholder="Write your post, including any website link…">{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</textarea>
- <small id="smm-editor-note" class="text-muted">Social posts use plain text. Emphasis uses optional Unicode characters; appearance and accessibility vary by platform.</small>
+ <small id="smm-editor-note" class="text-muted">Paragraphs, headings, lists and line breaks are preserved in the saved publishing text. Native rich-text styles vary by platform; optional Unicode emphasis is not native bold or italic.</small>
  <small id="smm-counter" class="text-muted">{{ mb_strlen(old('body',$post?->body ?? ($initialBody ?? ''))) }} / 3000</small>
  @if($smmShortenerAvailable)
  <input type="hidden" name="shorten_urls" value="0">
@@ -78,4 +78,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.10.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.12.1" defer></script>@endonce
