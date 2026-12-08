@@ -11,6 +11,10 @@ Route::prefix('social-media')->name('dashboard.social-media.')
     ->group(function (): void {
         Route::get('/', [SocialMediaController::class,'overview'])->name('overview');
         Route::get('/listings', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'index'])->name('listings');
+        Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {
+            Route::get('/listings/{type}/{publicId}/telegram',[\App\Http\Controllers\Dashboard\TelegramListingController::class,'preview'])->where('publicId','[0-9]{9}')->name('listings.telegram.preview');
+            Route::post('/listings/{type}/{publicId}/telegram',[\App\Http\Controllers\Dashboard\TelegramListingController::class,'publish'])->where('publicId','[0-9]{9}')->name('listings.telegram.publish');
+        });
         Route::get('/listings/search', [\App\Http\Controllers\Dashboard\SocialMediaListingController::class,'search'])->middleware('throttle:60,1')->name('listings.search');
         Route::get('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'index'])->name('short-links.index');
         Route::post('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'store'])->middleware('throttle:15,1')->name('short-links.store');

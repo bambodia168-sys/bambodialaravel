@@ -9,7 +9,7 @@
 @forelse($result['items'] as $item)
 <article class="smm-listing-card">
 @if($item['image'])<img src="{{ $item['image'] }}" alt="" loading="lazy">@else<div class="smm-listing-placeholder"><x-icon name="package" size="28"/></div>@endif
-<div class="smm-listing-info"><small class="text-muted">{{ $item['type_label'] }} · {{ $item['public_id'] }}</small><h2>{{ $item['title'] }}</h2><p>{{ $item['description'] }}</p><div class="smm-actions"><a class="btn primary" href="{{ $item['compose_url'] }}"><x-icon name="edit" size="16"/> Create post</a><a class="btn subtle" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a></div></div>
+<div class="smm-listing-info"><small class="text-muted">{{ $item['type_label'] }} · {{ $item['public_id'] }}</small><h2>{{ $item['title'] }}</h2><p>{{ $item['description'] }}</p><div class="smm-actions"><a class="btn primary" href="{{ $item['compose_url'] }}"><x-icon name="edit" size="16"/> Create post</a><a class="btn subtle" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a>@if(config('telegram_listings.enabled') && \App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish'))<a class="btn subtle" href="{{ route('dashboard.social-media.listings.telegram.preview',['type'=>$item['type'],'publicId'=>$item['public_id']]) }}"><x-icon name="social-telegram" size="20"/> Telegram</a>@endif</div></div>
 </article>
 @empty<p class="text-muted">No eligible listings on this page. Try another search or listing type.</p>@endforelse
 </div>

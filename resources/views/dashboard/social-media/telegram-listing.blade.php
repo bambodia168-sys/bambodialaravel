@@ -1,0 +1,26 @@
+@extends('layouts.dashboard')
+@section('title','Publish listing to Telegram')
+@section('content')
+@include('dashboard.social-media.styles')
+<div class="page-intro"><div><h1><x-icon name="social-telegram" size="26"/> Publish to Telegram</h1><p>Preview an approved listing for the Bambodia Telegram Group.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.listings') }}">Back to Listings</a></div>
+<section class="panel smm-panel">
+<h2>{{ $item['title'] }}</h2>
+<p><a href="https://t.me/bambodia" target="_blank" rel="noopener noreferrer">Bambodia · @bambodia</a> · {{ $item['type_label'] }} · {{ $item['public_id'] }}</p>
+@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $item['body'] }}</p>
+<p><a class="btn subtle" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">View listing on Bambodia</a></p>
+<small class="text-muted">Telegram generates its own link preview when available.</small>
+@if($existing)
+<p role="status">Publication status: {{ ucfirst($existing->status) }}.</p>
+@if($existing->status==='published' && $existing->message_id)<a href="https://t.me/bambodia/{{ $existing->message_id }}" target="_blank" rel="noopener noreferrer">Open Telegram message</a>@else<p>Check the group manually. Automatic retries are blocked to prevent duplicate messages.</p>@endif
+@elseif($ready)
+<form method="post" action="{{ route('dashboard.social-media.listings.telegram.publish',['type'=>$item['type'],'publicId'=>$item['public_id']]) }}" class="smm-form">@csrf
+<input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
+<label><input type="checkbox" name="confirm" value="1" required> Confirm publishing this listing to the Bambodia Telegram Group.</label>
+<button class="btn primary" type="submit"><x-icon name="social-telegram" size="20"/> Publish to Telegram</button>
+</form>
+@else
+<p class="text-muted">Telegram publishing is not enabled or configured. Contact the site administrator.</p>
+@endif
+</section>
+@endsection
