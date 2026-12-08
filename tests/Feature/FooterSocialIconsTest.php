@@ -70,5 +70,13 @@ final class FooterSocialIconsTest extends TestCase
         $this->assertStringContainsString('flex-wrap: wrap',$css);
         $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)',$css);
         $this->assertStringContainsString('transition: none;transform: none',$css);
+
+        // All interactive states must remain transparent, with no tile or shadow.
+        $this->assertMatchesRegularExpression('/footer-social a\s*\{[^}]*display: inline-grid;[^}]*border: 0;[^}]*background: transparent;[^}]*box-shadow: none;/s', $css);
+        $this->assertMatchesRegularExpression('/footer-social a:focus-visible\s*\{[^}]*border: 0;[^}]*background: transparent;[^}]*box-shadow: none;/s', $css);
+        $this->assertMatchesRegularExpression('/footer-social a:active\s*\{[^}]*background: transparent;[^}]*border: 0;[^}]*box-shadow: none;/s', $css);
+        $this->assertStringContainsString('align-items: center;', $css);
+        $this->assertStringContainsString('gap: 4px;', $css);
+        $this->assertStringContainsString('outline: 2px solid var(--footer-focus-ring)', $css);
     }
 }

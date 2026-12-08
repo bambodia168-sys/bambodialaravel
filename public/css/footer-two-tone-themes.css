@@ -99,7 +99,7 @@
   }
 }
 
-/* Footer brand buttons: larger hit targets without changing the four columns. */
+/* Bare SVG brand links: retain accessible hit targets without visible button surfaces. */
 .site-body .site-footer .footer-actions {
   min-width: 0;
   max-width: 100%;
@@ -108,7 +108,8 @@
 .site-body .site-footer .footer-social {
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
@@ -119,12 +120,13 @@
   width: 46px;
   height: 46px;
   min-width: 46px;
-  border: 1px solid var(--footer-divider-color);
-  border-radius: 14px;
-  background: var(--footer-main-bg);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--footer-link-color);
-  box-shadow: 0 3px 8px rgb(15 35 60 / 7%);
-  transition: transform .22s cubic-bezier(.2,.75,.3,1), background-color .22s ease, box-shadow .22s ease, border-color .22s ease;
+  box-shadow: none;
+  transition: transform .22s cubic-bezier(.2,.75,.3,1);
 }
 .site-body .site-footer .footer-social a svg {
   display: block;
@@ -150,20 +152,25 @@
 :root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="pinterest"] {color:#ff7380}
 .site-body .site-footer .footer-social a:hover,
 .site-body .site-footer .footer-social a:focus-visible {
-  border-color: var(--footer-interactive-color);
-  background: var(--footer-bottom-highlight);
+  border: 0;
+  background: transparent;
   transform: translateY(-3px);
-  box-shadow: 0 7px 16px rgb(15 35 60 / 14%);
-  border-radius: 14px;
+  box-shadow: none;
+  border-radius: 6px;
 }
 .site-body .site-footer .footer-social a:hover svg,
 .site-body .site-footer .footer-social a:focus-visible svg {
   transform: scale(1.12);
 }
-.site-body .site-footer .footer-social a:active {transform: translateY(0) scale(.96)}
+.site-body .site-footer .footer-social a:active {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: translateY(0) scale(.96);
+}
 @media (max-width: 760px) {
   .site-body .site-footer .footer-bottom {flex-wrap: wrap; gap: 12px;}
-  .site-body .site-footer .footer-social {gap: 8px;}
+  .site-body .site-footer .footer-social {gap: 4px;}
 }
 @media (max-width: 520px) {
   .site-body .site-footer .footer-bottom {flex-direction: column;align-items: flex-start;gap: 12px;}
