@@ -148,4 +148,36 @@ class ShortLinkManagerTest extends TestCase
         $this->assertTrue(app(PostLinkShortener::class)->readyForPublication($post->fresh()));
         $this->assertSame($hash,$batch->fingerprint($post->fresh()));
     }
+
+    public function test_table_paginates_ten_and_retains_owner_scoped_filters(): void
+    {
+        $this->enableLinks();
+        $owner=$this->actor('table');
+        $other=$this->actor('table_other');
+        $service=app(ShortLinkService::class);
+        $index=route('dashboard.social-media.short-links.index');
+        $items=[];
+        for($i=1;$i<=13;$i++){
+            $items[]=$service->create($owner,'https://bambodia.com/product?ref=tablefixture-'.$i,$i%2===0);
+        }
+        $foreign=$service->create($other,'https://bambodia.com/project?ref=tablefixture-foreign',true);
+        $items[0]->update(['is_active'=>false]);
+        SocialMediaPost::create(['created_by'=>$other->id,'body'=>$items[1]->publicUrl(),'page_ids'=>[],'status'=>'draft','version'=>1]);
+        $this->actingAs($owner)->get($index.'?q=tablefixture')->assertOk()
+            ->assertViewHas('total',13)->assertViewHas('links',fn($p)=>$p->total()===13 && $p->count()===10 && $p->perPage()===10)
+            ->assertDontSee($foreign->publicUrl())->assertSee('Go to');
+        $this->get($index.'?q=tablefixture&page=2')->assertOk()
+            ->assertViewHas('links',fn($p)=>$p->count()===3 && $p->currentPage()===2 && str_contains($p->previousPageUrl(),'q=tablefixture'));
+        $this->get($index.'?q=tablefixture&page=99')->assertRedirect($index.'?q=tablefixture&page=2');
+        $this->get($index.'?status=protected&tracking=enabled')->assertOk()
+            ->assertViewHas('links',fn($p)=>$p->total()===1 && $p->items()[0]->id===$items[1]->id)
+            ->assertSee('Protected by saved post');
+        $this->get($index.'?status=inactive&tracking=disabled')->assertOk()
+            ->assertViewHas('links',fn($p)=>$p->total()===1 && $p->items()[0]->id===$items[0]->id);
+        $this->get($index.'?q='.urlencode($items[2]->publicUrl()))->assertOk()
+            ->assertViewHas('links',fn($p)=>$p->total()===1 && $p->items()[0]->id===$items[2]->id);
+        $this->get($index.'?tracking=invalid')->assertSessionHasErrors('tracking');
+        $this->get($index.'?page=0')->assertSessionHasErrors('page');
+        $this->assertDatabaseCount('short_links',14);
+    }
 }
