@@ -169,13 +169,21 @@
   transform: translateY(0) scale(.96);
 }
 @media (max-width: 760px) {
-  .site-body .site-footer .footer-bottom {flex-wrap: wrap; gap: 12px;}
-  .site-body .site-footer .footer-social {gap: 4px;}
-}
-@media (max-width: 520px) {
-  .site-body .site-footer .footer-bottom {flex-direction: column;align-items: flex-start;gap: 12px;}
-  .site-body .site-footer .footer-actions {margin-left: 0;flex: 0 1 auto;}
-  .site-body .site-footer .footer-social {justify-content: flex-start;}
+  /* Preserve the existing copyright/social row even on phones.
+     The social group, not the entire bottom band, may wrap for many links. */
+  .site-body .site-footer .footer-bottom {
+    flex-direction: row;flex-wrap: nowrap;align-items: center;
+    justify-content: space-between;gap: 6px;
+  }
+  .site-body .site-footer .footer-copyright {
+    flex: 1 1 0;min-width: 0;overflow-wrap: anywhere;
+  }
+  .site-body .site-footer .footer-actions {
+    margin-left: auto;flex: 0 1 auto;min-width: 0;max-width: 52%;
+  }
+  .site-body .site-footer .footer-social {
+    justify-content: flex-end;flex-wrap: wrap;gap: 4px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .site-body .site-footer .footer-social a,

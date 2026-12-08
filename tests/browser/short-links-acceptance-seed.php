@@ -67,3 +67,9 @@ if ($other->table('short_links')->where('id',$unused->id)->update(['is_active'=>
 $other->table('short_links')->where('id',$unused->id)->update(['is_active'=>true]);
 DB::disconnect('smm55_competitor');
 echo "PASS: two-session MySQL approval row lock blocks competing availability write\n";
+
+for ($i=1; $i<=12; $i++) {
+    $fixture=app(ShortLinkService::class)->create($actor, 'https://bambodia.com/product?ref=table-page-'.$i, $i%2===0);
+    if($i===1)$fixture->update(['is_active'=>false]);
+}
+echo "PASS: 14 owner-scoped links seeded for pagination\n";

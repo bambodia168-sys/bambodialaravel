@@ -19,7 +19,7 @@
     @include('layouts.partials.mini-cart-assets')
   @endif
   <link rel="stylesheet" href="{{ asset('css/header-flag-scroll-top.css') }}?v=2">
-  <link rel="stylesheet" href="{{ asset('css/footer-two-tone-themes.css') }}?v=4">
+  <link rel="stylesheet" href="{{ asset('css/footer-two-tone-themes.css') }}?v=5">
   <link rel="stylesheet" href="{{ asset('css/home-hero-aurora.css') }}?v=1">
   {{-- Badge tips are portalled to a viewport-safe layer without changing their artwork or layout. --}}
   <link rel="stylesheet" href="{{ asset('css/creator-badge-tooltip-viewport.css') }}?v=1">
