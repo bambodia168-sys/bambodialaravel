@@ -17,6 +17,10 @@ jobs:
           php-version: '8.5'
           extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
           coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
       - run: |
           composer install --prefer-dist --no-interaction --no-progress
           cp .env.example .env
