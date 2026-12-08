@@ -246,26 +246,72 @@ try {
     $addedNames=$names;
     $localizedCount=0;
     $specs=[
-        'short-links.redirect'=>['GET','s/{code}','App\Http\Controllers\ShortLinkController@__invoke',['code'=>'[a-z0-9]{8}'],['web','throttle:120,1,short-link:']],
-        'dashboard.social-media.short-links.index'=>['GET','dashboard/social-media/short-links','App\Http\Controllers\Dashboard\ShortLinkManagerController@index',[],['web','auth','role:super_admin,admin','capability:social_media_manager']],
-        'dashboard.social-media.short-links.store'=>['POST','dashboard/social-media/short-links','App\Http\Controllers\Dashboard\ShortLinkManagerController@store',[],['web','auth','role:super_admin,admin','capability:social_media_manager','throttle:15,1']],
-        'dashboard.social-media.short-links.availability'=>['PATCH','dashboard/social-media/short-links/{link}/availability','App\Http\Controllers\Dashboard\ShortLinkManagerController@availability',['link'=>'[0-9]+'],['web','auth','role:super_admin,admin','capability:social_media_manager','throttle:10,1']],
+        'short-links.redirect'=>['GET','s/{code}','App\Http\Controllers\ShortLinkController@__invoke',['code'=>'[a-z0-9]{8}'],['web','throttle:120,1,short-link:'],'home','throttle:120,1,short-link:'],
+        'dashboard.social-media.short-links.index'=>['GET','dashboard/social-media/short-links','App\Http\Controllers\Dashboard\ShortLinkManagerController@index',[],['web','auth','role:super_admin,admin','capability:social_media_manager'],'dashboard.social-media.pages',null],
+        'dashboard.social-media.short-links.store'=>['POST','dashboard/social-media/short-links','App\Http\Controllers\Dashboard\ShortLinkManagerController@store',[],['web','auth','role:super_admin,admin','capability:social_media_manager','throttle:15,1'],'dashboard.social-media.pages','throttle:15,1'],
+        'dashboard.social-media.short-links.availability'=>['PATCH','dashboard/social-media/short-links/{link}/availability','App\Http\Controllers\Dashboard\ShortLinkManagerController@availability',['link'=>'[0-9]+'],['web','auth','role:super_admin,admin','capability:social_media_manager','throttle:10,1'],'dashboard.social-media.pages','throttle:10,1'],
     ];
     $locales=\App\Http\Middleware\SetLocale::SUPPORTED;
     if(count($locales)!==count(array_unique($locales))||!$locales)exit(59);
+    $globals=$app['router']->getPatterns();
+    $routeFailure=static function(string $name,string $field,int $exit=61): never {
+        fwrite(STDERR,'SHORT_LINK_ROUTE_VERIFICATION_FAILED='.$name.' FIELD='.$field.PHP_EOL);
+        exit($exit);
+    };
+    $actionName=static function($r): string {
+        $action=ltrim($r->getActionName(),'\\');
+        // Laravel may expose an invokable controller as a class or class@__invoke.
+        if($action==='App\Http\Controllers\ShortLinkController')$action.='@__invoke';
+        return $action;
+    };
+    $methodsOf=static function($r): array {
+        $m=$r->methods();sort($m,SORT_STRING);return $m;
+    };
+    $middlewareOf=static fn($r)=>array_values(array_unique($r->gatherMiddleware()));
+    $constraints=static function($r) use ($globals): ?array {
+        $parameters=$r->parameterNames();
+        $effective=[];
+        foreach($r->wheres as $key=>$value){
+            if(in_array($key,$parameters,true)){
+                $effective[$key]=$value;
+            }elseif(!array_key_exists($key,$globals)||$globals[$key]!==$value){
+                // Unused inherited global patterns are harmless; reject any
+                // unrecognized extra constraint rather than silently dropping it.
+                return null;
+            }
+        }
+        ksort($effective);return $effective;
+    };
     foreach($specs as $name=>$spec){
         $canonical=$route->getByName($name);
-        if(!$canonical)exit(60);
-        [$method,$uri,$action,$wheres,$required]=$spec;
-        $methods=$method==='GET'?['GET','HEAD']:[$method];
-        if($canonical->uri()!==$uri||$canonical->methods()!==$methods||$canonical->getActionName()!==$action||$canonical->wheres!==$wheres||array_diff($required,$canonical->gatherMiddleware()))exit(61);
+        if(!$canonical)$routeFailure($name,'MISSING_CANONICAL',60);
+        [$method,$uri,$action,$wheres,$required,$peerName,$extra]=$spec;
+        $methods=$method==='GET'?['GET','HEAD']:[$method];sort($methods,SORT_STRING);
+        $peer=$route->getByName($peerName);
+        if(!$peer)$routeFailure($name,'MISSING_LEGACY_PEER');
+        if($canonical->uri()!==$uri)$routeFailure($name,'URI');
+        if($methodsOf($canonical)!==$methods)$routeFailure($name,'METHODS');
+        if($actionName($canonical)!==$action)$routeFailure($name,'CONTROLLER');
+        ksort($wheres);
+        if($constraints($canonical)!==$wheres)$routeFailure($name,'PARAMETER_CONSTRAINTS');
+        if($canonical->getDomain()!==$peer->getDomain())$routeFailure($name,'DOMAIN');
+        if($canonical->locksFor()!==$peer->locksFor()||$canonical->waitsFor()!==$peer->waitsFor())$routeFailure($name,'SESSION_LOCK');
+        $expectedMiddleware=$middlewareOf($peer);
+        if($extra!==null)$expectedMiddleware[]=$extra;
+        $expectedMiddleware=array_values(array_unique($expectedMiddleware));
+        $canonicalMiddleware=$middlewareOf($canonical);
+        if(array_diff($required,$canonicalMiddleware))$routeFailure($name,'REQUIRED_MIDDLEWARE');
+        if($canonicalMiddleware!==$expectedMiddleware)$routeFailure($name,'INHERITED_MIDDLEWARE');
         foreach($locales as $locale){
             $aliasName='localized.'.$locale.'.'.$name;
             $alias=$route->getByName($aliasName);
-            if(!$alias||$alias->uri()!==$locale.'/'.$uri||$alias->methods()!==$methods||$alias->getActionName()!==$action||$alias->wheres!==$wheres||$alias->getDomain()!==$canonical->getDomain()||$alias->locksFor()!==$canonical->locksFor()||$alias->waitsFor()!==$canonical->waitsFor())exit(62);
-            $canonicalMiddleware=array_values(array_unique($canonical->gatherMiddleware()));
-            $aliasMiddleware=array_values(array_unique($alias->gatherMiddleware()));
-            if($canonicalMiddleware!==$aliasMiddleware)exit(63);
+            if(!$alias)$routeFailure($aliasName,'MISSING_LOCALIZED',62);
+            if($alias->uri()!==$locale.'/'.$uri)$routeFailure($aliasName,'URI',62);
+            if($methodsOf($alias)!==$methods)$routeFailure($aliasName,'METHODS',62);
+            if($actionName($alias)!==$action)$routeFailure($aliasName,'CONTROLLER',62);
+            if($constraints($alias)!==$wheres)$routeFailure($aliasName,'PARAMETER_CONSTRAINTS',62);
+            if($alias->getDomain()!==$canonical->getDomain()||$alias->locksFor()!==$canonical->locksFor()||$alias->waitsFor()!==$canonical->waitsFor())$routeFailure($aliasName,'DOMAIN_OR_SESSION_LOCK',62);
+            if($middlewareOf($alias)!==$canonicalMiddleware)$routeFailure($aliasName,'MIDDLEWARE',63);
             $addedNames[]=$aliasName;
             $localizedCount++;
         }
@@ -283,8 +329,16 @@ try {
 } finally {$db::rollBack();}
 '''
 def snapshot():
-    # Contains encrypted database values; retained only in root-private recovery.
-    return json.loads(runphp(["-r",PHP_SNAPSHOT],"PRIVATE_READ_ONLY_SNAPSHOT"))
+    # Snapshot stdout contains encrypted credentials and private records.
+    # Never print it. Only emit exact, allowlisted route diagnostic markers.
+    args=["runuser","-u",ACTOR,"--","env","-i","PATH=/usr/bin:/bin","HOME=/var/tmp",PHP,"-d","display_errors=0","-d","log_errors=0","-r",PHP_SNAPSHOT]
+    p=subprocess.run(args,cwd=SITE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+    if p.returncode:
+        for line in p.stderr.decode("utf-8","replace").splitlines():
+            if re.fullmatch(r"SHORT_LINK_ROUTE_VERIFICATION_FAILED=(?:localized\.[a-z]{2}\.)?(?:short-links\.redirect|dashboard\.social-media\.short-links\.(?:index|store|availability)) FIELD=[A-Z_]+",line):
+                out(line)
+        need(False,"PRIVATE_READ_ONLY_SNAPSHOT exit="+str(p.returncode))
+    return json.loads(p.stdout)
 def legacy(x):
     rows=x["rows"]
     return {k:([{a:b for a,b in r.items() if a not in ("publishing_body","shorten_urls")} for r in rows[k]] if k=="social_media_posts" else rows[k]) for k in TABLES}
