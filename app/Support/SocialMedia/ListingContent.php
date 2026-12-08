@@ -88,16 +88,26 @@ final class ListingContent
         $description=ListingPostText::excerpt($details,400);
         $body=$this->postBody($type,$title,$details,$url);
         $candidates=$this->imageCandidates($model);
-        $asset=$candidates->first(fn($asset)=>$asset->isApproved());
-        $mediaStatus=$asset?'approved':($candidates->contains('review_status','pending')?'pending':($candidates->isNotEmpty()?'unapproved':'missing'));
+        $asset=$candidates->first(fn($asset)=>$this->eligibleLinkedMedia($model,$asset));
+        $mediaStatus=$asset?'approved':($candidates->isNotEmpty()?'restricted':'missing');
         $image=$asset?->previewUrl();
         $featured=$model->featuredAsset;
-        $video=$featured?->isApproved()&&in_array($featured->mime_type,['video/mp4','video/webm'],true)?$featured->previewUrl():null;
+        $video=$featured&&$this->eligibleLinkedMedia($model,$featured)&&in_array($featured->mime_type,['video/mp4','video/webm'],true)?$featured->previewUrl():null;
         $color=$model->featured_kind==='color'&&preg_match('/^#[a-f0-9]{6}$/iD',(string)$model->featured_color)?$model->featured_color:null;
         $youtube=$model->featured_kind==='youtube'&&preg_match('/^[A-Za-z0-9_-]{11}$/D',(string)$model->featured_youtube_id)?$model->featured_youtube_id:null;
-        $mediaKey=$asset?$type.':'.$model->public_id.':'.$asset->id.':'.hash('sha256',json_encode([$asset->updated_at?->format('Y-m-d H:i:s.u'),$asset->storage_disk,$asset->storage_path,$asset->mime_type,$asset->bytes],JSON_THROW_ON_ERROR)):null;
+        $mediaKey=$asset?$type.':'.$model->public_id.':'.$asset->id.':'.hash('sha256',json_encode([$asset->updated_at?->format('Y-m-d H:i:s.u'),$asset->storage_disk,$asset->storage_path,$asset->mime_type,$asset->bytes,$asset->review_status],JSON_THROW_ON_ERROR)):null;
         $composerBody=$asset?app(TelegramListingMedia::class)->caption(['title'=>$title,'type_label'=>self::TYPES[$type],'description'=>$details],$url):$body;
         return ['media_status'=>$mediaStatus,'post_description'=>$details,'composer_media_key'=>$mediaKey,'composer_body'=>$composerBody,'type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'image_asset_id'=>$asset?->id,'image_revision'=>$asset?->updated_at?->format('Y-m-d H:i:s.u'),'video'=>$video,'color'=>$color,'youtube'=>$youtube,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+    }
+
+    // A public listing is the approval boundary. A pending legacy asset review
+    // is not a second gate. Only linked, owner-matching media is eligible.
+    // Preserve an explicit rejection rather than silently override it.
+    private function eligibleLinkedMedia(MarketplaceListing|MarketplaceJob $model,MediaAsset $asset): bool
+    {
+        $owner=$model instanceof MarketplaceJob?$model->client_id:$model->user_id;
+        return (int)$owner>0 && (int)$asset->user_id===(int)$owner
+            && in_array($asset->review_status,['pending','approved'],true);
     }
 
     private function imageCandidates(MarketplaceListing|MarketplaceJob $model): \Illuminate\Support\Collection

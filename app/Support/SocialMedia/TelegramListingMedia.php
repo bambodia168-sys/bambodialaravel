@@ -20,13 +20,20 @@ final class TelegramListingMedia
         return $caption;
     }
 
-    public function photo(int $id): array
+    public function photo(string $key): array
     {
+        // A bare media ID is never sufficient authority to export a private asset.
+        $reject=fn()=>ValidationException::withMessages(['media'=>'The listing image is unavailable or no longer eligible.']);
+        if(!preg_match('/^(product|project|freelance|service|job):[0-9]{9}:[1-9][0-9]{0,18}:[a-f0-9]{64}$/D',$key))throw $reject();
+        [$type,$publicId,$id]=explode(':',$key,4);
+        $item=app(ListingContent::class)->find($type,$publicId);
+        if(!hash_equals((string)$item['composer_media_key'],$key))throw $reject();
         $asset=MediaAsset::findOrFail($id);
+        if(!hash_equals((string)app(ListingContent::class)->find($type,$publicId)['composer_media_key'],$key))throw $reject();
         $disk=$asset->storage_disk?:'local';
         $allowed=['image/jpeg','image/png','image/webp','image/gif'];
-        $reject=fn()=>ValidationException::withMessages(['media'=>'The approved listing image could not be safely uploaded. Check the original media.']);
-        if(!$asset->isApproved()||!in_array($asset->mime_type,$allowed,true)||!in_array($disk,['local','r2'],true)||(int)$asset->bytes<1||(int)$asset->bytes>10*1024*1024)throw $reject();
+        $reject=fn()=>ValidationException::withMessages(['media'=>'The listing image could not be safely uploaded. Check the original media.']);
+        if(!in_array($asset->review_status,['pending','approved'],true)||!in_array($asset->mime_type,$allowed,true)||!in_array($disk,['local','r2'],true)||(int)$asset->bytes<1||(int)$asset->bytes>10*1024*1024)throw $reject();
         try{
             $stream=Storage::disk($disk)->readStream($asset->storage_path);
             if(!is_resource($stream))throw $reject();

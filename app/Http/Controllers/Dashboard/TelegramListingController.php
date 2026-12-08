@@ -59,7 +59,7 @@ final class TelegramListingController extends Controller
         abort_unless(hash_equals($this->fingerprint($item,$publisher),$data['fingerprint']),409,'Listing changed. Preview again.');
         $key=['listing_type'=>$type,'listing_public_id'=>$publicId,'chat_id'=>$publisher->chatId()];
         // Read and validate the actual approved image before reserving a public send.
-        $photo=$item['image_asset_id']!==null?app(TelegramListingMedia::class)->photo($item['image_asset_id']):null;
+        $photo=$item['image_asset_id']!==null?app(TelegramListingMedia::class)->photo($item['composer_media_key']):null;
         // Short links are allocated only after explicit confirmation; GET never writes.
         $reserved=DB::transaction(function() use (&$item,$photo,$request,$key) {
             if(app(PostLinkShortener::class)->available()){

@@ -20,7 +20,7 @@
  <button type="button" class="btn subtle" data-smm-remove-pending>Remove pending photo</button>
  </div>
  @endif
- <p class="text-muted smm-sidebar-hint" role="status" data-smm-listing-media-notice @unless(in_array($listing['media_status']??null,['pending','unapproved'],true)) hidden @endunless>{{ ($listing['media_status']??null)==='pending'?'Featured photo is awaiting Media Library approval.':(($listing['media_status']??null)==='unapproved'?'Featured photo is not approved for publication.':'') }}</p>
+ <p class="text-muted smm-sidebar-hint" role="status" data-smm-listing-media-notice @unless(($listing['media_status']??null)==='restricted') hidden @endunless>{{ ($listing['media_status']??null)==='restricted'?'Featured photo unavailable for promotion. Check the listing media.':'' }}</p>
  @if(!$post || $post->status==='draft')
  <p class="text-muted smm-sidebar-hint">Up to four JPEG or PNG photos (5 MB each), or one MP4 video.</p>
  @unless(config('social_media.video_enabled'))<p class="text-muted smm-sidebar-hint">Video publishing is currently disabled.</p>@endunless

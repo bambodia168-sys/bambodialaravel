@@ -13,7 +13,7 @@
 <p class="smm-telegram-message">{{ $existing ? $existing->body : $item['body'] }}</p>
 <p><a class="btn subtle" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">View listing on Bambodia</a></p>
 @unless($existing)
-<small class="text-muted">{{ $item['image_asset_id']!==null?'The approved image will be uploaded with the caption.':'No approved photo is available; the message uses a text link preview when available.' }}</small>
+<small class="text-muted">{{ $item['image_asset_id']!==null?'The featured image from this approved listing will be uploaded with the caption.':'No eligible listing photo is available; the message uses a text link preview when available.' }}</small>
 @if($willShorten)<p class="text-muted">A branded Bambodia short URL will replace the listing URL when you confirm publication.</p>@endif
 @endunless
 @if($existing)

@@ -19,7 +19,7 @@ final class SocialMediaListingAttachmentTest extends TestCase
         $actor=User::create(['name'=>'Listing Admin','username'=>'listing_photo_admin','email'=>'listing-photo@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
         $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
         Storage::disk('local')->put('listing/approved.png',$png);
-        $asset=MediaAsset::create(['user_id'=>$actor->id,'original_name'=>'approved.png','storage_path'=>'listing/approved.png','storage_disk'=>'local','mime_type'=>'image/png','bytes'=>strlen($png),'width'=>1,'height'=>1,'alt_text'=>'Approved photo','rights_basis'=>'owned','rights_holder'=>'Fixture owner','review_status'=>'approved']);
+        $asset=MediaAsset::create(['user_id'=>$actor->id,'original_name'=>'approved.png','storage_path'=>'listing/approved.png','storage_disk'=>'local','mime_type'=>'image/png','bytes'=>strlen($png),'width'=>1,'height'=>1,'alt_text'=>'Approved photo','rights_basis'=>'owned','rights_holder'=>'Fixture owner','review_status'=>'pending']);
         $base=['user_id'=>$actor->id,'type'=>'service','description'=>str_repeat('Public details. ',100),'price'=>10,'currency'=>'USD'];
         $listing=MarketplaceListing::create($base+['title'=>'Approved featured photo','status'=>'published','featured_kind'=>'image','featured_media_id'=>$asset->id]);
         $noImage=MarketplaceListing::create($base+['title'=>'Text only service','status'=>'published']);
@@ -38,6 +38,7 @@ final class SocialMediaListingAttachmentTest extends TestCase
         $this->post(route('dashboard.social-media.store'),['body'=>$item['composer_body'],'listing_media'=>$item['composer_media_key'],'shorten_urls'=>'1','page_ids'=>[$page->id],'intent'=>'review'])->assertRedirect();
         $post=SocialMediaPost::sole();$attachment=$post->attachments()->sole();
         $this->assertSame((int)$asset->id,(int)$attachment->media_asset_id);
+        $this->assertSame('pending',$asset->fresh()->review_status);
         $this->assertSame(hash('sha256',$png),$attachment->sha256);
         $this->assertSame($png,Storage::disk('local')->get($attachment->path));
         $this->assertStringContainsString('https://bambodia.com/s/',$post->publishingBody());
@@ -72,7 +73,7 @@ final class SocialMediaListingAttachmentTest extends TestCase
         $data['version']=$post->fresh()->version;
         $this->patch(route('dashboard.social-media.update',$post),$data)->assertRedirect();
         $this->assertDatabaseCount('social_media_attachments',1);
-        $asset->update(['review_status'=>'pending']);
+        $asset->update(['review_status'=>'rejected']);
         $data['version']=$post->fresh()->version;
         $this->patchJson(route('dashboard.social-media.update',$post),$data)->assertUnprocessable();
         $this->assertSame($data['version'],$post->fresh()->version);

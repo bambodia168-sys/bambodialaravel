@@ -17,7 +17,7 @@ const listingMedia=form.querySelector('[data-smm-listing-media]'), pending=root.
 const pendingImage=pending?.querySelector('[data-smm-pending-image]'), pendingLive=root.querySelector('[data-smm-pending-live-image]'), pendingTitle=pending?.querySelector('[data-smm-pending-title]');
 const attachmentCount=root.querySelector('[data-smm-attachment-count]'), noMedia=root.querySelector('[data-smm-no-media]');
 const mediaNotice=root.querySelector('[data-smm-listing-media-notice]');
-function mediaReason(item){return item?.media_status==='pending'?'Featured photo is awaiting Media Library approval.':item?.media_status==='unapproved'?'Featured photo is not approved for publication.':'';}
+function mediaReason(item){return item?.media_status==='restricted'?'Featured photo unavailable for promotion. Check the listing media.':'';}
 const savedCount=Number(pending?.dataset.savedCount||0);
 function approvedImage(url){try{const u=new URL(url,location.origin);return u.origin===location.origin&&['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
 function renderPending(){
@@ -121,7 +121,7 @@ async function search(wanted=1){
    const text=document.createElement('div'), title=document.createElement('strong'), detail=document.createElement('small');title.textContent=item.title;detail.textContent=item.type_label+' · '+item.public_id;detail.className='text-muted';text.append(title,document.createElement('br'),detail);
    const image=item.image?approvedImage(item.image):null;
    if(image){const thumb=document.createElement('img');thumb.className='smm-picker-thumb';thumb.alt='Listing photo';thumb.loading='lazy';thumb.src=image;row.append(thumb);}
-   else{detail.textContent+=' · '+(mediaReason(item)||'No approved photo');}
+   else{detail.textContent+=' · '+(mediaReason(item)||'No eligible listing photo');}
    const btn=document.createElement('button');btn.type='button';btn.className='btn subtle';btn.textContent='Insert';
    btn.addEventListener('click',()=>{
     const before=editor.value.slice(0,range[0]), after=editor.value.slice(range[1]);

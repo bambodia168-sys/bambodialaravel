@@ -21,7 +21,7 @@ final class SocialMediaListingFormattingTest extends TestCase
         $this->assertLessThanOrEqual(20,strlen(mb_convert_encoding(ListingPostText::excerpt(str_repeat('😀 ',40),20,true),'UTF-16LE','UTF-8'))/2);
     }
 
-    public function test_pending_r2_webp_is_explained_and_approved_image_uses_formatted_caption(): void
+    public function test_published_listing_pending_r2_webp_uses_formatted_caption_without_second_review(): void
     {
         $this->withoutVite();
         config(['social_media.enabled'=>true]);
@@ -34,24 +34,32 @@ final class SocialMediaListingFormattingTest extends TestCase
         $listing=MarketplaceListing::create(['user_id'=>$actor->id,'type'=>'freelance','title'=>'Cloud deployment fixture','description'=>'Flattened legacy text','description_html'=>'<p>Deploy the application.</p><h3>Included</h3><ul><li>Review image</li><li>Configure service</li></ul>','price'=>275,'currency'=>'USD','status'=>'published','featured_kind'=>'image','featured_media_id'=>$asset->id]);
         $catalog=app(ListingContent::class);
         $item=$catalog->find('freelance',$listing->public_id);
-        $this->assertSame('pending',$item['media_status']);
-        $this->assertNull($item['composer_media_key']);
-        $this->assertNull($item['image']);
+        $this->assertSame('approved',$item['media_status']);
+        $this->assertNotEmpty($item['composer_media_key']);
+        $this->assertSame($asset->previewUrl(),$item['image']);
         $this->assertStringContainsString("Included\n\n• Review image\n• Configure service",$item['body']);
-        $this->actingAs($actor)->get(route('dashboard.social-media.create',['listing_type'=>'freelance','listing_id'=>$listing->public_id]))->assertOk()->assertSee('Featured photo is awaiting Media Library approval.');
+        $this->actingAs($actor)->get(route('dashboard.social-media.create',['listing_type'=>'freelance','listing_id'=>$listing->public_id]))->assertOk()->assertSee($asset->previewUrl())->assertDontSee('Featured photo is awaiting Media Library approval.');
         $this->assertSame('pending',$asset->fresh()->review_status);
         $this->assertDatabaseCount('social_media_attachments',0);
-        // Simulated explicit media review in the isolated fixture only.
-        $asset->update(['review_status'=>'approved']);
-        $item=$catalog->find('freelance',$listing->public_id);
+        // No independent media approval is performed.
         $this->assertSame('approved',$item['media_status']);
         $this->assertNotEmpty($item['composer_media_key']);
         $this->assertStringContainsString("Included\n\n• Review image\n• Configure service",$item['composer_body']);
         $this->assertStringContainsString($listing->publicUrl(),$item['composer_body']);
         $this->assertLessThanOrEqual(1024,strlen(mb_convert_encoding($item['composer_body'],'UTF-16LE','UTF-8'))/2);
-        $photo=app(TelegramListingMedia::class)->photo($asset->id);
+        $photo=app(TelegramListingMedia::class)->photo($item['composer_media_key']);
         $this->assertSame('image/jpeg',$photo['mime']);
         $this->assertSame('image/jpeg',getimagesizefromstring($photo['bytes'])['mime']);
+        $this->assertSame('pending',$asset->fresh()->review_status);
+        // The asset cannot be substituted into another owner's published listing.
+        $other=User::create(['name'=>'Other owner','username'=>'other_media_owner','email'=>'other-media@example.test','password'=>'TestPassword123!','role'=>'user','locale'=>'en']);
+        $listing->update(['user_id'=>$other->id]);
+        $this->assertNull($catalog->find('freelance',$listing->public_id)['composer_media_key']);
+        try{app(TelegramListingMedia::class)->photo($item['composer_media_key']);$this->fail('Cross-owner export accepted');}
+        catch(\Illuminate\Validation\ValidationException){$this->assertTrue(true);}
+        $listing->update(['user_id'=>$actor->id,'status'=>'draft']);
+        try{app(TelegramListingMedia::class)->photo($item['composer_media_key']);$this->fail('Unpublished export accepted');}
+        catch(\Illuminate\Database\Eloquent\ModelNotFoundException){$this->assertTrue(true);}
         $this->assertDatabaseCount('social_media_publications',0);
         Http::assertNothingSent();
     }

@@ -18,7 +18,7 @@ final class TelegramListingMediaTest extends TestCase
         $actor=User::create(['name'=>'Media Admin','username'=>'telegram_media_admin','email'=>'telegram-media@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
         $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
         Storage::disk('local')->put('telegram/fixture.png',$png);
-        $asset=MediaAsset::create(['user_id'=>$actor->id,'original_name'=>'fixture.png','storage_path'=>'telegram/fixture.png','storage_disk'=>'local','mime_type'=>'image/png','bytes'=>strlen($png),'width'=>1,'height'=>1,'alt_text'=>'Approved sample image','rights_basis'=>'owned','rights_holder'=>'Fixture owner','review_status'=>'approved']);
+        $asset=MediaAsset::create(['user_id'=>$actor->id,'original_name'=>'fixture.png','storage_path'=>'telegram/fixture.png','storage_disk'=>'local','mime_type'=>'image/png','bytes'=>strlen($png),'width'=>1,'height'=>1,'alt_text'=>'Approved sample image','rights_basis'=>'owned','rights_holder'=>'Fixture owner','review_status'=>'pending']);
         $item=MarketplaceListing::create(['user_id'=>$actor->id,'type'=>'service','title'=>'Telegram photo fixture','description'=>str_repeat('Public details. ',75),'price'=>10,'currency'=>'USD','status'=>'published','gallery_media_ids'=>[$asset->id]]);
         Http::preventStrayRequests();
         Http::fake(['https://api.telegram.org/*/getChat'=>Http::response(['ok'=>true,'result'=>['id'=>-1001234567890,'type'=>'supergroup','username'=>'bambodia']]),'https://api.telegram.org/*/sendPhoto'=>Http::response(['ok'=>true,'result'=>['message_id'=>31,'chat'=>['id'=>-1001234567890]]])]);
@@ -46,5 +46,6 @@ final class TelegramListingMediaTest extends TestCase
         Http::assertSentCount(2);
         $this->assertDatabaseCount('telegram_listing_publications',1);
         $this->assertDatabaseCount('short_links',1);
+        $this->assertSame('pending',$asset->fresh()->review_status);
     }
 }

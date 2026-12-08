@@ -28,7 +28,7 @@
 </div>
 <div class="smm-picker" data-smm-picker-panel hidden data-search-url="{{ route('dashboard.social-media.listings.search') }}">
 <div class="smm-editor-heading"><strong>Insert a listing</strong><button type="button" class="btn subtle smm-picker-close" data-smm-picker-close aria-label="Close listing picker"><x-icon name="x" size="16"/></button></div>
-<p class="text-muted smm-picker-help">Insert listing details, public link and an approved photo when available. Photo posts use a shorter caption; you can edit it before saving.</p>
+<p class="text-muted smm-picker-help">Insert listing details, public link and a featured photo from the approved listing when available. Photo posts use a shorter caption; you can edit it before saving.</p>
 <div class="smm-filter"><label for="smm-picker-q" class="sr-only">Search listings</label><input id="smm-picker-q" type="search" maxlength="100" placeholder="Search title or ID"><label for="smm-picker-type" class="sr-only">Listing type</label><select id="smm-picker-type"><option value="">All types</option>@foreach(\App\Support\SocialMedia\ListingContent::TYPES as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button type="button" class="btn subtle" data-smm-search>Search</button></div>
 <div data-smm-results aria-live="polite"></div><div class="smm-actions"><button type="button" class="btn subtle" data-smm-prev disabled>Previous</button><button type="button" class="btn subtle" data-smm-next disabled>Next</button></div>
 </div>
@@ -78,4 +78,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.12.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.14.1" defer></script>@endonce

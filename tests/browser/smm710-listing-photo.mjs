@@ -51,7 +51,7 @@ try{
    await page.screenshot({path:dir+'/'+name+'-'+theme+'-saved.png',fullPage:true});
    await page.goto(origin+'/dashboard/social-media/create');
    const empty=await pick('Text only browser fixture');
-   assert.match(await empty.textContent(),/No approved photo/);
+   assert.match(await empty.textContent(),/No eligible listing photo/);
    await empty.getByRole('button',{name:'Insert',exact:true}).click();
    assert.equal(await page.locator('[data-smm-listing-media]').inputValue(),'');
    assert.equal(await page.locator('[data-smm-pending-media]').isVisible(),false);
