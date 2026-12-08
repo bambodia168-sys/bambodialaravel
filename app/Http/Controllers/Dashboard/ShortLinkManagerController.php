@@ -30,14 +30,39 @@ final class ShortLinkManagerController extends Controller
     public function index(Request $request, PostLinkShortener $shortener, ShortLinkService $service)
     {
         $this->enabled();
-        $filters = $request->validate(['q' => 'nullable|string|max:150', 'status' => 'nullable|in:active,inactive']);
-        $links = ShortLink::query()->where('created_by', $request->user()->id)
-            ->when($filters['q'] ?? null, fn ($query, $search) => $query->where(function ($query) use ($search) {
-                $query->where('code', 'like', '%'.$search.'%')
-                    ->orWhere('original_url', 'like', '%'.$search.'%');
-            }))
-            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('is_active', $status === 'active'))
-            ->latest('id')->paginate(15)->withQueryString();
+        $filters = $request->validate([
+            'q' => 'nullable|string|max:150',
+            'status' => 'nullable|in:active,inactive,protected',
+            'tracking' => 'nullable|in:enabled,disabled',
+            'page' => 'nullable|integer|min:1|max:2147483647',
+        ]);
+        $owner = ShortLink::query()->where('created_by', $request->user()->id);
+        $total = (clone $owner)->count();
+        $search = trim($filters['q'] ?? '');
+        // A pasted branded URL should match its exact short code.
+        $code = preg_match('~^https://bambodia\\.com/s/([a-z0-9]{8})$~D', $search, $matches) ? $matches[1] : null;
+        $query = $owner->when($search !== '', fn ($query) => $query->where(function ($query) use ($search, $code) {
+            $query->where('code', 'like', '%'.$search.'%')
+                ->orWhere('original_url', 'like', '%'.$search.'%');
+            if ($code !== null) $query->orWhere('code', $code);
+        }));
+        if (($filters['status'] ?? null) === 'protected') {
+            // Same conservative substring test as availability(), evaluated before pagination.
+            $pattern = DB::connection()->getDriverName() === 'sqlite'
+                ? "'%' || short_links.code || '%'" : "CONCAT('%', short_links.code, '%')";
+            $query->whereExists(function ($sub) use ($pattern) {
+                $sub->selectRaw('1')->from('social_media_posts')
+                    ->where(fn ($q) => $q->whereRaw('social_media_posts.body LIKE '.$pattern)
+                        ->orWhereRaw('social_media_posts.publishing_body LIKE '.$pattern));
+            });
+        } elseif (in_array($filters['status'] ?? null, ['active', 'inactive'], true)) {
+            $query->where('is_active', $filters['status'] === 'active');
+        }
+        if (!empty($filters['tracking'])) $query->where('tracking_enabled', $filters['tracking'] === 'enabled');
+        $links = $query->latest('id')->paginate(10)->appends($request->only(['q', 'status', 'tracking']));
+        if ($links->currentPage() > $links->lastPage()) {
+            return redirect()->to($links->url($links->lastPage()));
+        }
 
         $protected = [];
         $available = [];
@@ -49,7 +74,7 @@ final class ShortLinkManagerController extends Controller
 
         return view('dashboard.social-media.short-links', [
             'links' => $links, 'filters' => $filters, 'protected' => $protected,
-            'available' => $available, 'canCreate' => $shortener->available(),
+            'available' => $available, 'canCreate' => $shortener->available(), 'total' => $total,
         ]);
     }
 
