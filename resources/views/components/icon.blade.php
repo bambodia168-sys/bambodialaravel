@@ -1,6 +1,17 @@
 @props(['name' => 'circle', 'size' => 20])
 @php
 $paths = [
+    // Footer-specific brand glyphs; do not override generic action icons.
+    'social-website' => '<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-6 6-6 13 0 19 6-6 6-13 0-19"/>',
+    'social-facebook' => '<path fill="currentColor" stroke="none" d="M14.2 22v-9h3l.5-3.5h-3.5V7.3c0-1 .3-1.8 1.8-1.8H18V2.4c-.4-.1-1.7-.4-3-.4-3.1 0-5.2 1.9-5.2 5.3v2.2H6.5V13h3.3v9z"/>',
+    'social-instagram' => '<rect x="3" y="3" width="18" height="18" rx="5.4" stroke-width="2"/><circle cx="12" cy="12" r="4.1" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.25" fill="currentColor" stroke="none"/>',
+    'social-x' => '<path fill="currentColor" stroke="none" d="M18.9 2H22l-6.8 7.8L23 22h-6.3l-4.9-7.4L5.2 22H2l8.2-9.4L2 2h6.5l4.5 6.8L18.9 2ZM17.8 20h1.8L7.4 4H5.5z"/>',
+    'social-youtube' => '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M22 6.6c.6 1.6.6 4.1.6 5.4s0 3.8-.6 5.4c-.4 1.2-1.3 2-2.5 2.2-2 .4-5 .4-7.5.4s-5.5 0-7.5-.4C3.3 19.4 2.4 18.6 2 17.4c-.6-1.6-.6-4.1-.6-5.4S1.4 8.2 2 6.6c.4-1.2 1.3-2 2.5-2.2C6.5 4 9.5 4 12 4s5.5 0 7.5.4c1.2.2 2.1 1 2.5 2.2ZM10 8v8l6-4-6-4Z"/>',
+    'social-linkedin' => '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm2.7 3.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6ZM5.2 10.4v8.4h3v-8.4h-3Zm5.1 0v8.4h3v-4.5c0-1.2.5-1.9 1.6-1.9 1 0 1.5.7 1.5 1.9v4.5h3v-5.2c0-2.4-1.4-3.5-3.2-3.5-1.5 0-2.4.8-2.9 1.4v-1.1h-3Z"/>',
+    'social-tiktok' => '<path fill="currentColor" stroke="none" d="M14 2h3.2c.3 2.7 1.8 4.4 4.5 4.8v3.3a9 9 0 0 1-4.5-1.5v7.1A6.3 6.3 0 1 1 10.9 9.4v3.4a3 3 0 1 0 3.1 2.9V2z"/>',
+    'social-telegram' => '<path fill="currentColor" stroke="none" d="M21.6 3.4 2.8 10.7c-1.3.5-1.3 1.3-.2 1.7l4.8 1.5 1.8 5.5c.2.6.4.9.8.9.5 0 .7-.2 1.1-.6l2.5-2.4 5.1 3.8c.9.5 1.5.2 1.7-.9l3.2-15.4c.3-1.3-.5-1.8-2-1.4ZM9 13.5l10.5-6.6-8.2 8.1-.5 3.3L9 13.5Z"/>',
+    'social-github' => '<path fill="currentColor" stroke="none" d="M12 1.8a10.2 10.2 0 0 0-3.2 19.9c.5.1.7-.2.7-.5v-1.9c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.2-1.5-1.2-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.7.4-1.1.7-1.4-2.3-.3-4.7-1.1-4.7-5a4 4 0 0 1 1.1-2.8c-.1-.3-.5-1.4.1-2.8 0 0 .9-.3 2.9 1.1a10 10 0 0 1 5.3 0c2-1.4 2.9-1.1 2.9-1.1.6 1.4.2 2.5.1 2.8a4 4 0 0 1 1.1 2.8c0 3.9-2.4 4.7-4.7 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10.2 10.2 0 0 0 12 1.8Z"/>',
+    'social-pinterest' => '<path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.6 19.3c-.1-1-.1-2.1.1-3.2l1.3-5.5s-.3-.7-.3-1.7c0-1.6.9-2.9 2.1-2.9 1 0 1.5.7 1.5 1.6 0 1-.7 2.5-1 3.9-.3 1.2.6 2.1 1.7 2.1 2.1 0 3.7-2.2 3.7-5.3 0-2.8-2-4.7-4.8-4.7-3.3 0-5.3 2.5-5.3 5 0 1 .4 2.1.9 2.7.1.1.1.3.1.4l-.3 1.1c0 .2-.2.3-.4.2-1.5-.7-2.4-2.8-2.4-4.5 0-3.7 2.7-7.1 7.8-7.1 4.1 0 7.3 2.9 7.3 6.7 0 4-2.5 7.3-6 7.3-1.2 0-2.3-.6-2.7-1.3l-.7 2.6c-.2 1-.9 2-1.3 2.8A10 10 0 1 0 12 2Z"/>',
     // Shared profile editor icons (explicit paths prevent the circle fallback).
     'plus' => '<path d="M12 5v14M5 12h14"/>',
     'more-vertical' => '<circle cx="12" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/>',
@@ -137,4 +148,4 @@ $paths = [
     'star' => '<path d="m12 2 3.1 6.3 7 .9-5 4.9 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5-4.9 7-.9z"/>',
 ];
 @endphp
-<svg width="{{ $size }}" height="{{ $size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" {{ $attributes }}>{!! $paths[$name] ?? '<circle cx="12" cy="12" r="9"/>' !!}</svg>
+<svg width="{{ $size }}" height="{{ $size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" @if(str_starts_with($name, 'social-') && isset($paths[$name])) data-social-brand="{{ substr($name, 7) }}" @endif {{ $attributes }}>{!! $paths[$name] ?? '<circle cx="12" cy="12" r="9"/>' !!}</svg>

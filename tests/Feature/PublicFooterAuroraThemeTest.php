@@ -54,7 +54,7 @@ final class PublicFooterAuroraThemeTest extends TestCase
         $layout = file_get_contents(dirname(__DIR__, 2).'/resources/views/layouts/main.blade.php');
         self::assertIsString($layout);
 
-        self::assertSame(1, substr_count($layout, "{{ asset('css/footer-two-tone-themes.css') }}?v=2"));
+        self::assertSame(1, substr_count($layout, "{{ asset('css/footer-two-tone-themes.css') }}?v=5"));
         self::assertStringNotContainsString("{{ asset('css/footer-two-tone-themes.css') }}?v=1", $layout);
         self::assertSame(1, substr_count($layout, '<footer class="site-footer">'));
         self::assertSame(1, substr_count($layout, '<div class="container footer-columns">'));

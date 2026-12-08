@@ -1,0 +1,32 @@
+name: Footer SVG Icons Targeted Acceptance
+on:
+  push:
+    branches: [fix/footer-social-svg-motion-20261208]
+permissions:
+  contents: read
+jobs:
+  footer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
+          coverage: none
+      - name: Install isolated test dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: Validate footer SVG model, Blade and affected tests
+        run: |
+          php -l app/Models/SiteSocialLink.php
+          php -l tests/Feature/FooterSocialIconsTest.php
+          php artisan view:cache
+          php artisan view:clear
+          php artisan test tests/Feature/FooterSocialIconsTest.php
+          php artisan test tests/Feature/PublicFooterAuroraThemeTest.php

@@ -58,6 +58,6 @@ final class PublicHomeHeroAuroraTest extends TestCase
         self::assertStringContainsString('class="hero-links"', $home);
         self::assertStringContainsString('class="hero-quick-actions"', $home);
         self::assertStringContainsString('class="container marketplace-type-directory"', $home);
-        self::assertStringContainsString("{{ asset('css/footer-two-tone-themes.css') }}?v=2", $layout);
+        self::assertStringContainsString("{{ asset('css/footer-two-tone-themes.css') }}?v=5", $layout);
     }
 }

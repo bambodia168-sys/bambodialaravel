@@ -1,5 +1,5 @@
 /* Bambodia public footer: restrained Aurora surfaces for light and dark themes.
-   Static CSS only: no images, scripts, layout shifts or decorative animation.
+   CSS-only interactive social motion; no scripts, images or continuous animation.
    Scoped to the public site footer; account/admin workspaces are unchanged. */
 :root:not([data-theme="dark"]) .site-body .site-footer {
   --footer-main-bg: #f1f5fb;
@@ -97,4 +97,100 @@
   .site-body .site-footer .footer-social a {
     transition: none;
   }
+}
+
+/* Bare SVG brand links: retain accessible hit targets without visible button surfaces. */
+.site-body .site-footer .footer-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+}
+.site-body .site-footer .footer-social {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.site-body .site-footer .footer-social a {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--footer-link-color);
+  box-shadow: none;
+  transition: transform .22s cubic-bezier(.2,.75,.3,1);
+}
+.site-body .site-footer .footer-social a svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  transition: transform .22s cubic-bezier(.2,.75,.3,1);
+}
+.site-body .site-footer .footer-social a svg[data-social-brand="facebook"] {color:#0866ff}
+.site-body .site-footer .footer-social a svg[data-social-brand="instagram"] {color:#c13584}
+.site-body .site-footer .footer-social a svg[data-social-brand="x"],
+.site-body .site-footer .footer-social a svg[data-social-brand="github"],
+.site-body .site-footer .footer-social a svg[data-social-brand="tiktok"] {color:var(--footer-heading-color)}
+.site-body .site-footer .footer-social a svg[data-social-brand="youtube"] {color:#e00000}
+.site-body .site-footer .footer-social a svg[data-social-brand="linkedin"] {color:#0a66c2}
+.site-body .site-footer .footer-social a svg[data-social-brand="telegram"] {color:#0079b4}
+.site-body .site-footer .footer-social a svg[data-social-brand="pinterest"] {color:#bd081c}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="facebook"] {color:#77a8ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="instagram"] {color:#f28ac6}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="youtube"] {color:#ff6565}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="linkedin"] {color:#78b9ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="telegram"] {color:#64c9ff}
+:root[data-theme="dark"] .site-body .site-footer .footer-social a svg[data-social-brand="pinterest"] {color:#ff7380}
+.site-body .site-footer .footer-social a:hover,
+.site-body .site-footer .footer-social a:focus-visible {
+  border: 0;
+  background: transparent;
+  transform: translateY(-3px);
+  box-shadow: none;
+  border-radius: 6px;
+}
+.site-body .site-footer .footer-social a:hover svg,
+.site-body .site-footer .footer-social a:focus-visible svg {
+  transform: scale(1.12);
+}
+.site-body .site-footer .footer-social a:active {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: translateY(0) scale(.96);
+}
+@media (max-width: 760px) {
+  /* Preserve the existing copyright/social row even on phones.
+     The social group, not the entire bottom band, may wrap for many links. */
+  .site-body .site-footer .footer-bottom {
+    flex-direction: row;flex-wrap: nowrap;align-items: center;
+    justify-content: space-between;gap: 6px;
+  }
+  .site-body .site-footer .footer-copyright {
+    flex: 1 1 0;min-width: 0;overflow-wrap: anywhere;
+  }
+  .site-body .site-footer .footer-actions {
+    margin-left: auto;flex: 0 1 auto;min-width: 0;max-width: 52%;
+  }
+  .site-body .site-footer .footer-social {
+    justify-content: flex-end;flex-wrap: wrap;gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-body .site-footer .footer-social a,
+  .site-body .site-footer .footer-social a svg {transition: none;transform: none;}
+  .site-body .site-footer .footer-social a:hover,
+  .site-body .site-footer .footer-social a:focus-visible,
+  .site-body .site-footer .footer-social a:active,
+  .site-body .site-footer .footer-social a:hover svg,
+  .site-body .site-footer .footer-social a:focus-visible svg {transform: none;}
 }
