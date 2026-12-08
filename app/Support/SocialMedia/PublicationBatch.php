@@ -13,7 +13,10 @@ final class PublicationBatch
     {
         $pages=SocialMediaPage::whereIn('id',$post->page_ids??[])->orderBy('id')->get(['id','provider','provider_page_id','name','connected_by','verified_at','disconnected_at','expires_at','updated_at']);
         $attachments=$post->attachments()->orderBy('position')->get(['id','mime','bytes','sha256','position']);
-        return hash('sha256',json_encode([$post->id,$post->version,$post->body,$post->page_ids,$pages->toArray(),$attachments->map(fn($a)=>[$a->id,$a->mime,$a->bytes,$a->sha256,$a->position])->all()],JSON_THROW_ON_ERROR));
+        $payload=[$post->id,$post->version,$post->body,$post->page_ids,$pages->toArray(),$attachments->map(fn($a)=>[$a->id,$a->mime,$a->bytes,$a->sha256,$a->position])->all()];
+        // Legacy approval bytes must remain identical.
+        if($post->publishing_body!==null)$payload[]=['shortened_content_v1'=>$post->publishingBody()];
+        return hash('sha256',json_encode($payload,JSON_THROW_ON_ERROR));
     }
     public function allowed(?User $user): bool
     {
@@ -78,6 +81,7 @@ final class PublicationBatch
                 abort_unless($this->memberAllowed($locked,$member,$request->user()->id,$data['mode']),422,$this->memberMediaRejection($locked)??'LinkedIn profile requires your own unexpired connection and an enabled publication mode.');
             }
             abort_unless(hash_equals($this->fingerprint($locked),$data['fingerprint']),409,'The saved content or destination changed. Review again.');
+            abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Review the draft before publishing.');
             // Video stays independently disabled pending provider and runtime acceptance.
             if($locked->attachments()->where('mime','video/mp4')->exists()){
                 abort_unless(config('social_media.video_enabled')===true,422,'Video publishing is not enabled yet.');
@@ -115,6 +119,7 @@ final class PublicationBatch
             if(!$cancel){
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');
+                abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Restore short-link availability before rescheduling.');
                 $due=$this->due('scheduled',$date);
                 abort_unless($pages->count()===$rows->count(),409,'A destination is unavailable.');
                 foreach($pages as $page){

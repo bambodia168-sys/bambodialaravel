@@ -7,11 +7,13 @@ const panel=form.querySelector('[data-smm-picker-panel]'), toggle=form.querySele
 const tools=form.querySelector('[data-smm-tools]'), value=tools.querySelector('input');
 let range=[0,0], history=[editor.value], cursor=0, activeTool=null, page=1, request=0;
 const max=3000;
-const preview=root.querySelector('[data-smm-live-preview]'), previewEmpty=root.querySelector('[data-smm-preview-empty]');
+const preview=root.querySelector('[data-smm-live-preview]'), previewEmpty=root.querySelector('[data-smm-preview-empty]'), previewNote=root.querySelector('[data-smm-preview-note]');
+const savedPreview=preview?.textContent??'', hasSavedPreview=preview?.dataset.smmSavedDraft==='1', hasShortenedPreview=preview?.dataset.smmSavedShortened==='1';
 const destinationCount=root.querySelector('[data-smm-destination-count]');
 const destinationInputs=Array.from(root.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
 const initialBody=editor.value, initialDestinations=destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',');
-function dirty(){return editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
+const shortener=form.querySelector('input[type=checkbox][name=shorten_urls]'), initialShortener=shortener?.checked;
+function dirty(){return shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
 function checkSaved(event){if(dirty()){event.preventDefault();window.alert('Save your draft before changing attachments or using another draft action.');}}
 document.querySelectorAll('[data-smm-saved-action]').forEach(el=>el.addEventListener(el.tagName==='FORM'?'submit':'click',checkSaved));
 const uploadToggle=root.querySelector('[data-smm-upload-toggle]'), uploadPanel=root.querySelector('#smm-upload-panel');
@@ -23,7 +25,18 @@ destinationInputs.forEach(input=>input.addEventListener('change',refreshDestinat
 refreshDestinations();
 const chars=s=>Array.from(s).length;
 const remember=()=>{if(history[cursor]!==editor.value){history=history.slice(0,cursor+1);history.push(editor.value);if(history.length>100)history.shift();cursor=history.length-1;}refresh();};
-function refresh(){counter.textContent=chars(editor.value)+' / '+max;form.querySelector('[data-smm-command=undo]').disabled=cursor===0;form.querySelector('[data-smm-command=redo]').disabled=cursor===history.length-1;if(preview)preview.textContent=editor.value;if(previewEmpty)previewEmpty.hidden=editor.value.trim()!=='';}
+function refresh(){
+ counter.textContent=chars(editor.value)+' / '+max;
+ form.querySelector('[data-smm-command=undo]').disabled=cursor===0;
+ form.querySelector('[data-smm-command=redo]').disabled=cursor===history.length-1;
+ // Never display a stale saved payload as if it included unsaved editor edits.
+ const saved=hasSavedPreview&&editor.value===initialBody&&shortener?.checked===initialShortener;
+ const text=saved?savedPreview:editor.value;
+ if(preview)preview.textContent=text;
+ if(previewEmpty)previewEmpty.hidden=text.trim()!=='';
+ if(previewNote)previewNote.textContent=saved?(hasShortenedPreview?'Saved publishing text · Short URLs applied.':'Saved publishing text.'):(shortener?.checked?'Unsaved text · Approved URLs will be shortened when you save or review.':'Unsaved text preview.');
+}
+shortener?.addEventListener('change',refresh);
 const capture=()=>{range=[editor.selectionStart,editor.selectionEnd];};
 editor.addEventListener('input',()=>{capture();remember();});
 ['select','keyup','mouseup','focus'].forEach(e=>editor.addEventListener(e,capture));

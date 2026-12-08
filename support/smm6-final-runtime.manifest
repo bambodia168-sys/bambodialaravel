@@ -1,0 +1,26 @@
+# SMM.6 final repository reconciliation, 2026-12-08; evidence only, not a deployment manifest.
+# path|accepted repository blob|live relationship|reported live SHA256 if shared
+app/Http/Controllers/Dashboard/ShortLinkManagerController.php|aba0bc37f383567780ea96d17aebd46582fe427f|exact-installed-repository-blob|-
+app/Http/Controllers/Dashboard/SocialMediaController.php|ffc41f71ed79edb176704b3c1528fd3da23936ed|exact-installed-repository-blob|-
+app/Http/Controllers/ShortLinkController.php|64bbe51b334519ea06d3c8f295de44cf78213f7b|exact-installed-repository-blob|-
+app/Models/AuditEvent.php|f4266d61948cdf62ac7d5815dc2bbddbb6d2431f|exact-installed-repository-blob|-
+app/Models/ShortLink.php|21bdedc3ec70e37678059f39b26a5aa70d6b62c5|exact-installed-repository-blob|-
+app/Models/SocialMediaPost.php|ed0d34f89f77350b96e86b2d1976a380dd0972fd|exact-installed-repository-blob|-
+app/Support/SocialMedia/PostLinkShortener.php|a0889572a738e57b49c12020b570143ca1ddb836|exact-installed-repository-blob|-
+app/Support/SocialMedia/ProviderPublisher.php|f870eb8d8ff53caeb3712242b9e159cc00f535f4|exact-installed-repository-blob|-
+app/Support/SocialMedia/PublicationBatch.php|e466bc3a5c754e16aa47990988fb2766ebb7af1c|exact-installed-repository-blob|-
+app/Support/SocialMedia/PublicationWorker.php|f94c709b3488aaafd8ecd0279d926484aa82784c|exact-installed-repository-blob|-
+app/Support/SocialMedia/ShortLinkService.php|3efdfa82169721dad55ed735b9653e35b3e4b2b1|exact-installed-repository-blob|-
+app/Support/SocialMedia/VideoPublisher.php|3bfac1942eca6b3ae2eb22256115d7a01eb634a4|exact-installed-repository-blob|-
+config/short_links.php|237cd84550bdb780d5db2d3d831c82390b357f1c|exact-installed-repository-blob|-
+database/migrations/2026_12_07_180000_create_short_links_table.php|16e6b892e72518acfee86cd910200ad26bd7b646|exact-installed-repository-blob|-
+database/migrations/2026_12_07_190000_add_shortened_content_to_social_media_posts.php|589e40e34b79b463d9894115dc17861a7ce42bd4|exact-installed-repository-blob|-
+public/js/social-media-composer.js|62599bc39c8a4f851b0b1d24120e84cb15b87ea1|exact-installed-repository-blob|-
+public/js/social-media-short-links.js|9a657ed79bac0c335f1ad5ec138377e95df1503e|exact-installed-repository-blob|-
+resources/views/dashboard/social-media/compose.blade.php|3316cfe9b46f9c1b56cab15fe7a39ed1b2b5f599|exact-installed-repository-blob|-
+resources/views/dashboard/social-media/form.blade.php|d309b85391fac3c326f305b3a52db5aeab2d495b|exact-installed-repository-blob|-
+resources/views/dashboard/social-media/preview.blade.php|59f0cd2729cf8bfd60b2369023fc82dea1844ea7|exact-installed-repository-blob|-
+resources/views/dashboard/social-media/short-links.blade.php|f76c0f9c75dab1823037850d564e57e029a696e3|exact-installed-repository-blob|-
+resources/views/layouts/workspace.blade.php|1db46c65467fa52ee8d4a1fba2e43fce0ebef723|accepted-insertion-only|c2caa69d99cbda6107355811c1a3d3c30dca8fc5f5b58a471bd11e0d3ad340cf
+routes/social-media.php|28e263b5d08f6911396e4c5a6516cb3abdd44868|exact-installed-repository-blob|-
+routes/web.php|42dee5dff63c367321a16d42980db1e7366caa06|accepted-insertion-only|a3bc2f272ca83a78add1a536546187f3028d6600dcc939abc6e78b88e930b189

@@ -1,3 +1,12 @@
+@php
+ $smmEditorBody = (string) old('body',$post?->body ?? ($initialBody ?? ''));
+ $smmAutoShorten = (bool) old('shorten_urls',$post?->shorten_urls ?? true);
+ $smmShortenerAvailable = app(\App\Support\SocialMedia\PostLinkShortener::class)->available();
+ $smmSavedDraft = $post !== null && $smmEditorBody === $post->body
+     && (!session()->hasOldInput('shorten_urls') || $smmAutoShorten === (bool) $post->shorten_urls);
+ $smmSavedShortened = $smmSavedDraft && $post->publishing_body !== null;
+ $smmPreviewBody = $smmSavedShortened ? $post->publishingBody() : $smmEditorBody;
+@endphp
 @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 <div class="smm-composer smm-composer-layout" data-smm-composer>
 <form id="smm-draft-form" class="smm-form smm-editor-column" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
@@ -23,6 +32,14 @@
  <textarea id="smm-body" name="body" maxlength="3000" aria-describedby="smm-counter smm-editor-note" required placeholder="Write your post, including any website link…">{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</textarea>
  <small id="smm-editor-note" class="text-muted">Social posts use plain text. Emphasis uses optional Unicode characters; appearance and accessibility vary by platform.</small>
  <small id="smm-counter" class="text-muted">{{ mb_strlen(old('body',$post?->body ?? ($initialBody ?? ''))) }} / 3000</small>
+ @if($smmShortenerAvailable)
+ <input type="hidden" name="shorten_urls" value="0">
+ <label><input type="checkbox" name="shorten_urls" value="1" @checked($smmAutoShorten)> Automatically shorten approved URLs</label>
+ <small class="text-muted">Links are detected and shortened when you save or review. Original text stays editable. Unapproved or ambiguous URLs stay unchanged.</small>
+ @endif
+ @if($post?->publishing_body!==null && (!$post->shorten_urls || !$smmShortenerAvailable))
+ <button class="btn subtle" type="submit" name="intent" value="original">Use original URLs &amp; save</button>
+ @endif
  <div class="smm-composer-actionbar">
  <button class="btn subtle" type="submit" name="intent" value="save"><x-icon name="check-circle" size="17"/> Save draft</button>
  <button class="btn primary" type="submit" name="intent" value="review"><x-icon name="eye" size="17"/> {{ $post ? 'Review saved post' : 'Save & review' }}</button>
@@ -45,9 +62,9 @@
  <section class="smm-live-preview" aria-labelledby="smm-live-preview-title">
  <div class="smm-editor-heading"><h2 id="smm-live-preview-title">Live post preview</h2><small class="text-muted">Text only</small></div>
  <div class="smm-preview-identity"><span class="smm-preview-avatar"><x-icon name="package" size="21"/></span><div><strong>Post preview</strong><small class="text-muted">Draft · Not published</small></div></div>
- <p class="smm-body" data-smm-live-preview>{{ old('body',$post?->body ?? ($initialBody ?? '')) }}</p>
- <p class="text-muted" data-smm-preview-empty @if(trim((string)old('body',$post?->body ?? ($initialBody ?? '')))!=='') hidden @endif>Your post will appear here as you write.</p>
- <small class="text-muted">Illustrative text preview. Media and exact saved content are reviewed separately.</small>
+ <p class="smm-body" data-smm-live-preview data-smm-saved-draft="{{ $smmSavedDraft ? '1' : '0' }}" data-smm-saved-shortened="{{ $smmSavedShortened ? '1' : '0' }}">{{ $smmPreviewBody }}</p>
+ <p class="text-muted" data-smm-preview-empty @if(trim($smmPreviewBody)!=='') hidden @endif>Your post will appear here as you write.</p>
+ <small class="text-muted" data-smm-preview-note aria-live="polite">{{ $smmSavedShortened ? 'Saved publishing text · Short URLs applied.' : ($smmSavedDraft ? 'Saved publishing text.' : ($smmShortenerAvailable && $smmAutoShorten ? 'Approved URLs will be shortened when you save or review.' : 'Unsaved text preview.')) }}</small>
  </section>
  </aside>
 </div>
@@ -57,4 +74,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=45.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=55.7.1" defer></script>@endonce

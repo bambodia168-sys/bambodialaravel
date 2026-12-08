@@ -3,7 +3,13 @@
 @section('content')
 @include('dashboard.social-media.styles')
 <div class="page-intro"><div><h1>Publication preview</h1><p>Review saved content, destinations and publication results.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.show',$post) }}">Back to post</a></div>
-<section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->body }}</p>
+<section class="panel smm-panel"><h2>Post content</h2><p class="smm-body">{{ $post->publishingBody() }}</p>
+@if($post->publishing_body!==null)
+<details><summary>Original post content</summary><p class="smm-body">{{ $post->body }}</p></details>
+@endif
+@if(!app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post))
+<p role="alert">Saved short links are unavailable. Review the draft or restore short-link availability before publication.</p>
+@endif
 @if($attachments->isNotEmpty())
 <div class="smm-review-media {{ $attachments->count()===1?'smm-review-media-single':'' }}" aria-label="Attached media">
 @foreach($attachments as $item)
@@ -55,8 +61,9 @@ if($hasMember){
     else $memberRejection=app(\App\Support\SocialMedia\PublicationBatch::class)->memberMediaRejection($post);
 }
 $memberReady=$memberRejection===null;
+$shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyForPublication($post);
 @endphp
-@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
+@if($post->status==='draft' && $mayPublish && config('social_media.live_publishing_enabled') && $videoReady && $memberReady && $shortLinksReady && $pages->isNotEmpty() && $pages->count()===count($post->page_ids??[]))
 <form class="smm-form" method="post" action="{{ route('dashboard.social-media.confirm',$post) }}">@csrf
 <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
 <label><input type="radio" name="mode" value="now" @checked(old('mode','now')!=='scheduled' || !config('social_media.scheduled_publishing_enabled'))> Publish now</label>

@@ -1,0 +1,79 @@
+name: SMM.5.5.5 Preview Reconciliation
+on:
+  push:
+    branches: [feature/smm55-controlled-preview]
+permissions:
+  contents: read
+jobs:
+  reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      SOCIAL_MEDIA_MANAGER_ENABLED: 'false'
+      SOCIAL_MEDIA_OAUTH_ENABLED: 'false'
+      SOCIAL_MEDIA_LIVE_PUBLISHING_ENABLED: 'false'
+      SOCIAL_MEDIA_SCHEDULED_PUBLISHING_ENABLED: 'false'
+      SHORT_LINK_CREATION_ENABLED: 'false'
+      SHORT_LINK_REDIRECT_ENABLED: 'false'
+      SHORT_LINK_EXTERNAL_HOSTS: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify all 24 pinned runtime blobs and migration scope
+        run: |
+          set -Eeuo pipefail
+          count=0
+          migrations=0
+          while IFS='|' read -r path baseline candidate; do
+            [[ "$path" == \#* || -z "$path" ]] && continue
+            [[ "$baseline" == NEW || "$baseline" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]]
+            test -f "$path" && test ! -L "$path"
+            test "$(git hash-object --no-filters "$path")" = "$candidate"
+            count=$((count+1))
+            if [[ "$path" == database/migrations/* ]]; then migrations=$((migrations+1)); fi
+          done < support/smm55-preview-runtime.manifest
+          test "$count" = 24
+          test "$migrations" = 2
+          echo "PASS: 24/24 runtime blobs, exactly two additive migration paths"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          npm install --ignore-scripts
+          npm run build
+          cp .env.example .env
+          php artisan key:generate
+      - name: Lint reconciled PHP and compiled Blade
+        run: |
+          set -Eeuo pipefail
+          php -l app/Support/SocialMedia/PublicationBatch.php
+          php -l app/Support/SocialMedia/VideoPublisher.php
+          php -l tests/Feature/SocialMediaMemberPublishingTest.php
+          php -l tests/Feature/SocialMediaVideoProcessingTest.php
+          php artisan view:cache
+          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l >/dev/null
+          php artisan view:clear
+      - name: Targeted affected publishing and review regressions
+        run: |
+          set -Eeuo pipefail
+          for suite in SocialMediaShortLinkIntegrationTest ShortLinkManagerTest SocialMediaPublicationTest SocialMediaMemberPublishingTest SocialMediaVideoProcessingTest SocialMediaPreviewInterfaceTest; do
+            php artisan test "tests/Feature/$suite.php"
+          done

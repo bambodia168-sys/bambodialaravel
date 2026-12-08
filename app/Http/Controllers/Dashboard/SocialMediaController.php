@@ -66,9 +66,9 @@ class SocialMediaController extends Controller
         $publications=$post->publications()->whereHas('page',fn($query)=>$query->visibleTo(auth()->id()))->with('page:id,name,provider')->get();
         return view('dashboard.social-media.preview',compact('post','pages','attachments','fingerprint','publications'));
     }
-    private function data(Request $request): array
+    private function data(Request $request, string $intent, ?SocialMediaPost $previous=null): array
     {
-        $data=$request->validate(['body'=>['required','string','max:3000'],'page_ids'=>['nullable','array','max:30'],'page_ids.*'=>['integer','distinct','min:1']]);
+        $data=$request->validate(['body'=>['required','string','max:3000'],'page_ids'=>['nullable','array','max:30'],'page_ids.*'=>['integer','distinct','min:1'],'shorten_urls'=>['sometimes','boolean']]);
         $body=trim($data['body']);
         if($body==='')throw ValidationException::withMessages(['body'=>'Write post content.']);
         $ids=array_map('intval',$data['page_ids']??[]);
@@ -76,14 +76,15 @@ class SocialMediaController extends Controller
         if(SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->lockForUpdate()->get(['id'])->count()!==count($ids)){
             throw ValidationException::withMessages(['page_ids'=>'Select currently connected Pages only.']);
         }
-        return ['body'=>$body,'page_ids'=>$ids];
+        return ['body'=>$body,'page_ids'=>$ids]+app(\App\Support\SocialMedia\PostLinkShortener::class)
+            ->draftAttributes($request->user(),$body,$previous,isset($data['shorten_urls'])?(bool)$data['shorten_urls']:null,$intent);
     }
     public function store(Request $request)
     {
         $this->enabled();
-        $intent=$request->validate(['intent'=>'nullable|in:save,review,media'])['intent']??'save';
-        $post=DB::transaction(function() use($request){
-            $post=SocialMediaPost::create($this->data($request)+['created_by'=>$request->user()->id,'status'=>'draft','version'=>1]);
+        $intent=$request->validate(['intent'=>'nullable|in:save,review,media,shorten,original'])['intent']??'save';
+        $post=DB::transaction(function() use($request,$intent){
+            $post=SocialMediaPost::create($this->data($request,$intent)+['created_by'=>$request->user()->id,'status'=>'draft','version'=>1]);
             AuditEvent::record('social_media.draft.created',$request->user(),$request);
             return $post;
         });
@@ -93,15 +94,15 @@ class SocialMediaController extends Controller
     public function update(Request $request,SocialMediaPost $post)
     {
         $this->enabled();
-        $intent=$request->validate(['intent'=>'nullable|in:save,review,media'])['intent']??'save';
+        $intent=$request->validate(['intent'=>'nullable|in:save,review,media,shorten,original'])['intent']??'save';
         $version=$request->validate(['version'=>'required|integer|min:1'])['version'];
-        DB::transaction(function() use($request,$post,$version){
+        DB::transaction(function() use($request,$post,$version,$intent){
             $locked=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
             abort_unless($locked->status==='draft' && !$locked->publications()->exists() && $locked->version===(int)$version,409,'Draft changed. Reopen it before editing.');
-            $locked->update($this->data($request)+['version'=>$locked->version+1]);
+            $locked->update($this->data($request,$intent,$locked)+['version'=>$locked->version+1]);
             AuditEvent::record('social_media.draft.updated',$request->user(),$request);
         });
-        if($intent!=='save')return redirect()->route($intent==='review'?'dashboard.social-media.preview':'dashboard.social-media.media.index',$post)->with('status','Draft updated.');
+        if(in_array($intent,['review','media'],true))return redirect()->route($intent==='review'?'dashboard.social-media.preview':'dashboard.social-media.media.index',$post)->with('status','Draft updated.');
         return back()->with('status','Draft updated.');
     }
     public function duplicate(Request $request,SocialMediaPost $post)

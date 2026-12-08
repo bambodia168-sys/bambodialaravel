@@ -45,7 +45,7 @@ class ProviderPublisher
                 try{$item=$items->first();$file=$this->file($item);$bytes=file_get_contents($file);if(!is_string($bytes)||strlen($bytes)!==(int)$item->bytes||!hash_equals($item->sha256,hash('sha256',$bytes)))throw new RuntimeException('Media integrity rejected.');$photo=['bytes'=>$bytes,'mime'=>$item->mime];}
                 catch(\Throwable){return ['status'=>'failed','code'=>'member_media_integrity_rejected'];}
             }
-            return app(LinkedInMemberPublisher::class)->publish($page,$post->body,$photo);
+            return app(LinkedInMemberPublisher::class)->publish($page,$post->publishingBody(),$photo);
         }
         $id=$this->id($page->provider_page_id);
         if($items->count()>4||$items->contains('mime','video/mp4'))throw new RuntimeException('Unsupported media.');
@@ -72,7 +72,7 @@ class ProviderPublisher
                 if(!$response->successful()||!preg_match('/^[0-9]{1,30}$/D',$photo))return ['status'=>'unconfirmed','code'=>'media_upload_unconfirmed'];
                 $media[]=['media_fbid'=>$photo];
             }
-            $data=['message'=>$post->body];
+            $data=['message'=>$post->publishingBody()];
             if($media)$data['attached_media']=json_encode($media,JSON_THROW_ON_ERROR);
             $response=$http->asForm()->post($base.'/'.$id.'/feed',$data);
             $remote=(string)$response->json('id');
@@ -94,7 +94,7 @@ class ProviderPublisher
             if(!$upload->successful())return ['status'=>'unconfirmed','code'=>'media_upload_unconfirmed'];
             $images[]=['id'=>$urn];
         }
-        $body=['author'=>$owner,'commentary'=>$post->body,'visibility'=>'PUBLIC','distribution'=>['feedDistribution'=>'MAIN_FEED','targetEntities'=>[],'thirdPartyDistributionChannels'=>[]],'lifecycleState'=>'PUBLISHED','isReshareDisabledByAuthor'=>false];
+        $body=['author'=>$owner,'commentary'=>$post->publishingBody(),'visibility'=>'PUBLIC','distribution'=>['feedDistribution'=>'MAIN_FEED','targetEntities'=>[],'thirdPartyDistributionChannels'=>[]],'lifecycleState'=>'PUBLISHED','isReshareDisabledByAuthor'=>false];
         if(count($images)===1)$body['content']=['media'=>$images[0]];
         elseif(count($images)>1)$body['content']=['multiImage'=>['images'=>$images]];
         $response=$http->post('https://api.linkedin.com/rest/posts',$body);

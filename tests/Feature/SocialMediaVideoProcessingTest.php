@@ -157,4 +157,33 @@ class SocialMediaVideoProcessingTest extends TestCase
         Http::assertNothingSent();
     }
 
+
+    public function test_shortened_video_commentary_and_new_member_limit_coexist(): void
+    {
+        [$actor,$page,$post]=$this->memberFixture();
+        config(['short_links.creation_enabled'=>true,'short_links.redirect_enabled'=>true,'social_media.video_max_kb'=>102400]);
+        $original='https://bambodia.com/product/fixture-video';
+        $link=app(\App\Support\SocialMedia\ShortLinkService::class)->create($actor,$original);
+        $post->update(['body'=>$original,'publishing_body'=>$link->publicUrl(),'shorten_urls'=>true]);
+        $post->attachments()->update(['bytes'=>38503831]);
+        $batch=app(PublicationBatch::class);
+        $this->assertSame(45*1024*1024,PublicationBatch::memberVideoMaxBytes());
+        $this->assertTrue($batch->memberMediaAllowed($post));
+        $this->actingAs($actor)->get(route('dashboard.social-media.preview',$post))->assertOk()
+            ->assertSee($link->publicUrl())->assertSee('Original post content')->assertSee('Confirm publication');
+        $row=$this->pendingMember($actor,$page,$post);
+        Http::fake([
+            'https://api.linkedin.com/rest/videos/*'=>Http::response(['id'=>'urn:li:video:abc','owner'=>'urn:li:person:Member_A7','status'=>'AVAILABLE']),
+            'https://api.linkedin.com/v2/userinfo'=>Http::response(['sub'=>'Member_A7']),
+            'https://api.linkedin.com/rest/posts'=>Http::response([],201,['x-restli-id'=>'urn:li:share:456']),
+        ]);
+        $worker=app(PublicationWorker::class);
+        $this->assertSame('published',$worker->runOne());
+        $this->assertSame('idle',$worker->runOne());
+        $this->assertSame('urn:li:share:456',$row->fresh()->provider_post_id);
+        Http::assertSentCount(3);
+        Http::assertSent(fn($r)=>$r->url()==='https://api.linkedin.com/rest/posts'&&$r['commentary']===$link->publicUrl());
+        $this->assertSame($original,$post->fresh()->body);
+    }
+
 }
