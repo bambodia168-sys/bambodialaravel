@@ -18,12 +18,15 @@ final class TelegramListingPublisher
     }
 
     // Never log provider responses, request URLs or exceptions containing the bot token.
-    private function call(string $method, array $body): ?array
+    private function call(string $method, array $body, ?array $photo=null): ?array
     {
         try {
-            $response = Http::acceptJson()->connectTimeout(5)->timeout(15)
-                ->withOptions(['allow_redirects'=>false])
-                ->post('https://api.telegram.org/bot'.config('telegram_listings.bot_token').'/'.$method, $body);
+            $http = Http::acceptJson()->connectTimeout(5)->timeout(45)->withOptions(['allow_redirects'=>false]);
+            if($photo!==null){
+                $http=$http->attach('photo',$photo['bytes'],$photo['filename'],['Content-Type'=>$photo['mime']]);
+                if(isset($body['reply_markup']))$body['reply_markup']=json_encode($body['reply_markup'],JSON_THROW_ON_ERROR);
+            }
+            $response=$http->post('https://api.telegram.org/bot'.config('telegram_listings.bot_token').'/'.$method,$body);
             $data = $response->json();
             if ($response->successful() && is_array($data) && ($data['ok']??false)===true && is_array($data['result']??null)) {
                 return $data['result'];
@@ -44,16 +47,17 @@ final class TelegramListingPublisher
             && strtolower((string)($chat['username']??''))==='bambodia';
     }
 
-    public function send(array $item): ?string
+    public function send(array $item, ?array $photo=null): ?string
     {
         if (!config('social_media.enabled') || !config('telegram_listings.enabled') || !config('telegram_listings.publishing_enabled') || !$this->configured()) return null;
         // No parse_mode: listing text is data, not executable markup.
-        $message = $this->call('sendMessage', [
-            'chat_id'=>$this->chatId(),
-            'text'=>$item['body'],
-            'link_preview_options'=>['url'=>$item['url'],'prefer_large_media'=>true],
-            'reply_markup'=>['inline_keyboard'=>[[['text'=>'View listing on Bambodia','url'=>$item['url']]]]],
-        ]);
+        $body=['chat_id'=>$this->chatId(),'reply_markup'=>['inline_keyboard'=>[[['text'=>'View listing on Bambodia','url'=>$item['url']]]]]];
+        if($photo!==null){
+            if(strlen(mb_convert_encoding($item['body'],'UTF-16LE','UTF-8'))/2>1024)return null;
+            $message=$this->call('sendPhoto',$body+['caption'=>$item['body']],$photo);
+        }else{
+            $message=$this->call('sendMessage',$body+['text'=>$item['body'],'link_preview_options'=>['url'=>$item['url'],'prefer_large_media'=>true]]);
+        }
         $id = (string)($message['message_id']??'');
         return (string)($message['chat']['id']??'')===$this->chatId() && preg_match('/^[1-9][0-9]{0,19}$/D',$id) ? $id : null;
     }

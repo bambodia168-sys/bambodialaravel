@@ -1,7 +1,7 @@
 name: Telegram Listing Targeted Acceptance
 on:
   push:
-    branches: [feature/smm-telegram-listings-20261208]
+    branches: [feature/smm-telegram-listings-20261208, feature/smm76-telegram-media-20261208]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
           coverage: none
       - uses: actions/setup-node@v4
         with:
@@ -30,5 +30,7 @@ jobs:
           php -l app/Http/Controllers/Dashboard/TelegramListingController.php
           php artisan view:cache
           php artisan view:clear
+          php -l app/Support/SocialMedia/TelegramListingMedia.php
           php artisan test tests/Feature/TelegramListingTest.php
+          php artisan test tests/Feature/TelegramListingMediaTest.php
           php artisan test tests/Feature/SocialMediaListingTest.php

@@ -2,14 +2,20 @@
 @section('title','Publish listing to Telegram')
 @section('content')
 @include('dashboard.social-media.styles')
-<div class="page-intro"><div><h1><x-icon name="social-telegram" size="26"/> Publish to Telegram</h1><p>Preview an approved listing for the Bambodia Telegram Group.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.listings') }}">Back to Listings</a></div>
+<div class="page-intro smm-listings-intro"><div><h1><x-icon name="social-telegram" size="26"/> Publish to Telegram</h1><p>Preview an approved listing for the Bambodia Telegram Group.</p></div><a class="btn subtle" href="{{ route('dashboard.social-media.listings') }}">Back to Listings</a></div>
 <section class="panel smm-panel">
 <h2>{{ $item['title'] }}</h2>
 <p><a href="https://t.me/bambodia" target="_blank" rel="noopener noreferrer">Bambodia · @bambodia</a> · {{ $item['type_label'] }} · {{ $item['public_id'] }}</p>
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $item['body'] }}</p>
+@unless($existing)
+<div class="smm-telegram-media">@include('dashboard.social-media.listing-media',['item'=>$item])</div>
+@endunless
+<p class="smm-telegram-message">{{ $existing ? $existing->body : $item['body'] }}</p>
 <p><a class="btn subtle" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">View listing on Bambodia</a></p>
-<small class="text-muted">Telegram generates its own link preview when available.</small>
+@unless($existing)
+<small class="text-muted">{{ $item['image_asset_id']!==null?'The approved image will be uploaded with the caption.':'No approved photo is available; the message uses a text link preview when available.' }}</small>
+@if($willShorten)<p class="text-muted">A branded Bambodia short URL will replace the listing URL when you confirm publication.</p>@endif
+@endunless
 @if($existing)
 <p role="status">Publication status: {{ ucfirst($existing->status) }}.</p>
 @if($existing->status==='published' && $existing->message_id)<a href="https://t.me/bambodia/{{ $existing->message_id }}" target="_blank" rel="noopener noreferrer">Open Telegram message</a>@else<p>Check the group manually. Automatic retries are blocked to prevent duplicate messages.</p>@endif

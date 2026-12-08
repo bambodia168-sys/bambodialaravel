@@ -1,7 +1,7 @@
 <?php
 namespace App\Support\SocialMedia;
 
-use App\Models\{MarketplaceJob,MarketplaceListing};
+use App\Models\{MarketplaceJob,MarketplaceListing,MediaAsset};
 use App\Support\PreviewContentReview;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -87,9 +87,24 @@ final class ListingContent
         $details=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags((string)$model->description),ENT_QUOTES|ENT_HTML5,'UTF-8'))??'');
         $description=Str::limit($details,400,'…');
         $body=$this->postBody($type,$title,$details,$url);
-        $asset=$model->featuredAsset;
-        if(!$asset?->isApproved()||!in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true))$asset=$model instanceof MarketplaceListing?$model->coverAsset:null;
-        $image=$asset?->isApproved()&&in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true)?$asset->previewUrl():null;
-        return ['type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+        $asset=$this->imageAsset($model);
+        $image=$asset?->previewUrl();
+        $featured=$model->featuredAsset;
+        $video=$featured?->isApproved()&&in_array($featured->mime_type,['video/mp4','video/webm'],true)?$featured->previewUrl():null;
+        $color=$model->featured_kind==='color'&&preg_match('/^#[a-f0-9]{6}$/iD',(string)$model->featured_color)?$model->featured_color:null;
+        $youtube=$model->featured_kind==='youtube'&&preg_match('/^[A-Za-z0-9_-]{11}$/D',(string)$model->featured_youtube_id)?$model->featured_youtube_id:null;
+        return ['type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'image_asset_id'=>$asset?->id,'image_revision'=>$asset?->updated_at?->format('Y-m-d H:i:s.u'),'video'=>$video,'color'=>$color,'youtube'=>$youtube,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+    }
+
+    private function imageAsset(MarketplaceListing|MarketplaceJob $model): ?MediaAsset
+    {
+        $eligible=fn($asset)=>$asset?->isApproved()&&in_array($asset->mime_type,['image/jpeg','image/png','image/webp','image/gif'],true);
+        foreach([$model->featuredAsset,$model instanceof MarketplaceListing?$model->coverAsset:null] as $asset)
+            if($eligible($asset))return $asset;
+        $ids=array_slice(array_values(array_filter((array)$model->gallery_media_ids,fn($id)=>is_int($id)||ctype_digit((string)$id))),0,30);
+        if(!$ids)return null;
+        $assets=MediaAsset::whereIn('id',$ids)->where('review_status','approved')->whereIn('mime_type',['image/jpeg','image/png','image/webp','image/gif'])->get()->keyBy('id');
+        foreach($ids as $id)if($assets->has($id))return $assets->get($id);
+        return null;
     }
 }

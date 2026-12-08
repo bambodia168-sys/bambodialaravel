@@ -36,7 +36,15 @@
 .smm-picker-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .smm-listing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:14px 0}
 .smm-listing-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0;background:var(--surface)}
-.smm-listing-card>img,.smm-listing-placeholder{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--surface-2);display:grid;place-items:center}
+.smm-listing-card>img,.smm-listing-card>video,.smm-listing-placeholder{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--surface-2);display:grid;place-items:center}
+.smm-listings-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.smm-listings-intro>a{margin-left:auto;flex:none}
+.smm-listing-placeholder{position:relative;align-content:center;gap:6px}
+.smm-listing-placeholder small{padding:4px 8px;border-radius:6px;background:var(--surface);color:var(--muted)}
+.smm-telegram-media{max-width:640px;margin:16px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.smm-telegram-media>img,.smm-telegram-media>video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--surface-2)}
+.smm-telegram-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+@media(max-width:600px){.smm-listings-intro>a{margin-left:0}}
 .smm-listing-info{padding:12px;overflow-wrap:anywhere}.smm-listing-info h2{margin:6px 0}.smm-listing-info p{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .smm-listing-selected{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2)}
 .smm-grid{align-items:start}

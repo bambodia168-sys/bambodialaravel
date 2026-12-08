@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Support\SocialMedia\{ListingContent,TelegramListingPublisher};
+use App\Support\SocialMedia\{ListingContent,TelegramListingPublisher,TelegramListingMedia,PostLinkShortener,ShortLinkService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +19,13 @@ final class TelegramListingController extends Controller
         $item['body']=str_replace($item['url'],$url,$item['body']);
         $item['url']=$url;
         abort_unless(mb_strlen($item['body'],'UTF-8')<=3000,422);
+        if($item['image_asset_id']!==null)$item['body']=app(TelegramListingMedia::class)->caption($item,$url);
         return $item;
+    }
+
+    private function fingerprint(array $item,TelegramListingPublisher $publisher): string
+    {
+        return hash('sha256',json_encode([$item['body'],$item['image_asset_id'],$item['image_revision'],$publisher->chatId(),app(PostLinkShortener::class)->available()],JSON_THROW_ON_ERROR));
     }
 
     private function existing(array $item,TelegramListingPublisher $publisher)
@@ -34,8 +40,9 @@ final class TelegramListingController extends Controller
         $item=$this->item($catalog,$type,$publicId);
         $existing=$this->existing($item,$publisher);
         $ready=$publisher->configured() && config('telegram_listings.publishing_enabled')===true;
-        $fingerprint=hash('sha256',$item['body']."\n".$publisher->chatId());
-        return view('dashboard.social-media.telegram-listing',compact('item','existing','ready','fingerprint'));
+        $fingerprint=$this->fingerprint($item,$publisher);
+        $willShorten=app(PostLinkShortener::class)->available();
+        return view('dashboard.social-media.telegram-listing',compact('item','existing','ready','fingerprint','willShorten'));
     }
 
     public function publish(Request $request,ListingContent $catalog,TelegramListingPublisher $publisher,string $type,string $publicId)
@@ -43,20 +50,30 @@ final class TelegramListingController extends Controller
         $item=$this->item($catalog,$type,$publicId);
         abort_unless(config('telegram_listings.publishing_enabled')===true && $publisher->configured(),403);
         $data=$request->validate(['fingerprint'=>'required|string|size:64','confirm'=>'accepted']);
-        abort_unless(hash_equals(hash('sha256',$item['body']."\n".$publisher->chatId()),$data['fingerprint']),409,'Listing changed. Preview again.');
+        abort_unless(hash_equals($this->fingerprint($item,$publisher),$data['fingerprint']),409,'Listing changed. Preview again.');
         $back=route('dashboard.social-media.listings.telegram.preview',['type'=>$type,'publicId'=>$publicId]);
         if ($this->existing($item,$publisher)) return redirect($back)->with('status','A publication record already exists. No duplicate was sent.');
         abort_unless($publisher->verifyDestination(),422,'Telegram group verification failed. No message was sent.');
         // Recheck eligibility and preview after the read-only network request.
         $item=$this->item($catalog,$type,$publicId);
-        abort_unless(hash_equals(hash('sha256',$item['body']."\n".$publisher->chatId()),$data['fingerprint']),409,'Listing changed. Preview again.');
+        abort_unless(hash_equals($this->fingerprint($item,$publisher),$data['fingerprint']),409,'Listing changed. Preview again.');
         $key=['listing_type'=>$type,'listing_public_id'=>$publicId,'chat_id'=>$publisher->chatId()];
-        // Unique index prevents concurrent submissions from issuing duplicate public POSTs.
-        $reserved=DB::table('telegram_listing_publications')->insertOrIgnore($key+[
-            'created_by'=>$request->user()->id,'status'=>'sending','body'=>$item['body'],'created_at'=>now(),'updated_at'=>now(),
-        ]);
+        // Read and validate the actual approved image before reserving a public send.
+        $photo=$item['image_asset_id']!==null?app(TelegramListingMedia::class)->photo($item['image_asset_id']):null;
+        // Short links are allocated only after explicit confirmation; GET never writes.
+        $reserved=DB::transaction(function() use (&$item,$photo,$request,$key) {
+            if(app(PostLinkShortener::class)->available()){
+                $link=app(ShortLinkService::class)->create($request->user(),$item['url']);
+                $short=$link->publicUrl();
+                $item['body']=str_replace($item['url'],$short,$item['body']);
+                $item['url']=$short;
+            }
+            return DB::table('telegram_listing_publications')->insertOrIgnore($key+[
+                'created_by'=>$request->user()->id,'status'=>'sending','body'=>$item['body'],'created_at'=>now(),'updated_at'=>now(),
+            ]);
+        });
         if ($reserved!==1) return redirect($back)->with('status','A publication record already exists. No duplicate was sent.');
-        $messageId=$publisher->send($item);
+        $messageId=$publisher->send($item,$photo);
         DB::table('telegram_listing_publications')->where($key)->where('status','sending')->update([
             'status'=>$messageId===null?'unconfirmed':'published','message_id'=>$messageId,'updated_at'=>now(),
         ]);
