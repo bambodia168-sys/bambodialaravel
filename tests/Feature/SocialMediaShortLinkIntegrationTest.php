@@ -145,4 +145,39 @@ class SocialMediaShortLinkIntegrationTest extends TestCase
         $this->assertDatabaseCount('social_media_publications',0);
         Http::assertNothingSent();
     }
+
+    public function test_composer_has_one_preview_with_exact_saved_shortened_text_and_default_on(): void
+    {
+        $this->enableLinks();
+        $actor=$this->actor();
+        Http::preventStrayRequests();
+        Http::fake([]);
+        $this->actingAs($actor);
+        $create=$this->get(route('dashboard.social-media.create'))->assertOk()
+            ->assertSee('name="shorten_urls" value="1" checked',false)
+            ->assertDontSee('Saved shortened publishing text')
+            ->assertDontSee('Shorten URLs &amp; save',false);
+        $body="Listing\nhttps://bambodia.com/freelance?=111496427-hire-me-to-speed-up-a-wordpress-website";
+        $this->post(route('dashboard.social-media.store'),['body'=>$body,'shorten_urls'=>'1'])->assertRedirect();
+        $post=SocialMediaPost::sole();
+        $link=ShortLink::sole();
+        $this->assertSame($body,$post->body);
+        $this->assertSame("Listing\n".$link->publicUrl(),$post->publishingBody());
+        $html=$this->get(route('dashboard.social-media.show',$post))->assertOk()
+            ->assertDontSee('Saved shortened publishing text')
+            ->assertDontSee('Shorten URLs &amp; save',false)
+            ->assertSee('Saved publishing text · Short URLs applied.')->getContent();
+        $this->assertSame(1,substr_count($html,'data-smm-live-preview '));
+        $this->assertStringContainsString('data-smm-saved-shortened="1">Listing'."\n".$link->publicUrl().'</p>',$html);
+        $this->assertStringContainsString($body,$html);
+        $this->patch(route('dashboard.social-media.update',$post),['version'=>1,'body'=>$body,'shorten_urls'=>'0'])->assertRedirect();
+        $this->assertNull($post->fresh()->publishing_body);
+        $this->get(route('dashboard.social-media.show',$post))->assertOk()
+            ->assertSee('data-smm-saved-shortened="0"',false)
+            ->assertDontSee('name="shorten_urls" value="1" checked',false);
+        $this->assertDatabaseCount('short_links',1);
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
+    }
+
 }
