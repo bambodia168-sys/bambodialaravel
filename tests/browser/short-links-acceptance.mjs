@@ -38,6 +38,18 @@ try {
       await row.getByRole('button',{name:'Copy',exact:true}).click();
       await page.locator('#short-copy-status').getByText('Short URL copied.',{exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+      assert.equal(await row.locator('[data-short-copy-label]').innerText(),'Copied');
+      assert.equal(await row.locator('[data-short-feedback] #short-copy-status').count(),1);
+      assert.equal(await page.locator('[data-short-result-count]').innerText(),'1 link found');
+      assert.equal(await row.locator('[data-state=active]').innerText(),'Active');
+      await row.locator('#short-copy-status').evaluate(el=>el.scrollIntoView({block:'center'}));
+      const overlap = await row.locator('#short-copy-status').evaluate(el=>{
+        const nav=document.querySelector('.workspace-mobile-trigger');
+        if(!nav || !nav.getClientRects().length) return false;
+        const a=el.getBoundingClientRect(),b=nav.getBoundingClientRect();
+        return a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+      });
+      assert.equal(overlap,false,'Copy feedback must not overlap floating navigation');
       const layout = await row.evaluate(el=>{
         const box=el.getBoundingClientRect();
         const input=el.querySelector('input[readonly]').getBoundingClientRect();
