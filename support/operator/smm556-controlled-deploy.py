@@ -23,16 +23,21 @@ def blob(b): return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdiges
 def sha(b): return hashlib.sha256(b).hexdigest()
 def out(s): print(s,flush=True)
 def command(args,label,timeout=90,cwd=None):
-    p=subprocess.run(args,cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
+    try:
+        p=subprocess.run(args,cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
+    except FileNotFoundError:
+        raise Block("COMMAND_OR_CWD_NOT_FOUND="+label+" executable="+str(args[0])) from None
     need(p.returncode==0,label+" exit="+str(p.returncode))
     return p.stdout
 def safe_dir(p):
     for d in [p,*p.parents]:
-        s=d.lstat()
+        try:s=d.lstat()
+        except FileNotFoundError:raise Block("REQUIRED_DIRECTORY_MISSING="+str(d)) from None
         need(stat.S_ISDIR(s.st_mode) and s.st_uid==0 and not s.st_mode&0o022,"UNSAFE_DIRECTORY="+str(d))
 def safe_file(p):
     safe_dir(p.parent)
-    s=p.lstat()
+    try:s=p.lstat()
+    except FileNotFoundError:raise Block("REQUIRED_FILE_MISSING="+str(p)) from None
     need(stat.S_ISREG(s.st_mode) and s.st_uid==0 and s.st_nlink==1 and not s.st_mode&0o022 and not os.listxattr(p,follow_symlinks=False),"UNSAFE_FILE="+str(p))
     return s
 def get(p):
@@ -114,7 +119,10 @@ def ci_gate():
     need(pr.get("state")=="open" and pr.get("draft") is True and pr.get("merged") is False and pr.get("head",{}).get("sha")==BASE,"PR217_BASELINE_DRIFT")
     r=api("/actions/runs/"+str(CI_RUN))
     need(r.get("head_sha")==CI_HEAD and r.get("event")=="push" and r.get("status")=="completed" and r.get("conclusion")=="success" and r.get("name")=="SMM.5.5.5 Preview Reconciliation","RECONCILIATION_CI_GATE")
+    prior=api("/actions/runs/47843033834")
+    need(prior.get("head_sha")=="7ff8579312f3f6b32e863c868364be98f02e1bcd" and prior.get("status")=="completed" and prior.get("conclusion")=="success","ACCEPTED_SHORT_LINK_CI_GATE")
     out("ACCEPTED_RECONCILIATION_CI=PASS; PR217_DRAFT_UNMERGED=PASS")
+    out("ACCEPTED_SHORT_LINK_SYNTAX_CI=PASS")
 
 def runtime():
     need(os.geteuid()==0,"ROOT_REQUIRED")
@@ -414,8 +422,10 @@ def main():
     need(get(work/"original.env")==env and sha(get(work/"affected-tables.json"))==sha(backup) and json.loads(get(work/"affected-tables.json"))==before,"RECOVERY_READBACK")
     out("PRIVATE_AFFECTED_TABLE_ROWS_AND_DDL_BACKUP=PASS")
     old={};new={};meta={};installed=[]
+    js_pins={"public/js/social-media-composer.js":"f7d080ab2a26d1dfe38ff66f62cd2b5ea8aa6bd8","public/js/social-media-short-links.js":"9a657ed79bac0c335f1ad5ec138377e95df1503e"}
     for r in ROWS:
         name=r["path"];dest=SITE/name
+        out("STAGING_FILE="+name)
         safe_dir(dest.parent)
         command(["runuser","-u",ACTOR,"--","/usr/bin/test","-x",str(dest.parent)],"PARENT_TRAVERSAL="+name)
         if r["base"] is None:
@@ -429,12 +439,16 @@ def main():
         durable(work/"candidate"/name,new[name])
         if name.endswith(".blade.php"):compile_blade(name,new[name],work)
         elif name.endswith(".php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
-        elif name.endswith(".js"):command(["node","--check",str(work/"candidate"/name)],"JS_SYNTAX="+name)
+        elif name.endswith(".js"):
+            # Both exact blobs passed node --check in accepted run 47843033834.
+            # No Node dependency or repeat syntax test on the live server.
+            need(name in js_pins and r["candidate"]==js_pins[name] and blob(new[name])==js_pins[name],"JS_ACCEPTED_BLOB_DRIFT="+name)
+            out("JS_SYNTAX_CI_REUSED=PASS "+name)
     file_manifest=[dict(r,actual_base_blob=blob(old[r["path"]]) if old[r["path"]] is not None else None,actual_candidate_blob=blob(new[r["path"]]),installation_mode="accepted_insertion_only" if r["path"] in shared else "exact_repository_blob",original_sha256=sha(old[r["path"]]) if old[r["path"]] is not None else None,candidate_sha256=sha(new[r["path"]]),original_metadata={"uid":meta[r["path"]].st_uid,"gid":meta[r["path"]].st_gid,"mode":stat.S_IMODE(meta[r["path"]].st_mode)} if meta[r["path"]] is not None else None) for r in ROWS]
     durable(work/"manifest.json",json.dumps({"baseline":BASE,"candidate":CANDIDATE,"files":file_manifest,"env_sha256":sha(env),"env_metadata":{"uid":env_meta.st_uid,"gid":env_meta.st_gid,"mode":stat.S_IMODE(env_meta.st_mode)},"affected_tables_sha256":sha(backup),"protected":protected,"server_config":server_hashes},indent=2).encode())
     need(all((old[n] is None or get(work/"original"/n)==old[n]) and get(work/"candidate"/n)==new[n] for n in new),"RECOVERY_SOURCE_READBACK")
     out("RECOVERY_FILE_METADATA_AND_SOURCE_READBACK=PASS")
-    out("RUNTIME_FILES=24; EXACT_PINS="+str(24-len(shared))+"; VERIFIED_INSERTIONS="+str(len(shared))+"; PHP_JS_BLADE_PREFLIGHT=PASS")
+    out("RUNTIME_FILES=24; EXACT_PINS="+str(24-len(shared))+"; VERIFIED_INSERTIONS="+str(len(shared))+"; PHP_BLADE_PREFLIGHT=PASS; EXACT_JS_SYNTAX_EVIDENCE_REUSED=PASS")
     def unchanged():
         need(get(SITE/".env")==env and all(sha(get(SITE/n))==h for n,h in protected.items()) and all(sha(get(pathlib.Path(n)))==h for n,h in server_hashes.items()),"PROTECTED_SOURCE_OR_CONFIG_DRIFT")
     def install(name):
