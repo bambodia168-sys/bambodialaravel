@@ -171,7 +171,7 @@ def main():
     for unit in ("bambodia-php-fpm.service","bambodia-http-gateway.service"):
         need(command(["systemctl","is-active",unit],"SERVICE").strip()==b"active","SERVICE_INACTIVE="+unit)
     gw=get(pathlib.Path("/etc/bambodia/http-gateway.conf"))
-    need(re.search(rb"(?m)^\\s*fastcgi_param\\s+SCRIPT_FILENAME\\s+/www/wwwroot/bambodia-staging-qa/public/index\\.php\\s*;",gw) is not None,"GATEWAY_PATH")
+    need(re.search(rb"(?m)^\s*fastcgi_param\s+SCRIPT_FILENAME\s+/www/wwwroot/bambodia-staging-qa/public/index\.php\s*;",gw) is not None,"GATEWAY_PATH")
     need(pathlib.Path("/var/backups/bambodia-smm558-table-kc1_5k3h/accepted.json").is_file(),"SHORT_LINK_RECOVERY_RECEIPT")
     out("RUNTIME_TARGET=PASS")
     old={k:get(SITE/k) for k in (CSS,LAYOUT)}
