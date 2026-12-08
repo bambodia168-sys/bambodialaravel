@@ -2,55 +2,122 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
-const origin = process.env.APP_URL;
-if (process.env.GITHUB_ACTIONS !== 'true' || process.env.SMM55_ISOLATED !== '1' || origin !== 'http://127.0.0.1:8098') throw Error('Isolated CI only');
-const out = 'short-links-browser-evidence';
-await fs.mkdir(out, {recursive:true});
-const browser = await chromium.launch({headless:true});
-const url = 'https://bambodia.com/product?ref=browser-fixture';
-const path = '/dashboard/social-media/short-links';
+const origin=process.env.APP_URL;
+if(process.env.GITHUB_ACTIONS!=='true'||process.env.SMM55_ISOLATED!=='1'||origin!=='http://127.0.0.1:8098') throw Error('Isolated CI only');
+const out='short-links-browser-evidence';
+await fs.mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true});
+const path='/dashboard/social-media/short-links';
+const fixture='https://bambodia.com/product?ref=browser-fixture';
 try {
-  for (const [name, viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]) {
-    const context = await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write']});
-    // No browser network traffic beyond the disposable local application.
-    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    const page = await context.newPage();
+  for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
+    const context=await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write'],acceptDownloads:true});
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    const page=await context.newPage();
     await page.goto(origin+'/login');
     await page.locator('input[name=email]').fill('short-links-ci@example.test');
     await page.locator('input[name=password]').fill('ShortLinksIsolated123!');
     await page.locator('form.auth-form button[type=submit]').click();
     await page.waitForURL('**/dashboard**');
-    for (const theme of ['light','dark']) {
+    for(const theme of ['light','dark']){
       await page.evaluate(t=>localStorage.setItem('bambodia-theme',t),theme);
-      const response = await page.goto(origin+path);
+      const response=await page.goto(origin+path);
       assert.equal(response?.status(),200);
       assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
       await page.getByRole('heading',{name:'Short Links',exact:true}).waitFor();
+      const rows=page.locator('[data-short-row]');
+      assert.equal(await rows.count(),10);
+      assert.equal(await page.locator('[data-short-result-count]').innerText(),'14 links found');
+      const top=page.getByRole('navigation',{name:'Top pagination'});
+      await top.getByRole('link',{name:'Next',exact:true}).click();
+      assert.equal(await rows.count(),4);
+      assert.equal(await top.locator('[aria-current=page]').innerText(),'2');
+      await top.getByRole('link',{name:'Previous',exact:true}).click();
+      assert.equal(await rows.count(),10);
+      await page.locator('#short-go-top').fill('2');
+      await page.locator('.smm-table-go').first().getByRole('button',{name:'Go',exact:true}).click();
+      assert.equal(await rows.count(),4);
+      await page.locator('#short-go-bottom').fill('1');
+      await page.locator('.smm-table-go').last().getByRole('button',{name:'Go',exact:true}).click();
+      assert.equal(await rows.count(),10);
+      await page.getByRole('checkbox',{name:'Select all links on this page'}).check();
+      assert.equal(await page.locator('[data-short-select]:checked').count(),10);
+      assert.equal(await page.locator('[data-short-selection]').innerText(),'10 selected');
+      await rows.first().locator('[data-short-select]').uncheck();
+      assert.equal(await page.locator('[data-short-select-all]').evaluate(el=>el.indeterminate),true);
+      const expected=await rows.evaluateAll(els=>els.filter(el=>el.querySelector('[data-short-select]').checked).map(el=>el.querySelector('input[readonly]').value).join('\n'));
+      await page.getByRole('button',{name:'Copy selected',exact:true}).click();
+      await page.locator('#short-copy-status').getByText('9 short URLs copied.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
+      const downloadPromise=page.waitForEvent('download');
+      await page.getByRole('button',{name:'Export selected',exact:true}).click();
+      const download=await downloadPromise;
+      assert.equal(download.suggestedFilename(),'bambodia-short-links.txt');
+      assert.equal(await fs.readFile(await download.path(),'utf8'),expected+'\n');
+      await page.getByRole('button',{name:'Clear selection',exact:true}).click();
+      assert.equal(await page.locator('[data-short-select]:checked').count(),0);
+      assert.equal(await page.getByRole('button',{name:'Copy selected',exact:true}).isDisabled(),true);
+      await page.screenshot({path:out+'/'+name+'-'+theme+'-table.png',fullPage:true});
+      await page.getByRole('searchbox',{name:'Search short links'}).fill('table-page-');
+      await page.getByRole('combobox',{name:'Tracking',exact:true}).selectOption('enabled');
+      await page.getByRole('button',{name:'Search',exact:true}).click();
+      assert.equal(await rows.count(),6);
+      assert.equal(await page.locator('#short-search').inputValue(),'table-page-');
+      assert.equal(await page.locator('#short-tracking').inputValue(),'enabled');
+      await page.getByRole('link',{name:'Clear',exact:true}).click();
+      await page.getByRole('combobox',{name:'Link status'}).selectOption('inactive');
+      await page.getByRole('button',{name:'Search',exact:true}).click();
+      assert.equal(await rows.count(),1);
+      assert.equal(await rows.locator('[data-state=inactive]').innerText(),'Inactive');
+      await rows.locator('[data-short-actions]').click();
+      const inactive=page.locator('dialog[open]');
+      await inactive.getByText('Restore link',{exact:true}).click();
+      assert.equal(await inactive.locator('input[type=password]').isVisible(),true);
+      await page.keyboard.press('Escape');
+      await page.getByRole('link',{name:'Clear',exact:true}).click();
       await page.getByRole('searchbox',{name:'Search short links'}).fill('browser-fixture');
       await page.getByRole('button',{name:'Search',exact:true}).click();
-      const row = page.locator('.smm-short-row').filter({hasText:url});
+      const row=rows.filter({hasText:fixture});
       await row.waitFor();
-      assert.equal(await row.count(),1);
-      assert.equal(await row.getByText('Protected by saved post').count(),1);
-      assert.equal(await row.getByText('Disable link',{exact:true}).count(),0);
-      const value = await row.locator('input[readonly]').inputValue();
+      assert.equal(await rows.count(),1);
+      assert.equal(await row.locator('[title="Protected by saved post"]').count(),1);
+      assert.equal(await row.locator('[data-state=active]').innerText(),'Active');
+      const value=await row.locator('input[readonly]').inputValue();
       assert.match(value,/^https:\/\/bambodia\.com\/s\/[a-z0-9]{8}$/);
       await row.getByRole('button',{name:'Copy',exact:true}).click();
       await page.locator('#short-copy-status').getByText('Short URL copied.',{exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
-      const layout = await row.evaluate(el=>{
-        const box=el.getBoundingClientRect();
-        const input=el.querySelector('input[readonly]').getBoundingClientRect();
-        return {columns:getComputedStyle(el).gridTemplateColumns.split(' ').length,
-          inside:input.left>=box.left-1&&input.right<=box.right+1,
-          scroll:document.documentElement.scrollWidth, width:innerWidth,
-          background:getComputedStyle(el).backgroundColor};
+      assert.equal(await row.locator('[data-short-copy-label]').textContent(),'Copied');
+      assert.equal(await row.locator('[data-short-feedback] #short-copy-status').count(),1);
+      assert.equal(await page.locator('[data-short-result-count]').innerText(),'1 link found');
+      await row.locator('#short-copy-status').evaluate(el=>el.scrollIntoView({block:'center'}));
+      const overlap=await row.locator('#short-copy-status').evaluate(el=>{
+        const nav=document.querySelector('.workspace-mobile-trigger');
+        if(!nav||!nav.getClientRects().length)return false;
+        const a=el.getBoundingClientRect(),b=nav.getBoundingClientRect();
+        return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
       });
-      assert.equal(layout.columns,name==='mobile'?1:2);
-      assert.ok(layout.inside && layout.scroll<=layout.width+1,JSON.stringify(layout));
-      assert.ok(layout.background!=='rgba(0, 0, 0, 0)');
-      await page.screenshot({path:out+'/'+name+'-'+theme+'.png',fullPage:true});
-      console.log('PASS: '+name+' '+theme+' search, protected row, copy and layout');
+      assert.equal(overlap,false,'Copy feedback must not overlap floating navigation');
+      await row.locator('[data-short-actions]').click();
+      const dialog=page.locator('dialog[open]');
+      await dialog.getByRole('button',{name:'View details'}).click();
+      assert.equal(await dialog.getByText(fixture,{exact:true}).isVisible(),true);
+      assert.equal(await dialog.getByText('Protected by saved post',{exact:true}).isVisible(),true);
+      assert.equal(await dialog.getByText('Disable link',{exact:true}).count(),0);
+      await dialog.getByRole('button',{name:'Copy',exact:true}).click();
+      await dialog.getByText('Short URL copied.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+      await page.screenshot({path:out+'/'+name+'-'+theme+'-details.png',fullPage:true});
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog[open]').count(),0);
+      const layout=await row.evaluate(el=>{
+        const box=el.getBoundingClientRect(),input=el.querySelector('input[readonly]').getBoundingClientRect();
+        return {display:getComputedStyle(el).display,inside:input.left>=box.left-1&&input.right<=box.right+1&&input.width>0,scroll:document.documentElement.scrollWidth,width:innerWidth,background:getComputedStyle(el).backgroundColor};
+      });
+      assert.equal(layout.display,'table-row');
+      assert.ok(layout.inside&&layout.scroll<=layout.width+1,JSON.stringify(layout));
+      assert.notEqual(layout.background,'rgba(0, 0, 0, 0)');
+      console.log('PASS: '+name+' '+theme+' pagination, selection, export, filters, protected link, copy, details and layout');
     }
     await context.close();
   }
