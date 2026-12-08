@@ -233,9 +233,17 @@ try {
     $route=$app['router']->getRoutes();
     $names=['short-links.redirect','dashboard.social-media.short-links.index','dashboard.social-media.short-links.store','dashboard.social-media.short-links.availability'];
     $routeChecks=[];foreach($names as $name)$routeChecks[$name]=$route->getByName($name)!==null;
+    $redirect=$route->getByName('short-links.redirect');
+    if($redirect && ($redirect->uri()!=='s/{code}' || $redirect->getActionName()!=='App\Http\Controllers\ShortLinkController' && $redirect->getActionName()!=='App\Http\Controllers\ShortLinkController@__invoke' || $redirect->wheres['code']!=='[a-z0-9]{8}' || !in_array('GET',$redirect->methods(),true) || !in_array('throttle:120,1,short-link:',$redirect->middleware(),true)))exit(58);
+    $legacyRoutes=[];
+    foreach($route as $r){
+        if(in_array($r->getName(),$names,true))continue;
+        $legacyRoutes[]=[$r->methods(),$r->uri(),$r->getName(),$r->getActionName(),$r->getDomain(),$r->wheres,$r->middleware()];
+    }
+    $legacyRouteHash=hash('sha256',json_encode($legacyRoutes,JSON_THROW_ON_ERROR));
     $columns=$db::select("SELECT TABLE_NAME AS table_name,COLUMN_NAME AS column_name,DATA_TYPE AS data_type,IS_NULLABLE AS nullable,COLUMN_DEFAULT AS default_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (TABLE_NAME='short_links' OR (TABLE_NAME='social_media_posts' AND COLUMN_NAME IN ('publishing_body','shorten_urls'))) ORDER BY TABLE_NAME,ORDINAL_POSITION");
     $indexes=$hasLinks?$db::select("SELECT INDEX_NAME AS index_name,NON_UNIQUE AS non_unique,COLUMN_NAME AS column_name,SEQ_IN_INDEX AS seq FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_links' ORDER BY INDEX_NAME,SEQ_IN_INDEX"):[];
-    echo json_encode(['rows'=>$rows,'ddl'=>$ddl,'fingerprints'=>$fingerprints,'post5_status'=>$post->status,'schema'=>[$hasLinks,$hasBody,$hasToggle],'columns'=>$columns,'indexes'=>$indexes,'routes'=>$routeChecks,'flags'=>[config('short_links.creation_enabled',false),config('short_links.redirect_enabled',false)],'external_hosts'=>config('short_links.external_hosts',[])],JSON_THROW_ON_ERROR);
+    echo json_encode(['rows'=>$rows,'ddl'=>$ddl,'fingerprints'=>$fingerprints,'post5_status'=>$post->status,'schema'=>[$hasLinks,$hasBody,$hasToggle],'columns'=>$columns,'indexes'=>$indexes,'routes'=>$routeChecks,'legacy_route_hash'=>$legacyRouteHash,'flags'=>[config('short_links.creation_enabled',false),config('short_links.redirect_enabled',false)],'external_hosts'=>config('short_links.external_hosts',[])],JSON_THROW_ON_ERROR);
 } finally {$db::rollBack();}
 '''
 def snapshot():
@@ -251,6 +259,7 @@ def same_runtime(before,after):
     return {k:v for k,v in before.items() if k not in omit}=={k:v for k,v in after.items() if k not in omit}
 def verify_records(before,after):
     need(legacy(before)==legacy(after) and before["fingerprints"]==after["fingerprints"],"LEGACY_RECORD_OR_APPROVAL_DRIFT")
+    need(before["legacy_route_hash"]==after["legacy_route_hash"],"LEGACY_ROUTE_DEFINITION_DRIFT")
 def verify_schema(before,after):
     need(after["schema"]==[True,True,True],"ADDITIVE_SCHEMA_INCOMPLETE")
     new=after["rows"]["migrations"]
@@ -287,6 +296,35 @@ def durable(path,data):
     with path.open("xb") as f:
         f.write(data);f.flush();os.fsync(f.fileno())
     syncdir(path.parent)
+SHARED_INSERTIONS={"routes/web.php":{"before":"\nRoute::get('/', [HomeController::class,'index'])->name('home');\n","after":"Route::get('/creators', [CreatorProfileController::class,'directory'])->name('creators.index');\nRoute::get('/creators/{creator}', [CreatorProfileController::class,'show'])\n    ->where('creator','[0-9]{8}')->name('creators.show');\n","insertion":"Route::get('/s/{code}', \\App\\Http\\Controllers\\ShortLinkController::class)\n    ->where('code', '[a-z0-9]{8}')->middleware('throttle:120,1,short-link:')->name('short-links.redirect');\n","base":"7aa62a5bfdf4d417833415dd7cff27b671fdc17b","candidate":"42dee5dff63c367321a16d42980db1e7366caa06"},"resources/views/layouts/workspace.blade.php":{"before":"    if (config('social_media.enabled') && \\App\\Support\\UserManagementAccess::allows($user, 'social_media_manager')) {\n      $groups[] = ['heading'=>'Social Media Manager','items'=>[\n        ['route'=>'dashboard.social-media.overview','label'=>'Overview','icon'=>'share-2'],\n        ['route'=>'dashboard.social-media.create','label'=>'Create Post','icon'=>'edit'],\n        ['route'=>'dashboard.social-media.posts','label'=>'All Posts','icon'=>'history'],\n        ['route'=>'dashboard.social-media.listings','label'=>'Listings','icon'=>'package'],\n        ['route'=>'dashboard.social-media.pages','label'=>'Connected Pages','icon'=>'link'],\n      ]];\n","after":"    }\n    $adminSupport = [\n      ['route'=>'dashboard.support-tickets.index','label'=>'My Support Tickets','icon'=>'message'],\n","insertion":"      if (config('short_links.creation_enabled') || config('short_links.redirect_enabled')) {\n        $groups[array_key_last($groups)]['items'][] = ['route'=>'dashboard.social-media.short-links.index','label'=>'Short Links','icon'=>'link'];\n      }\n","base":"9eaaed873a501b33122794f4a49fcd226ab7ff9c","candidate":"1db46c65467fa52ee8d4a1fba2e43fce0ebef723"}}
+def reconcile_shared(row,live):
+    name=row["path"];p=SHARED_INSERTIONS[name]
+    need(row["base"]==p["base"] and row["candidate"]==p["candidate"],"SHARED_REPOSITORY_PIN="+name)
+    base=fetch(BASE,name,p["base"])
+    repo=fetch(CANDIDATE,name,p["candidate"])
+    before=p["before"].encode();after=p["after"].encode();addition=p["insertion"].encode()
+    anchor=before+after
+    need(base.count(anchor)==1 and base.replace(anchor,before+addition+after,1)==repo,"REPOSITORY_INSERTION_PROOF="+name)
+    if live==base:return repo
+    if name=="routes/web.php":
+        receipt=json.loads(get(pathlib.Path("/var/backups/bambodia-smm544a1-u_g1wm04/manifest.json")))
+        need(receipt.get("candidate")==BASE and receipt.get("routes_sha256")==sha(live) and receipt.get("protected_sha256",{}).get(name)==sha(live),"SHARED_ROUTE_PRIOR_RECEIPT_DRIFT")
+        need(b"short-links.redirect" not in live and b"ShortLinkController" not in live and b"'/s/" not in live and b'"/s/' not in live,"EXISTING_SHORT_ROUTE_CONFLICT")
+    else:
+        need(b"dashboard.social-media.short-links" not in live and b"short_links.creation_enabled" not in live and b"short_links.redirect_enabled" not in live,"EXISTING_SHORT_MENU_CONFLICT")
+    # Preserve every existing byte, including any unrelated live edits.
+    # Accept only a unique, byte-identical insertion context from CI source.
+    # Uniform CRLF files receive the same inserted lines in their own newline style.
+    if b"\r\n" in live:
+        need(b"\n" not in live.replace(b"\r\n",b""),"MIXED_SHARED_LINE_ENDINGS="+name)
+        before=before.replace(b"\n",b"\r\n");after=after.replace(b"\n",b"\r\n");addition=addition.replace(b"\n",b"\r\n")
+    anchor=before+after
+    need(live.count(anchor)==1,"SHARED_INSERTION_CONTEXT_DRIFT="+name)
+    position=live.index(anchor)+len(before)
+    result=live[:position]+addition+live[position:]
+    need(result[:position]+result[position+len(addition):]==live,"SHARED_INSERTION_REVERSIBILITY="+name)
+    out("SHARED_FILE_INSERTION_ONLY=PASS "+name+" BEFORE_SHA256="+sha(live)+" AFTER_SHA256="+sha(result))
+    return result
 def main():
     import shutil
     os.umask(0o077)
@@ -339,7 +377,7 @@ def main():
         out("SOCIAL_MEDIA_SCHEDULER_SECTION=EXACT_MATCH; SCHEDULER_SOURCE_PRESERVED")
     out("ACCEPTED_SCHEDULER_SOURCE=PASS")
     # Report all unexpected manifest paths before any database or live writes.
-    drift=[]
+    drift=[];shared={};shared_original={}
     for row in ROWS:
         name=row["path"];dest=SITE/name
         if row["base"] is None:
@@ -347,10 +385,14 @@ def main():
         elif not os.path.lexists(dest):
             drift.append((name,"MISSING_BASE_FILE"))
         elif blob(get(dest))!=row["base"]:
-            drift.append((name,"LIVE_BASELINE_DRIFT"))
+            if name in SHARED_INSERTIONS:
+                original=get(dest)
+                shared[name]=reconcile_shared(row,original)
+                shared_original[name]=original
+            else:drift.append((name,"LIVE_BASELINE_DRIFT"))
     for name,reason in drift:out("MANIFEST_BASELINE_MISMATCH="+name+" "+reason)
     need(not drift,"RUNTIME_MANIFEST_BASELINE_DRIFT")
-    out("RUNTIME_MANIFEST_BASELINE=24/24_PASS")
+    out("RUNTIME_MANIFEST_BASELINE=PASS; EXACT_REPOSITORY_PATHS="+str(24-len(shared))+"; INSERTION_ONLY_SHARED_PATHS="+str(len(shared)))
     env=get(SITE/".env");env_meta=safe_file(SITE/".env")
     candidate_env=activate_env(env)
     protected={name:sha(get(SITE/name)) for name in [*PROTECTED_PINS,"routes/console.php",MCP]}
@@ -381,18 +423,18 @@ def main():
             old[name]=None;meta[name]=None
         else:
             old[name]=get(dest);meta[name]=safe_file(dest)
-            need(blob(old[name])==r["base"],"LIVE_BASELINE_DRIFT="+name)
+            need(old[name]==shared_original[name] if name in shared else blob(old[name])==r["base"],"LIVE_BASELINE_DRIFT="+name)
             durable(work/"original"/name,old[name])
-        new[name]=fetch(CANDIDATE,name,r["candidate"])
+        new[name]=shared[name] if name in shared else fetch(CANDIDATE,name,r["candidate"])
         durable(work/"candidate"/name,new[name])
         if name.endswith(".blade.php"):compile_blade(name,new[name],work)
         elif name.endswith(".php"):command([PHP,"-n","-l",str(work/"candidate"/name)],"PHP_SYNTAX="+name)
         elif name.endswith(".js"):command(["node","--check",str(work/"candidate"/name)],"JS_SYNTAX="+name)
-    file_manifest=[dict(r,original_sha256=sha(old[r["path"]]) if old[r["path"]] is not None else None,candidate_sha256=sha(new[r["path"]]),original_metadata={"uid":meta[r["path"]].st_uid,"gid":meta[r["path"]].st_gid,"mode":stat.S_IMODE(meta[r["path"]].st_mode)} if meta[r["path"]] is not None else None) for r in ROWS]
+    file_manifest=[dict(r,actual_base_blob=blob(old[r["path"]]) if old[r["path"]] is not None else None,actual_candidate_blob=blob(new[r["path"]]),installation_mode="accepted_insertion_only" if r["path"] in shared else "exact_repository_blob",original_sha256=sha(old[r["path"]]) if old[r["path"]] is not None else None,candidate_sha256=sha(new[r["path"]]),original_metadata={"uid":meta[r["path"]].st_uid,"gid":meta[r["path"]].st_gid,"mode":stat.S_IMODE(meta[r["path"]].st_mode)} if meta[r["path"]] is not None else None) for r in ROWS]
     durable(work/"manifest.json",json.dumps({"baseline":BASE,"candidate":CANDIDATE,"files":file_manifest,"env_sha256":sha(env),"env_metadata":{"uid":env_meta.st_uid,"gid":env_meta.st_gid,"mode":stat.S_IMODE(env_meta.st_mode)},"affected_tables_sha256":sha(backup),"protected":protected,"server_config":server_hashes},indent=2).encode())
     need(all((old[n] is None or get(work/"original"/n)==old[n]) and get(work/"candidate"/n)==new[n] for n in new),"RECOVERY_SOURCE_READBACK")
     out("RECOVERY_FILE_METADATA_AND_SOURCE_READBACK=PASS")
-    out("PINNED_RUNTIME_FILES=24; PHP_JS_BLADE_PREFLIGHT=PASS")
+    out("RUNTIME_FILES=24; EXACT_PINS="+str(24-len(shared))+"; VERIFIED_INSERTIONS="+str(len(shared))+"; PHP_JS_BLADE_PREFLIGHT=PASS")
     def unchanged():
         need(get(SITE/".env")==env and all(sha(get(SITE/n))==h for n,h in protected.items()) and all(sha(get(pathlib.Path(n)))==h for n,h in server_hashes.items()),"PROTECTED_SOURCE_OR_CONFIG_DRIFT")
     def install(name):
@@ -427,7 +469,7 @@ def main():
         need(all(final["routes"].values()) and final["flags"]==[False,False] and not final["external_hosts"],"DISABLED_SHORT_LINK_RUNTIME")
         need(same_runtime(initial,state()),"EXISTING_RUNTIME_DRIFT")
         unchanged();health()
-        out("22_APPLICATION_FILES_VERIFIED=PASS; SHORT_LINK_ROUTES=PASS")
+        out("22_APPLICATION_FILES_VERIFIED=PASS; SHORT_LINK_ROUTES=PASS; LEGACY_ROUTE_DEFINITIONS_UNCHANGED=PASS")
         out("ALL_LEGACY_POSTS_ATTACHMENTS_PUBLICATIONS_AND_APPROVALS_UNCHANGED=PASS")
         out("POST5_PRESERVED=PASS")
         # Public unknown code must fail closed, without following redirects.
