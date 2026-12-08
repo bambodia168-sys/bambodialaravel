@@ -13,6 +13,12 @@ final class FooterSocialIconsTest extends TestCase
     public function test_every_configured_platform_renders_a_distinct_accessible_svg_in_the_public_footer(): void
     {
         $this->withoutVite();
+        // RefreshDatabase migrations may insert default footer social links.
+        // Isolate the fixture set only in the configured in-memory test database.
+        $this->assertSame('sqlite', (new SiteSocialLink())->getConnection()->getDriverName());
+        $this->assertSame(':memory:', (new SiteSocialLink())->getConnection()->getDatabaseName());
+        SiteSocialLink::query()->delete();
+        $this->assertSame(0, SiteSocialLink::query()->count());
         foreach (array_reverse(SiteSocialLink::PLATFORMS, true) as $platform => $label) {
             SiteSocialLink::create([
                 'platform' => $platform,
