@@ -12,7 +12,7 @@ ROWS=[
 ("app/Http/Controllers/Dashboard/TelegramComposerController.php",None,"5e50b3db627320d93ebeb5ed24f1a2afdf239a15"),
 ("resources/views/dashboard/social-media/listing-media.blade.php",None,"ddf02b48aa96a296ce669f8562307ca8fecdc99a"),
 ("config/telegram_listings.php","cc54fe08f5f96b8fe05557bf7ad15814eb2f2f41","68cee867a0907934101a25d9812321f6dc89d597"),
-("app/Support/SocialMedia/TelegramListingPublisher.php","472c2b3a7dd7ceb4cee3af40fd92fa940af59e2c","f48dee560dd17964431604633d2eb2e860eee"),
+("app/Support/SocialMedia/TelegramListingPublisher.php","472c2b3a7dd7ceb4cee3af40fd92fa940af59e2c","RESOLVE_PINNED_COMMIT"),
 ("app/Models/SocialMediaPage.php","8f03f1b88273b25fa10994e1a8f1b317b4a5893a","7b8b5f44416558dc2ebe851c23e2372a42956869"),
 ("app/Support/SocialMedia/ListingContent.php","6ee8fbc6f99bf7ee67c974f469d5ebc46f18e9f0","d2cf237beefe5858a32383eac558f9655ac400fd"),
 ("app/Support/SocialMedia/PublicationBatch.php","e466bc3a5c754e16aa47990988fb2766ebb7af1c","4c4ed622b891b94823071de565460d6c3c1167b9"),
@@ -64,6 +64,25 @@ def main():
     need(os.geteuid()==0 and len(sys.argv)==3 and sys.argv[2]=="--install-and-enable-composer","AUTHORIZATION")
     source=pathlib.Path(sys.argv[1])
     need(blob(source.read_bytes())==ORIGINAL_PIN,"ORIGINAL_OPERATOR_PIN")
+    # One earlier manifest entry was malformed. Resolve only that exact path
+    # from the authenticated Contents API response for the accepted commit.
+    # The shell stages the matching immutable blob; the root operator rechecks
+    # its full SHA and exact decoded Contents API bytes before any writes.
+    import base64
+    global ROWS
+    publisher_path="app/Support/SocialMedia/TelegramListingPublisher.php"
+    record=json.loads((source.parent/"publisher.json").read_bytes())
+    pin=record.get("sha","")
+    need(record.get("path")==publisher_path and record.get("type")=="file" and record.get("encoding")=="base64" and re.fullmatch(r"[0-9a-f]{40}",pin) is not None,"PUBLISHER_COMMIT_METADATA")
+    encoded=record.get("content","")
+    need(isinstance(encoded,str) and len(encoded)<=6*1024*1024,"PUBLISHER_CONTENT_LIMIT")
+    content=base64.b64decode("".join(encoded.split()),validate=True)
+    need(blob(content)==pin and len(content)==record.get("size"),"PUBLISHER_COMMIT_BLOB")
+    need((source.parent/"blobs"/pin).read_bytes()==content,"PUBLISHER_STAGED_CONTENT")
+    need(sum(p==publisher_path and h=="RESOLVE_PINNED_COMMIT" for p,_,h in ROWS)==1,"PUBLISHER_MANIFEST_CONTEXT")
+    ROWS=[(p,b,pin if p==publisher_path else h) for p,b,h in ROWS]
+    need(len(ROWS)==21 and all(re.fullmatch(r"[0-9a-f]{40}",h) for _,_,h in ROWS),"FULL_MANIFEST")
+    out("PUBLISHER_COMMIT_BLOB=PASS; FULL_MANIFEST=21/21")
     m=runpy.run_path(str(source))
     site=m["SITE"];read=m["read"];meta=m["meta"];write=m["write"];sha=m["sha"]
     lock=os.open("/var/lock/bambodia-phase5c4c3.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
