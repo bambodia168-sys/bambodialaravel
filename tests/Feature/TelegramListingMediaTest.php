@@ -35,7 +35,13 @@ final class TelegramListingMediaTest extends TestCase
         $this->assertStringStartsWith('https://bambodia.com/service',$link->original_url);
         $this->assertDatabaseHas('telegram_listing_publications',['status'=>'published','message_id'=>'31']);
         $this->get($preview)->assertOk()->assertSee($link->publicUrl());
-        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/sendPhoto')&&$request->hasFile('photo',$png,'listing.png')&&str_contains($request['caption'],$link->publicUrl())&&strlen(mb_convert_encoding($request['caption'],'UTF-16LE','UTF-8'))/2<=1024&&str_contains($request['reply_markup'],$link->publicUrl()));
+        Http::assertSent(function($request) use($png,$link){
+            if(!str_ends_with($request->url(),'/sendPhoto')||!$request->hasFile('photo',$png,'listing.png'))return false;
+            $parts=collect($request->data())->keyBy('name');
+            $caption=$parts->get('caption')['contents']??'';
+            $markup=$parts->get('reply_markup')['contents']??'';
+            return is_string($caption)&&str_contains($caption,$link->publicUrl())&&strlen(mb_convert_encoding($caption,'UTF-16LE','UTF-8'))/2<=1024&&is_string($markup)&&str_contains(str_replace('\\/','/',$markup),$link->publicUrl());
+        });
         $this->post($publish,['fingerprint'=>$match[1],'confirm'=>1])->assertRedirect($preview);
         Http::assertSentCount(2);
         $this->assertDatabaseCount('telegram_listing_publications',1);
