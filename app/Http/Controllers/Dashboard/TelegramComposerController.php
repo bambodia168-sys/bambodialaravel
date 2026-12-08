@@ -19,6 +19,10 @@ final class TelegramComposerController extends Controller
             $page=SocialMediaPage::firstOrCreate($identity,['name'=>'Bambodia Telegram Group','connected_by'=>$request->user()->id]);
             $page=SocialMediaPage::lockForUpdate()->findOrFail($page->id);
             abort_if($page->access_token!==null,409,'Unexpected saved token. Contact the site administrator.');
+            // Rechecking an existing authorized connection must not invalidate
+            // queued approvals by updating its timestamp or owner.
+            $owner=\App\Models\User::find($page->connected_by);
+            if($page->verified_at && !$page->disconnected_at && $owner && app(\App\Support\SocialMedia\PublicationBatch::class)->allowed($owner))return;
             $page->update(['name'=>'Bambodia Telegram Group','connected_by'=>$request->user()->id,'verified_at'=>now(),'expires_at'=>null,'disconnected_at'=>null]);
             AuditEvent::record('social_media.page.connected',$request->user(),$request);
         });
