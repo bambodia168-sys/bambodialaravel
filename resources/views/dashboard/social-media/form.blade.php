@@ -1,4 +1,6 @@
 @php
+ $smmPendingKey = (string) old('listing_media', $listing['composer_media_key'] ?? '');
+ $smmPendingImage = !empty($listing) && $smmPendingKey === ($listing['composer_media_key'] ?? null) ? $listing['image'] : null;
  $smmEditorBody = (string) old('body',$post?->body ?? ($initialBody ?? ''));
  $smmAutoShorten = (bool) old('shorten_urls',$post?->shorten_urls ?? true);
  $smmShortenerAvailable = app(\App\Support\SocialMedia\PostLinkShortener::class)->available();
@@ -11,6 +13,7 @@
 <div class="smm-composer smm-composer-layout" data-smm-composer>
 <form id="smm-draft-form" class="smm-form smm-editor-column" method="post" action="{{ $post ? route('dashboard.social-media.update',$post) : route('dashboard.social-media.store') }}">
  @csrf
+ <input type="hidden" name="listing_media" value="{{ $smmPendingKey }}" data-smm-listing-media>
  @if($post) @method('PATCH') <input type="hidden" name="version" value="{{ $post->version }}"> @endif
  <div class="smm-editor-heading"><label for="smm-body">Post content</label><span class="text-muted">Draft editor</span></div>
 @if(!empty($listing))<div class="smm-listing-selected"><strong>{{ $listing['title'] }}</strong><small>{{ $listing['type_label'] }} · {{ $listing['public_id'] }}</small><a href="{{ $listing['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a></div>@endif
@@ -25,7 +28,7 @@
 </div>
 <div class="smm-picker" data-smm-picker-panel hidden data-search-url="{{ route('dashboard.social-media.listings.search') }}">
 <div class="smm-editor-heading"><strong>Insert a listing</strong><button type="button" class="btn subtle smm-picker-close" data-smm-picker-close aria-label="Close listing picker"><x-icon name="x" size="16"/></button></div>
-<p class="text-muted smm-picker-help">Add a prepared post with listing details and its public link. You can edit the inserted content.</p>
+<p class="text-muted smm-picker-help">Insert listing details, public link and an approved photo when available. Photo posts use a shorter caption; you can edit it before saving.</p>
 <div class="smm-filter"><label for="smm-picker-q" class="sr-only">Search listings</label><input id="smm-picker-q" type="search" maxlength="100" placeholder="Search title or ID"><label for="smm-picker-type" class="sr-only">Listing type</label><select id="smm-picker-type"><option value="">All types</option>@foreach(\App\Support\SocialMedia\ListingContent::TYPES as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button type="button" class="btn subtle" data-smm-search>Search</button></div>
 <div data-smm-results aria-live="polite"></div><div class="smm-actions"><button type="button" class="btn subtle" data-smm-prev disabled>Previous</button><button type="button" class="btn subtle" data-smm-next disabled>Next</button></div>
 </div>
@@ -60,8 +63,9 @@
  <a class="btn subtle" href="{{ route('dashboard.social-media.pages') }}">Connected Pages</a>
  </fieldset>
  <section class="smm-live-preview" aria-labelledby="smm-live-preview-title">
- <div class="smm-editor-heading"><h2 id="smm-live-preview-title">Live post preview</h2><small class="text-muted">Text only</small></div>
+ <div class="smm-editor-heading"><h2 id="smm-live-preview-title">Live post preview</h2><small class="text-muted">Draft preview</small></div>
  <div class="smm-preview-identity"><span class="smm-preview-avatar"><x-icon name="package" size="21"/></span><div><strong>Post preview</strong><small class="text-muted">Draft · Not published</small></div></div>
+ <img data-smm-pending-live-image alt="Pending listing photo" class="smm-pending-live-image" @if($smmPendingImage) src="{{ $smmPendingImage }}" @else hidden @endif>
  <p class="smm-body" data-smm-live-preview data-smm-saved-draft="{{ $smmSavedDraft ? '1' : '0' }}" data-smm-saved-shortened="{{ $smmSavedShortened ? '1' : '0' }}">{{ $smmPreviewBody }}</p>
  <p class="text-muted" data-smm-preview-empty @if(trim($smmPreviewBody)!=='') hidden @endif>Your post will appear here as you write.</p>
  <small class="text-muted" data-smm-preview-note aria-live="polite">{{ $smmSavedShortened ? 'Saved publishing text · Short URLs applied.' : ($smmSavedDraft ? 'Saved publishing text.' : ($smmShortenerAvailable && $smmAutoShorten ? 'Approved URLs will be shortened when you save or review.' : 'Unsaved text preview.')) }}</small>
@@ -74,4 +78,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=55.7.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.10.1" defer></script>@endonce

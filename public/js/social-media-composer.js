@@ -13,7 +13,28 @@ const destinationCount=root.querySelector('[data-smm-destination-count]');
 const destinationInputs=Array.from(root.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
 const initialBody=editor.value, initialDestinations=destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',');
 const shortener=form.querySelector('input[type=checkbox][name=shorten_urls]'), initialShortener=shortener?.checked;
-function dirty(){return shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
+const listingMedia=form.querySelector('[data-smm-listing-media]'), pending=root.querySelector('[data-smm-pending-media]');
+const pendingImage=pending?.querySelector('[data-smm-pending-image]'), pendingLive=root.querySelector('[data-smm-pending-live-image]'), pendingTitle=pending?.querySelector('[data-smm-pending-title]');
+const attachmentCount=root.querySelector('[data-smm-attachment-count]'), noMedia=root.querySelector('[data-smm-no-media]');
+const savedCount=Number(pending?.dataset.savedCount||0);
+function approvedImage(url){try{const u=new URL(url,location.origin);return u.origin===location.origin&&['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+function renderPending(){
+ const has=Boolean(listingMedia?.value);
+ if(pending)pending.hidden=!has;
+ if(attachmentCount)attachmentCount.textContent=savedCount+' attached'+(has?' · 1 pending':'');
+ if(noMedia)noMedia.hidden=has;
+}
+function setPending(item){
+ if(!listingMedia||!pending)return;
+ listingMedia.value=item?.composer_media_key||'';
+ const src=item?.image?approvedImage(item.image):null;
+ for(const img of [pendingImage,pendingLive])if(img){if(src){img.src=src;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}}
+ if(pendingTitle)pendingTitle.textContent=item?.title||'Selected listing photo';
+ renderPending();
+}
+pending?.querySelector('[data-smm-remove-pending]')?.addEventListener('click',()=>setPending(null));
+renderPending();
+function dirty(){return Boolean(listingMedia?.value)||shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
 function checkSaved(event){if(dirty()){event.preventDefault();window.alert('Save your draft before changing attachments or using another draft action.');}}
 document.querySelectorAll('[data-smm-saved-action]').forEach(el=>el.addEventListener(el.tagName==='FORM'?'submit':'click',checkSaved));
 const uploadToggle=root.querySelector('[data-smm-upload-toggle]'), uploadPanel=root.querySelector('#smm-upload-panel');
@@ -96,12 +117,20 @@ async function search(wanted=1){
   for(const item of data.items){
    const row=document.createElement('div');row.className='smm-picker-row';
    const text=document.createElement('div'), title=document.createElement('strong'), detail=document.createElement('small');title.textContent=item.title;detail.textContent=item.type_label+' · '+item.public_id;detail.className='text-muted';text.append(title,document.createElement('br'),detail);
+   const image=item.image?approvedImage(item.image):null;
+   if(image){const thumb=document.createElement('img');thumb.className='smm-picker-thumb';thumb.alt='Listing photo';thumb.loading='lazy';thumb.src=image;row.append(thumb);}
+   else{detail.textContent+=' · No approved photo';}
    const btn=document.createElement('button');btn.type='button';btn.className='btn subtle';btn.textContent='Insert';
    btn.addEventListener('click',()=>{
     const before=editor.value.slice(0,range[0]), after=editor.value.slice(range[1]);
     const prefix=before&&!before.endsWith('\n\n')?(before.endsWith('\n')?'\n':'\n\n'):'';
     const suffix=after&&!after.startsWith('\n\n')?(after.startsWith('\n')?'\n':'\n\n'):'';
-    if(insert(prefix+item.body+suffix)){panel.hidden=true;toggle.setAttribute('aria-expanded','false');}
+    if(item.composer_media_key&&listingMedia?.value&&listingMedia.value!==item.composer_media_key&&!window.confirm('Replace the pending listing photo? Saved attachments will not be removed.'))return;
+    const content=item.composer_media_key?(item.composer_body||item.body):item.body;
+    if(insert(prefix+content+suffix)){
+     if(item.composer_media_key)setPending(item);
+     panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+    }
    });
    row.append(text,btn);results.append(row);
   }

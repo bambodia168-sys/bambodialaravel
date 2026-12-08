@@ -93,7 +93,9 @@ final class ListingContent
         $video=$featured?->isApproved()&&in_array($featured->mime_type,['video/mp4','video/webm'],true)?$featured->previewUrl():null;
         $color=$model->featured_kind==='color'&&preg_match('/^#[a-f0-9]{6}$/iD',(string)$model->featured_color)?$model->featured_color:null;
         $youtube=$model->featured_kind==='youtube'&&preg_match('/^[A-Za-z0-9_-]{11}$/D',(string)$model->featured_youtube_id)?$model->featured_youtube_id:null;
-        return ['type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'image_asset_id'=>$asset?->id,'image_revision'=>$asset?->updated_at?->format('Y-m-d H:i:s.u'),'video'=>$video,'color'=>$color,'youtube'=>$youtube,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+        $mediaKey=$asset?$type.':'.$model->public_id.':'.$asset->id.':'.hash('sha256',json_encode([$asset->updated_at?->format('Y-m-d H:i:s.u'),$asset->storage_disk,$asset->storage_path,$asset->mime_type,$asset->bytes],JSON_THROW_ON_ERROR)):null;
+        $composerBody=$asset?app(TelegramListingMedia::class)->caption(['title'=>$title,'type_label'=>self::TYPES[$type],'description'=>$description],$url):$body;
+        return ['composer_media_key'=>$mediaKey,'composer_body'=>$composerBody,'type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'image_asset_id'=>$asset?->id,'image_revision'=>$asset?->updated_at?->format('Y-m-d H:i:s.u'),'video'=>$video,'color'=>$color,'youtube'=>$youtube,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
     }
 
     private function imageAsset(MarketplaceListing|MarketplaceJob $model): ?MediaAsset

@@ -33,6 +33,12 @@
 .smm-filter input{flex:1;min-width:min(180px,100%)}
 .smm-picker{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)}
 .smm-picker[hidden],.smm-editor-tools[hidden]{display:none}
+.smm-picker-thumb{width:88px;aspect-ratio:16/10;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);flex:none}
+.smm-picker-row>div{flex:1;min-width:0}
+.smm-pending-media{display:grid;gap:8px;margin-top:10px}
+.smm-pending-media img,.smm-pending-live-image{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.smm-pending-media[hidden],.smm-pending-media [hidden],.smm-pending-live-image[hidden],[data-smm-no-media][hidden]{display:none}
+@media(max-width:600px){.smm-picker-thumb{width:60px}.smm-picker-row{flex-wrap:wrap}}
 .smm-picker-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .smm-listing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:14px 0}
 .smm-listing-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0;background:var(--surface)}
