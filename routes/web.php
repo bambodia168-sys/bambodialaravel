@@ -112,6 +112,8 @@ use App\Support\OrderReference;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class,'index'])->name('home');
+Route::get('/s/{code}', \App\Http\Controllers\ShortLinkController::class)
+    ->where('code', '[a-z0-9]{8}')->middleware('throttle:120,1,short-link:')->name('short-links.redirect');
 Route::get('/creators', [CreatorProfileController::class,'directory'])->name('creators.index');
 Route::get('/creators/{creator}', [CreatorProfileController::class,'show'])
     ->where('creator','[0-9]{8}')->name('creators.show');
@@ -584,6 +586,7 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::prefix('dashboard')->middleware('role:super_admin,admin,staff')->group(function (): void {
+        require __DIR__.'/social-media.php';
         Route::get('/profile', [ProfileEditorController::class, 'editSelf'])->name('dashboard.profile.edit');
         Route::patch('/profile', [ProfileEditorController::class, 'updateSelf'])->name('dashboard.profile.update')->middleware('throttle:10,1');
         Route::post('/profile/items', [CreatorProfileItemController::class, 'storeSelf'])->name('dashboard.profile.items.store')->middleware('throttle:20,1');

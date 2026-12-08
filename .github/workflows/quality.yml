@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -302,6 +302,10 @@ jobs:
         run: |
           php support/hosting-preflight.php --webroot=public --json > /tmp/bambodia-preflight.json
           php -r '$r=json_decode(file_get_contents("/tmp/bambodia-preflight.json"),true,512,JSON_THROW_ON_ERROR); if (!isset($r["status"],$r["blockers"],$r["results"]) || !is_array($r["results"])) exit(1);'
+      - name: Prepare approved multilingual invoice renderer for CI
+        env:
+          APP_ENV: testing
+        run: bash support/invoice-pdf-v2/prepare-ci.sh
       - name: Test routes and workflows
         env:
           APP_ENV: testing

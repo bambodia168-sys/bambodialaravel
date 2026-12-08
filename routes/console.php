@@ -290,3 +290,12 @@ Artisan::command('invoices:deliver {--limit=10}', function (): int {
     foreach($counts as $state=>$count)$this->line($state.'='.$count);
     return array_intersect(array_keys($counts),['retry','failed','uncertain','lost_lease'])?1:0;
 })->purpose('Process explicitly confirmed invoice delivery intents only');
+
+
+// Use the existing Laravel scheduler; no additional cron entry.
+Artisan::command('social-media:publish-due', function (): int {
+    if(config('social_media.enabled')!==true || config('social_media.live_publishing_enabled')!==true)return 0;
+    $this->line(app(\App\Support\SocialMedia\PublicationWorker::class)->runOne());
+    return 0;
+})->purpose('Claim one approved social publication without retrying ambiguous public requests');
+Schedule::command('social-media:publish-due')->everyMinute()->withoutOverlapping(30)->runInBackground();
