@@ -307,7 +307,50 @@ def main():
     pending_free(initial)
     out("EXISTING_PUBLISHING_AND_VIDEO_FLAGS=PASS; PENDING_PUBLICATIONS=0")
     for name,pin in PROTECTED_PINS.items():need(blob(get(SITE/name))==pin,"PROTECTED_BASELINE_DRIFT="+name)
-    need(blob(get(SITE/"routes/console.php"))=="7ac28717e0189fb1b7c23f09c649af63733e2c4b","ACCEPTED_SCHEDULER_SOURCE_DRIFT")
+    scheduler=get(SITE/"routes/console.php")
+    repo_scheduler=fetch(BASE,"routes/console.php","7ac28717e0189fb1b7c23f09c649af63733e2c4b")
+    if scheduler==repo_scheduler:
+        out("SCHEDULER_BASELINE=EXACT_REPOSITORY_PIN")
+    else:
+        # SMM.5.4.4A.1 accepted deployment preserved the actual live scheduler
+        # byte-for-byte. Reuse its private before/after recovery manifest,
+        # not an arbitrary new live hash or an automatic source replacement.
+        previous=pathlib.Path("/var/backups/bambodia-smm544a1-u_g1wm04")
+        pstat=previous.lstat()
+        need(stat.S_ISDIR(pstat.st_mode) and pstat.st_uid==0 and stat.S_IMODE(pstat.st_mode)==0o700,"PRIOR_RECOVERY_DIRECTORY")
+        receipt=json.loads(get(previous/"manifest.json"))
+        need(receipt.get("candidate")==BASE,"PRIOR_ACCEPTED_CANDIDATE")
+        recorded=receipt.get("console_sha256")
+        need(isinstance(recorded,str) and re.fullmatch(r"[a-f0-9]{64}",recorded) and receipt.get("protected_sha256",{}).get("routes/console.php")==recorded,"PRIOR_SCHEDULER_RECEIPT")
+        need(sha(scheduler)==recorded,"SCHEDULER_CHANGED_SINCE_ACCEPTED_DEPLOYMENT")
+        previous_files=receipt.get("files",[])
+        expected_paths={"app/Support/SocialMedia/PublicationBatch.php","app/Support/SocialMedia/VideoPublisher.php","resources/views/dashboard/social-media/preview.blade.php","resources/views/dashboard/social-media/pages.blade.php"}
+        need(len(previous_files)==4 and {f["path"] for f in previous_files}==expected_paths,"PRIOR_RECOVERY_MANIFEST_SCOPE")
+        for f in previous_files:
+            live=get(SITE/f["path"])
+            need(sha(live)==f["after"] and get(previous/"candidate"/f["path"])==live,"PRIOR_ACCEPTED_FILE_DRIFT="+f["path"])
+        marker=b"// Use the existing Laravel scheduler; no additional cron entry."
+        expected=repo_scheduler.split(marker,1)
+        need(len(expected)==2,"REPOSITORY_SCHEDULER_SECTION")
+        block=(marker+expected[1]).replace(b"\r\n",b"\n").strip()
+        actual=scheduler.replace(b"\r\n",b"\n")
+        need(actual.count(block)==1 and actual.count(b"Artisan::command('social-media:publish-due'")==1 and actual.count(b"Schedule::command('social-media:publish-due')")==1,"SOCIAL_MEDIA_SCHEDULER_SECTION_DRIFT")
+        out("SCHEDULER_BASELINE=PRIOR_ACCEPTED_RUNTIME_MANIFEST")
+        out("SOCIAL_MEDIA_SCHEDULER_SECTION=EXACT_MATCH; SCHEDULER_SOURCE_PRESERVED")
+    out("ACCEPTED_SCHEDULER_SOURCE=PASS")
+    # Report all unexpected manifest paths before any database or live writes.
+    drift=[]
+    for row in ROWS:
+        name=row["path"];dest=SITE/name
+        if row["base"] is None:
+            if os.path.lexists(dest):drift.append((name,"UNEXPECTED_NEW_PATH"))
+        elif not os.path.lexists(dest):
+            drift.append((name,"MISSING_BASE_FILE"))
+        elif blob(get(dest))!=row["base"]:
+            drift.append((name,"LIVE_BASELINE_DRIFT"))
+    for name,reason in drift:out("MANIFEST_BASELINE_MISMATCH="+name+" "+reason)
+    need(not drift,"RUNTIME_MANIFEST_BASELINE_DRIFT")
+    out("RUNTIME_MANIFEST_BASELINE=24/24_PASS")
     env=get(SITE/".env");env_meta=safe_file(SITE/".env")
     candidate_env=activate_env(env)
     protected={name:sha(get(SITE/name)) for name in [*PROTECTED_PINS,"routes/console.php",MCP]}
