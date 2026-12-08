@@ -55,6 +55,17 @@ final class PublicationBatch
             && $page->expires_at!==null && $page->expires_at->isFuture()
             && $this->memberMediaAllowed($post);
     }
+    public function telegramRejection(SocialMediaPost $post,string $mode='now'): ?string
+    {
+        if(!app(TelegramListingPublisher::class)->composerAvailable())return 'Telegram composer publishing is disabled.';
+        if($mode!=='now')return 'Telegram currently supports Publish now only. Remove Telegram to schedule other destinations.';
+        $items=$post->attachments()->get(['mime','bytes']);
+        if($items->count()>1||$items->contains(fn($item)=>!in_array($item->mime,['image/jpeg','image/png'],true)||(int)$item->bytes<1||(int)$item->bytes>5*1024*1024))return 'Telegram supports text or one JPEG/PNG photo in this composer.';
+        $units=strlen(mb_convert_encoding($post->publishingBody(),'UTF-16LE','UTF-8'))/2;
+        if($units<1||$units>($items->isEmpty()?4096:1024))return 'Shorten the saved text for Telegram (photo caption maximum 1024 characters).';
+        return null;
+    }
+
     public function due(string $mode,?string $value): Carbon
     {
         if($mode==='now')return now();
@@ -75,6 +86,10 @@ final class PublicationBatch
             abort_unless(count($ids)>0&&count($ids)<=30,422,'Select destination Pages.');
             $pages=SocialMediaPage::connected()->visibleTo($request->user()->id)->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($pages->count()===count($ids),409,'A destination is no longer connected.');
+            if($pages->contains('provider',SocialMediaPage::TELEGRAM_PROVIDER)){
+                $reason=$this->telegramRejection($locked,$data['mode']);
+                abort_unless($reason===null,422,$reason??'Telegram unavailable.');
+            }
             $due=$this->due($data['mode'],$data['scheduled_at']??null);
             foreach($pages->where('provider',SocialMediaPage::MEMBER_PROVIDER) as $member){
                 abort_unless(config('social_media.linkedin_member_publishing_enabled')===true,409,'LinkedIn profile publishing requires separate provider acceptance.');
@@ -117,6 +132,7 @@ final class PublicationBatch
             $members=$pages->where('provider',SocialMediaPage::MEMBER_PROVIDER);
             abort_if($members->contains(fn($member)=>(int)$member->connected_by!==$request->user()->id),403);
             if(!$cancel){
+                abort_if($pages->contains('provider',SocialMediaPage::TELEGRAM_PROVIDER),422,'Telegram currently supports Publish now only.');
                 abort_unless(config('social_media.live_publishing_enabled')===true,409,'Live publishing is disabled.');
                 foreach($rows as $row)abort_unless($row->approved_by===$request->user()->id&&hash_equals($row->approval_hash,$this->fingerprint($locked)),409,'Original approval or destination changed.');
                 abort_unless(app(PostLinkShortener::class)->readyForPublication($locked,true),409,'Saved short links are unavailable. Restore short-link availability before rescheduling.');

@@ -49,11 +49,11 @@
  </form>
  <aside class="smm-destinations smm-composer-sidebar" aria-label="Post settings">
  @include('dashboard.social-media.attachment-sidebar')
- <fieldset class="smm-pages smm-sidebar-card"><legend>Destination Pages</legend>
+ <fieldset class="smm-pages smm-sidebar-card"><legend>{{ config('telegram_listings.composer_enabled') ? 'Destinations' : 'Destination Pages' }}</legend>
  @if($pages->isNotEmpty())<label for="smm-page-filter" class="sr-only">Search destination Pages</label><input id="smm-page-filter" data-smm-page-filter type="search" placeholder="Search Pages" autocomplete="off"><small class="text-muted" id="smm-destination-count" data-smm-destination-count aria-live="polite">{{ $pages->filter(fn($page)=>in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))->count() }} / 30 selected</small>@endif
  <div class="smm-page-list">
  @forelse($pages as $page)
- <label class="smm-page-row" data-smm-destination><input form="smm-draft-form" type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->iconProvider()"/> <span class="smm-destination-label"><strong>{{ $page->name }}</strong><small class="text-muted">{{ $page->providerLabel() }}{{ $page->provider==='linkedin_member'?(config('social_media.linkedin_member_publishing_enabled')?(config('social_media.video_enabled')&&config('social_media.linkedin_member_video_enabled')?' · text / one photo / one MP4':' · text / one photo'):' · publishing pending'):'' }}</small></span></label>
+ <label class="smm-page-row" data-smm-destination><input form="smm-draft-form" type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array($page->id,(array)old('page_ids',$post?->page_ids ?? []),false))> <x-social-provider-icon :provider="$page->iconProvider()"/> <span class="smm-destination-label"><strong>{{ $page->name }}</strong><small class="text-muted">{{ $page->providerLabel() }}{{ $page->provider==='linkedin_member'?(config('social_media.linkedin_member_publishing_enabled')?(config('social_media.video_enabled')&&config('social_media.linkedin_member_video_enabled')?' · text / one photo / one MP4':' · text / one photo'):' · publishing pending'):($page->provider==='telegram'?' · text / one photo · publish now':'') }}</small></span></label>
  @empty <p class="text-muted">Connect a Page before publishing. You can save a draft without a destination.</p>@endforelse
  </div>
  <p class="text-muted" data-smm-no-destinations hidden>No matching Pages.</p>

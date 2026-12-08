@@ -38,6 +38,22 @@ class ProviderPublisher
     {
         if(!config('social_media.enabled')||!config('social_media.live_publishing_enabled'))throw new RuntimeException('Live publishing disabled.');
         $items=$post->attachments()->orderBy('position')->get();
+        if($page->provider===SocialMediaPage::TELEGRAM_PROVIDER){
+            $telegram=app(TelegramListingPublisher::class);
+            if(!$telegram->composerAvailable()||$page->provider_page_id!==$telegram->chatId()||app(PublicationBatch::class)->telegramRejection($post)!==null)return ['status'=>'failed','code'=>'telegram_publication_unavailable'];
+            $photo=null;
+            if($items->isNotEmpty()){
+                try{
+                    $item=$items->first();$file=$this->file($item);$bytes=file_get_contents($file);
+                    $info=is_string($bytes)?@getimagesizefromstring($bytes):false;
+                    if(!is_string($bytes)||strlen($bytes)!==(int)$item->bytes||!hash_equals($item->sha256,hash('sha256',$bytes))||!$info||$info['mime']!==$item->mime||min($info[0],$info[1])<1||$info[0]+$info[1]>10000||max($info[0],$info[1])/min($info[0],$info[1])>20)throw new RuntimeException('Media integrity rejected.');
+                    $photo=['bytes'=>$bytes,'mime'=>$item->mime,'filename'=>$item->mime==='image/png'?'post.png':'post.jpg'];
+                }catch(\Throwable){return ['status'=>'failed','code'=>'telegram_media_integrity_rejected'];}
+            }
+            if(!$telegram->verifyDestination())return ['status'=>'failed','code'=>'telegram_destination_rejected'];
+            $id=$telegram->sendComposer($post->publishingBody(),$photo);
+            return $id===null?['status'=>'unconfirmed','code'=>'telegram_delivery_unconfirmed']:['status'=>'published','id'=>$id,'code'=>'provider_acknowledged'];
+        }
         if($page->provider===SocialMediaPage::MEMBER_PROVIDER){
             if(config('social_media.linkedin_member_publishing_enabled')!==true||$items->count()>1||$items->contains('mime','video/mp4'))return ['status'=>'failed','code'=>'member_publication_unavailable'];
             $photo=null;

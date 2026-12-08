@@ -1,7 +1,7 @@
 name: Telegram Listing Targeted Acceptance
 on:
   push:
-    branches: [feature/smm-telegram-listings-20261208, feature/smm76-telegram-media-20261208]
+    branches: [feature/smm-telegram-listings-20261208, feature/smm76-telegram-media-20261208, feature/smm77-telegram-composer-20261208]
 permissions:
   contents: read
 jobs:
@@ -34,3 +34,8 @@ jobs:
           php artisan test tests/Feature/TelegramListingTest.php
           php artisan test tests/Feature/TelegramListingMediaTest.php
           php artisan test tests/Feature/SocialMediaListingTest.php
+          php artisan test tests/Feature/TelegramComposerTest.php
+          php artisan test tests/Feature/SocialMediaPublicationTest.php
+          php artisan test tests/Feature/SocialMediaShortLinkIntegrationTest.php
+          php artisan test tests/Feature/SocialMediaMemberPublishingTest.php
+          php artisan test tests/Feature/SocialMediaVideoProcessingTest.php

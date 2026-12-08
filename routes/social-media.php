@@ -26,6 +26,7 @@ Route::prefix('social-media')->name('dashboard.social-media.')
             Route::post('/posts/{post}/reschedule',[SocialMediaPublicationController::class,'reschedule'])->whereNumber('post')->name('reschedule');
             Route::post('/posts/{post}/cancel',[SocialMediaPublicationController::class,'cancel'])->whereNumber('post')->name('cancel');
             Route::post('/posts/{post}/publications/{publication}/check',[SocialMediaPublicationController::class,'check'])->whereNumber('post')->whereNumber('publication')->name('check');
+            Route::post('/connect-telegram',[\App\Http\Controllers\Dashboard\TelegramComposerController::class,'connect'])->name('connect-telegram');
             Route::post('/connect/{provider}',[SocialMediaConnectionController::class,'begin'])->whereIn('provider',['facebook','linkedin','linkedin_member'])->block()->name('connect');
             Route::get('/connect/{provider}/callback',[SocialMediaConnectionController::class,'callback'])->whereIn('provider',['facebook','linkedin','linkedin_member'])->block()->name('callback');
             Route::get('/select-pages',[SocialMediaConnectionController::class,'select'])->block()->name('select-pages');

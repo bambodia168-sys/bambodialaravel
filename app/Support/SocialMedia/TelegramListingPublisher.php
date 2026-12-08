@@ -12,6 +12,13 @@ final class TelegramListingPublisher
             && preg_match('/^-100[0-9]{5,16}$/D', $this->chatId()) === 1;
     }
 
+    public function composerAvailable(): bool
+    {
+        return config('social_media.enabled')===true && config('telegram_listings.enabled')===true
+            && config('telegram_listings.publishing_enabled')===true && config('telegram_listings.composer_enabled')===true
+            && $this->configured();
+    }
+
     public function chatId(): string
     {
         return (string)config('telegram_listings.chat_id');
@@ -45,6 +52,22 @@ final class TelegramListingPublisher
             && (string)($chat['id']??'')===$this->chatId()
             && ($chat['type']??'')==='supergroup'
             && strtolower((string)($chat['username']??''))==='bambodia';
+    }
+
+    public function sendComposer(string $text,?array $photo=null): ?string
+    {
+        if(!$this->composerAvailable())return null;
+        $units=strlen(mb_convert_encoding($text,'UTF-16LE','UTF-8'))/2;
+        if($units<1||$units>($photo===null?4096:1024))return null;
+        $body=['chat_id'=>$this->chatId()];
+        // Use the approved saved text exactly as reviewed; never shorten again at send time.
+        // Add an inline button only for an unambiguous branded short URL.
+        if(preg_match('~(?<![A-Za-z0-9])https://bambodia\.com/s/[a-z0-9]{8}(?![A-Za-z0-9/?#])~',$text,$link)){
+            $body['reply_markup']=['inline_keyboard'=>[[['text'=>'View on Bambodia','url'=>$link[0]]]]];
+        }
+        $message=$photo===null?$this->call('sendMessage',$body+['text'=>$text]):$this->call('sendPhoto',$body+['caption'=>$text],$photo);
+        $id=(string)($message['message_id']??'');
+        return (string)($message['chat']['id']??'')===$this->chatId()&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)?$id:null;
     }
 
     public function send(array $item, ?array $photo=null): ?string
