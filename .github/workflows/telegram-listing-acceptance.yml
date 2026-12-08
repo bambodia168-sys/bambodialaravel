@@ -20,11 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm ci && npm run build
       - run: |
           composer install --prefer-dist --no-interaction --no-progress
           cp .env.example .env
           php artisan key:generate
+          npm install --ignore-scripts
+          npm run build
           php -l app/Support/SocialMedia/TelegramListingPublisher.php
           php -l app/Http/Controllers/Dashboard/TelegramListingController.php
           php artisan view:cache
