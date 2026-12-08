@@ -105,9 +105,13 @@ def main():
             need(blob(old[p])==base,"BASELINE_MISMATCH="+p+" LIVE="+blob(old[p]))
         else:
             need(not os.path.lexists(dest),"NEW_PATH_EXISTS="+p);old[p]=None;metadata[p]=None
-        url="https://raw.githubusercontent.com/"+m["REPO"]+"/"+CANDIDATE+"/"+p
-        with urllib.request.urlopen(url,timeout=30) as response:data=response.read(4*1024*1024+1)
-        need(len(data)<=4*1024*1024 and blob(data)==pin,"CANDIDATE_PIN="+p)
+        # Stage immutable git blobs through the authenticated CLI before sudo.
+        # Never execute or install staged data before checking its exact pin.
+        staged=source.parent/"blobs"/pin
+        need(staged.is_file() and not staged.is_symlink(),"STAGED_BLOB_MISSING="+p)
+        with staged.open("rb") as response:data=response.read(4*1024*1024+1)
+        actual=blob(data)
+        need(len(data)<=4*1024*1024 and actual==pin,"CANDIDATE_PIN="+p+" EXPECTED="+pin+" ACTUAL="+actual)
         stage[p]=data
     out("RUNTIME_BASELINE=PASS; CANDIDATE_FILES=21/21_PASS")
     out("ACTIVE_OR_IMMINENT_PUBLICATIONS=NONE; GD_AND_SHORT_LINKS=PASS")
