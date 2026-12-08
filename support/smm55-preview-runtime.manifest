@@ -1,6 +1,6 @@
 # SMM.5.5.5 minimal runtime manifest — preparation only
 # baseline: 4e2bd858d7d72eff74273f0a95f1de28ad325333
-# application source: 4953dcdf1f84b3a03a6745199b08bc51aedd1fe1
+# application source: 6bf150d223b804fe9d117d479fff63a2b31f18b3
 # path|expected baseline Git blob (NEW means absent)|candidate Git blob
 app/Http/Controllers/Dashboard/ShortLinkManagerController.php|NEW|aba0bc37f383567780ea96d17aebd46582fe427f
 app/Http/Controllers/Dashboard/SocialMediaController.php|55f9ecbff115057d738310069f5e1232d646f6c0|ffc41f71ed79edb176704b3c1528fd3da23936ed
@@ -18,11 +18,11 @@ config/short_links.php|NEW|237cd84550bdb780d5db2d3d831c82390b357f1c
 database/migrations/2026_12_07_180000_create_short_links_table.php|NEW|16e6b892e72518acfee86cd910200ad26bd7b646
 database/migrations/2026_12_07_190000_add_shortened_content_to_social_media_posts.php|NEW|589e40e34b79b463d9894115dc17861a7ce42bd4
 public/js/social-media-composer.js|e0530fa0adf864dfb1ce89a820aa7b68f37baea2|f7d080ab2a26d1dfe38ff66f62cd2b5ea8aa6bd8
-public/js/social-media-short-links.js|NEW|9a657ed79bac0c335f1ad5ec138377e95df1503e
+public/js/social-media-short-links.js|NEW|eaa7f77b557ff261a4b84704bf672180ef33755c
 resources/views/dashboard/social-media/compose.blade.php|4ffc15813c98ae86206a8b4c59b268e6a5771965|3316cfe9b46f9c1b56cab15fe7a39ed1b2b5f599
 resources/views/dashboard/social-media/form.blade.php|dec9826f6dd983e09daee9d612add6748faa8f18|d9b22182bdeef5586493701c2b25ac2a4e414735
 resources/views/dashboard/social-media/preview.blade.php|fb762f9daf43eb8c99d673c48c40265d51719e4a|59f0cd2729cf8bfd60b2369023fc82dea1844ea7
-resources/views/dashboard/social-media/short-links.blade.php|NEW|f76c0f9c75dab1823037850d564e57e029a696e3
+resources/views/dashboard/social-media/short-links.blade.php|NEW|76e9b31923f6a71696c36bf4f298b74d92a0529e
 resources/views/layouts/workspace.blade.php|9eaaed873a501b33122794f4a49fcd226ab7ff9c|1db46c65467fa52ee8d4a1fba2e43fce0ebef723
 routes/social-media.php|0919dce3d3004dc0341129668bd456a02a68495b|28e263b5d08f6911396e4c5a6516cb3abdd44868
 routes/web.php|7aa62a5bfdf4d417833415dd7cff27b671fdc17b|42dee5dff63c367321a16d42980db1e7366caa06
