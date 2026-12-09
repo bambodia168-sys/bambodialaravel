@@ -21,7 +21,7 @@ def need(ok,label):
 def out(s):print(s,flush=True)
 def main():
     os.umask(0o077)
-    need(os.geteuid()==0 and len(sys.argv)==4 and sys.argv[3]=="--deploy-only","AUTHORIZATION")
+    need(os.geteuid()==0 and len(sys.argv)==4 and sys.argv[3]=="--deploy-with-conditional-fpm-reload","AUTHORIZATION")
     original=pathlib.Path(sys.argv[1]);blobs=pathlib.Path(sys.argv[2])
     # The shell independently verifies this previously accepted helper before execution.
     import hashlib
@@ -147,14 +147,51 @@ echo json_encode(['gd'=>function_exists('imagewebp')&&function_exists('imagecrea
         if old[p] is not None:
             f=work/"original"/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(old[p])
     (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"baseline":BASE,"env_sha256":sha(env),"incremental":custom,"files":[{"path":p,"before":sha(old[p]) if old[p] is not None else None,"after":sha(stage[p]),"accepted_blob":pin,"uid":metadata[p].st_uid if metadata[p] else 0,"gid":metadata[p].st_gid if metadata[p] else 0,"mode":stat.S_IMODE(metadata[p].st_mode) if metadata[p] else 0o644} for p,_,pin in ROWS]},indent=2)+"\n")
-    def smoke(label,upgraded=False):
-        r=subprocess.run(["/usr/bin/curl","--silent","--show-error","--max-time","25","--proto","=https","--write-out","\n%{http_code}","https://bambodia.com/?ui01="+str(time.time_ns())],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=35)
+    hero_markers=[b'home-hero-background.css',b'data-hb-preset="champagne"',b'data-hb-preset="royal"']
+    legacy_markers=[b'marketplace-hero-scene',b'home-type-directory.css',b'hero-search',b'hero-links']
+    fpm_unit="bambodia-php-fpm.service"
+    def probe(label,local):
+        args=["/usr/bin/curl","--silent","--show-error","--max-time","10","--proto","=https","--noproxy","*","-H","Cache-Control: no-cache","-H","Pragma: no-cache","--write-out","\n%{http_code}"]
+        if local:args.extend(["--resolve","bambodia.com:443:127.0.0.1"])
+        args.append("https://bambodia.com/?ui01="+str(time.time_ns()))
+        r=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
         body,_,status=r.stdout.rpartition(b"\n")
-        need(r.returncode==0 and status==b"200",label+"_HTTP_SMOKE")
-        out(label+"_HTTP_STATUS=200")
-        if upgraded:
-            for token in [b'home-hero-background.css',b'data-hb-preset="champagne"',b'data-hb-preset="royal"',b'class="hero-search"',b'class="hero-links"']:
-                need(token in body,"UPGRADED_HOME_MARKER="+token.decode())
+        valid=r.returncode==0 and status==b"200"
+        count=sum(token in body for token in hero_markers)
+        legacy=all(token in body for token in legacy_markers)
+        out(label+"_HTTP_STATUS="+(status.decode() if re.fullmatch(rb"[0-9]{3}",status) else "UNAVAILABLE")+"; HERO_MARKERS="+str(count)+"/3; LEGACY_HERO="+("PASS" if legacy else "FAIL"))
+        return valid and legacy,count
+    def wait_for(label,local,upgraded,attempts):
+        for i in range(attempts):
+            valid,count=probe(label,local)
+            if valid and count==(3 if upgraded else 0):return True
+            if i+1<attempts:time.sleep(2)
+        return False
+    def reload_fpm(label,require_idle=True):
+        if require_idle:
+            current=json.loads(php(["-r",check],"BEFORE_FPM_RELOAD"))
+            need(current["busy"]==0 and current["direct"]==0,"ACTIVE_OR_IMMINENT_PUBLICATIONS")
+        need(m["command"](["systemctl","show","-p","CanReload","--value",fpm_unit],"FPM_RELOAD_CAPABILITY").strip()==b"yes","FPM_GRACEFUL_RELOAD_UNAVAILABLE")
+        # Only the dedicated, already verified Bambodia FPM unit. Never
+        # restart a service, modify ini, clear application caches, or reload nginx.
+        m["command"](["systemctl","reload",fpm_unit],label+"_FPM_RELOAD",60)
+        out(label+"_FPM_GRACEFUL_RELOAD=REQUEST_ACCEPTED")
+    def smoke(label,upgraded=False):
+        if not upgraded:
+            need(wait_for(label+"_ORIGIN",True,False,1),"BASELINE_ORIGIN")
+            need(wait_for(label+"_PUBLIC",False,False,1),"BASELINE_PUBLIC")
+            return
+        if not wait_for(label+"_ORIGIN",True,True,3):
+            # A successful old page is a reason to refresh FPM; a broken
+            # origin is not. No reload is attempted for an HTTP error.
+            valid,count=probe("ORIGIN_BEFORE_REFRESH",True)
+            need(valid and count<3,"ORIGIN_NOT_SAFE_TO_REFRESH")
+            reload_fpm("UPGRADED")
+            need(wait_for(label+"_ORIGIN_AFTER_REFRESH",True,True,5),"UPGRADED_ORIGIN_MARKERS")
+        else:
+            out("FPM_RELOAD_REQUIRED=NO")
+        need(wait_for(label+"_PUBLIC",False,True,3),"UPGRADED_PUBLIC_MARKERS")
+        out("UPGRADED_HERO_MARKERS=ORIGIN_AND_PUBLIC_PASS")
     def preserve(after):
         need(read(site/".env")==env,"ENV_DRIFT")
         need(all(read(site/p)==v for p,v in protected.items()),"PROTECTED_SOURCE_DRIFT")
@@ -212,6 +249,18 @@ echo json_encode(['gd'=>function_exists('imagewebp')&&function_exists('imagecrea
             except OSError:pass
         try:php(["artisan","view:clear","--no-interaction"],"ROLLBACK_VIEW_CLEAR")
         except BaseException:out("VIEW_RECOVERY_FAILED")
+        restored=sum((not os.path.lexists(site/p)) if old[p] is None else (os.path.lexists(site/p) and read(site/p)==old[p]) for p,_,_ in ROWS)
+        out("RECOVERY_FILES="+str(restored)+"/9"+("_PASS" if restored==9 else "_REVIEW_REQUIRED"))
+        if restored==9:
+            try:
+                if not wait_for("RECOVERY_ORIGIN",True,False,2):
+                    # Restored files must also be reflected in the FPM response.
+                    # The original state may still be cached after a failed install.
+                    reload_fpm("RECOVERY",require_idle=False)
+                    need(wait_for("RECOVERY_ORIGIN_AFTER_REFRESH",True,False,5),"RECOVERY_ORIGIN_MARKERS")
+                need(wait_for("RECOVERY_PUBLIC",False,False,3),"RECOVERY_PUBLIC_MARKERS")
+                out("RECOVERY_HTTP=PASS")
+            except BaseException:out("RECOVERY_HTTP=REVIEW_REQUIRED")
         out("SOURCE_RECOVERY_ATTEMPTED")
         raise
 if __name__=="__main__":
