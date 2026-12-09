@@ -18,8 +18,25 @@ try{
   for(const theme of ['light','dark']){
    await page.evaluate(t=>localStorage.setItem('bambodia-theme',t),theme);
    const manager=origin+'/dashboard/appearance/hero-background?theme='+theme;
+   await page.goto(origin+'/dashboard/appearance');
+   const row=page.locator('.data-table tbody tr[data-hb-appearance-row]');
+   assert.equal(await row.count(),1);
+   assert.equal(await row.locator('td').count(),4);
+   assert.equal(await page.locator('.data-table tbody tr').count(),6);
+   await row.getByRole('button',{name:'Actions for Homepage Hero Background'}).click();
+   await row.getByRole('link',{name:'Configure hero background'}).click();
+   await page.waitForURL('**/appearance/hero-background');
    await page.goto(manager);
+   assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
    const form=page.locator('[data-hb-form]'),preview=page.locator('[data-hb-preview]');
+   const layout=await page.evaluate(()=>{
+    const panel=document.querySelector('.hb-manager-grid'),select=document.querySelector('[data-hb-form] select[name=type]'),number=document.querySelector('[name=overlay_opacity]'),search=document.querySelector('[name=media_q]'),publication=document.querySelector('.hb-publication-body');
+    const styled=el=>{const s=getComputedStyle(el);return parseFloat(s.borderTopWidth)>=1&&parseFloat(s.borderTopLeftRadius)>=8&&el.getBoundingClientRect().height>=40&&s.backgroundColor!=='rgba(0, 0, 0, 0)'};
+    return {panel:parseFloat(getComputedStyle(panel).paddingLeft),publication:parseFloat(getComputedStyle(publication).paddingLeft),select:styled(select),number:styled(number),search:styled(search),overflow:document.querySelector('.hb-manager').scrollWidth>document.querySelector('.hb-manager').clientWidth+1};
+   });
+   assert.ok(layout.panel>=16&&layout.publication>=16);
+   assert.ok(layout.select&&layout.number&&layout.search);
+   assert.equal(layout.overflow,false);
    await form.locator('[name=type]').selectOption('preset');
    assert.equal(await form.locator('[name=preset] option').count(),8);
    for(const preset of ['champagne','royal','aurora','platinum','jade','rose','sky','sand']){

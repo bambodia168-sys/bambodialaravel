@@ -5,9 +5,6 @@
 <div class="eyebrow">{{ $group==='appearance'?'Front Customizer':'System Configuration' }}</div>
 <h1>{{ $group==='appearance'?'Appearance':'Basic Settings' }}</h1>
 <p>Each configuration below is connected to actual page rendering, locale selection or the public support contact. Changes are stored in the database.</p></div>
-@if($group === 'appearance')
-<section class="panel"><div class="panel-head"><div><h2>Homepage Hero Background</h2><p>Manage premium presets, colors and optimized images for light and dark mode.</p></div><a class="btn subtle" href="{{ route('dashboard.hero-background.index') }}">Configure hero background</a></div></section>
-@endif
 @if($group !== 'appearance' && auth()->user()->role === 'super_admin')
 <section class="panel">
   <div class="panel-head">
@@ -18,9 +15,29 @@
   </div>
 </section>
 @endif
-<section class="panel"><div class="panel-head"><h2>Configuration <span class="count">{{ count($definitions) }}</span></h2></div>
+<section class="panel"><div class="panel-head"><h2>Configuration <span class="count">{{ count($definitions) + ($group === 'appearance' ? 1 : 0) }}</span></h2></div>
 <div class="table-scroll"><table class="data-table">
 <thead><tr><th>Setting</th><th>Purpose</th><th>Current value</th><th>Action</th></tr></thead><tbody>
+@if($group === 'appearance')
+@php
+  $heroBackground = app(\App\Support\HomeHeroBackground::class);
+  $heroLiveLabels = [];
+  foreach (['light','dark'] as $heroTheme) {
+      $heroLive = $heroBackground->read($heroTheme,'live');
+      $heroLiveLabels[$heroTheme] = $heroLive['type'] === 'preset'
+          ? \App\Support\HomeHeroBackground::PRESETS[$heroLive['preset']][0]
+          : ucfirst($heroLive['type'] === 'image' ? 'WebP image' : $heroLive['type']);
+  }
+@endphp
+<tr data-hb-appearance-row>
+  <td><strong>Homepage Hero Background</strong></td>
+  <td>Manage premium presets, colors and optimized images independently for light and dark mode.</td>
+  <td><div class="settings-preview">Light: {{ $heroLiveLabels['light'] }}</div><div class="settings-preview">Dark: {{ $heroLiveLabels['dark'] }}</div></td>
+  <td><x-row-action-menu id="setting-hero-background" label="Homepage Hero Background">
+    <a href="{{ route('dashboard.hero-background.index') }}"><x-icon name="settings" size="16"/> Configure hero background</a>
+  </x-row-action-menu></td>
+</tr>
+@endif
 @foreach($definitions as $key=>$definition)
 @php
   $value=(string)($saved[$key]??$definition['default']);

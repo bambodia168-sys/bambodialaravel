@@ -34,8 +34,12 @@ final class HomeHeroBackgroundTest extends TestCase
         $hero=app(HomeHeroBackground::class);
         $this->assertCount(8,HomeHeroBackground::PRESETS);
         $this->get('/')->assertOk()->assertSee('data-hb-preset="champagne"',false)->assertSee('data-hb-preset="royal"',false);
-        $this->actingAs($this->user('admin'))->get('/dashboard/appearance')->assertOk()->assertSee('Homepage Hero Background');
-        $this->get(route('dashboard.hero-background.index'))->assertOk()->assertSee('Save draft')->assertSee('Go Live');
+        $this->actingAs($this->user('admin'))->get('/dashboard/appearance')->assertOk()->assertSee('Homepage Hero Background')
+            ->assertSee('data-hb-appearance-row',false)->assertSee('Light: Champagne Gold')->assertSee('Dark: Royal Blue &amp; Gold',false)
+            ->assertSee('Actions for Homepage Hero Background')->assertSee('Configure hero background');
+        $this->get(route('dashboard.hero-background.index'))->assertOk()->assertSee('Save draft')->assertSee('Go Live')
+            ->assertSee('home-hero-background-admin.css')->assertSee('class="settings-form hb-fields"',false)
+            ->assertSee('hb-panel-body',false);
         $this->save(['type'=>'gradient','color1'=>'#123456','color2'=>'#abcdef'])->assertRedirect();
         $revision=$hero->revision($hero->read('light','draft'));
         $this->get('/')->assertDontSee('#123456');
