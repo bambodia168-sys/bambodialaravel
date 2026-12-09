@@ -57,7 +57,47 @@ echo json_encode(['gd'=>function_exists('imagewebp')&&function_exists('imagecrea
         b=p.read_bytes()
         need(len(b)<=4*1024*1024 and blob(b)==pin,"BLOB_PIN="+pin)
         return b
+    def homepage_patch(base,candidate,live):
+        # Validate exact accepted additions against the pinned source before
+        # adapting only their insertion points to the locally customized file.
+        css=b"  <link rel=\"stylesheet\" href=\"{{ asset('css/home-hero-background.css') }}?v=1\">"
+        include=b"@include('home.hero-background')"
+        def insert(data):
+            need(b"home-hero-background.css" not in data and b"home.hero-background" not in data,"HOME_ALREADY_PATCHED")
+            # The local cache version and neighboring creator assets may differ.
+            # Match only the existing home directory stylesheet in page-styles.
+            push=re.compile(rb"(?m)^([ \t]*@push\('page-styles'\)[ \t]*)(\r?\n)")
+            blocks=list(push.finditer(data))
+            need(len(blocks)==1,"HOME_PAGE_STYLES_ANCHOR")
+            start=blocks[0].end()
+            end=re.search(rb"(?m)^[ \t]*@endpush[ \t]*(?:\r?\n|$)",data[start:])
+            need(end is not None,"HOME_PAGE_STYLES_END")
+            segment=data[start:start+end.start()]
+            pattern=rb"(?m)^[ \t]*<link[ \t]+rel=\"stylesheet\"[ \t]+href=\"\{\{[ \t]*asset\('css/home-type-directory\.css'\)[ \t]*\}\}(?:\?v=[A-Za-z0-9._-]+)?\"[ \t]*/?>[ \t]*(\r?\n)"
+            matches=list(re.finditer(pattern,segment))
+            need(len(matches)==1,"HOME_DIRECTORY_STYLESHEET_ANCHOR")
+            match=matches[0];pos=start+match.end()
+            line=css+match.group(1)
+            data=data[:pos]+line+data[pos:]
+            # The hero layer must be inside the existing unique hero scene,
+            # before the content section. Never alter the surrounding markup.
+            scenes=list(re.finditer(rb'(?m)^[ \t]*<div class="marketplace-hero-scene">[ \t]*(\r?\n)',data))
+            need(len(scenes)==1,"HOME_HERO_SCENE_ANCHOR")
+            scene=scenes[0];pos=scene.end()
+            need(re.match(rb'[ \t]*<section\b[^>\r\n]*\bmarketplace-home-hero\b[^>\r\n]*>',data[pos:]) is not None,"HOME_HERO_CONTENT_ANCHOR")
+            second=include+scene.group(1)
+            data=data[:pos]+second+data[pos:]
+            return data,line,second
+        pinned,_,_=insert(base)
+        need(pinned==candidate,"HOMEPAGE_ACCEPTED_DELTA_MISMATCH")
+        result,first,second=insert(live)
+        need(result.count(first)==1 and result.count(second)==1,"HOME_INSERTION_UNIQUENESS")
+        need(result.replace(first,b"",1).replace(second,b"",1)==live,"HOME_ROUNDTRIP")
+        out("HOME_INCREMENTAL_INSERTIONS=2/2_PASS")
+        return result
     def incremental(base,candidate,live,path):
+        if path=="resources/views/home.blade.php":
+            return homepage_patch(base,candidate,live)
         # All accepted edits to shared files are additive. Require the exact
         # unmodified adjacent baseline lines and apply each insertion once.
         b=base.splitlines(keepends=True);c=candidate.splitlines(keepends=True)
