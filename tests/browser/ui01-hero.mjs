@@ -24,7 +24,10 @@ try{
    assert.equal(await row.locator('td').count(),4);
    assert.equal(await page.locator('.data-table tbody tr').count(),6);
    await row.getByRole('button',{name:'Actions for Homepage Hero Background'}).click();
-   await row.getByRole('link',{name:'Configure hero background'}).click();
+   const action=row.getByRole('menuitem',{name:'Configure hero background'});
+   await action.waitFor({state:'visible'});
+   assert.equal(await action.getAttribute('href'),origin+'/dashboard/appearance/hero-background');
+   await action.click();
    await page.waitForURL('**/appearance/hero-background');
    await page.goto(manager);
    assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
