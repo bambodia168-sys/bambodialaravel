@@ -1,0 +1,7 @@
+# UI.01 — Homepage Hero Background Manager
+
+Admin Dashboard → Appearance → Homepage Hero Background. Independent light/dark draft and live records in existing site_settings; no migration. Eight theme-specific CSS presets, solid, gradient, image, desktop/mobile focal position, overlay and optional reduced-motion-aware animation. Default Champagne Gold/light and Royal Blue & Gold/dark. Save is private, reset is draft-only, Go Live requires explicit confirmation and the saved revision. Existing header/footer/home content and other features are not edited.
+
+Upload JPEG/PNG/WebP to existing Media Library, then select site-admin-owned pending/approved media; unrelated marketplace media and rejected media are excluded. Go Live converts sources to content-addressed private-local WebP snapshots, max 2560×1440 desktop or 1080×1350 mobile, each ≤300 KiB; invalid/oversize sources fail without replacing live settings. The selected live snapshot alone is served at the public hero route, never the original. Prior snapshots are retained for recovery (not publicly addressable when no longer selected); no automatic cleanup. Preview uses the original private source for responsive interaction before optimization. Theme-native readability layer is applied to custom backgrounds. Existing admin rights confirmation is explicit; no individual source review is modified.
+
+Targeted test workflow only; no deployment or merge.

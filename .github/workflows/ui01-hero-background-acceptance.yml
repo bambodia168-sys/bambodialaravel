@@ -1,0 +1,41 @@
+name: UI.01 Hero Background Targeted Acceptance
+on:
+  push:
+    branches: [feature/ui01-hero-background-manager-20261209]
+permissions:
+  contents: read
+jobs:
+  hero:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated test dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          npm install --ignore-scripts
+          npm run build
+          cp .env.example .env
+          php artisan key:generate
+      - name: Targeted acceptance
+        run: |
+          set -Eeuo pipefail
+          php -l app/Support/HomeHeroBackground.php
+          php -l app/Http/Controllers/Dashboard/HomeHeroBackgroundController.php
+          php -l routes/web.php
+          php -l tests/Feature/HomeHeroBackgroundTest.php
+          node --check public/js/home-hero-background.js
+          php artisan view:cache
+          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l >/dev/null
+          php artisan view:clear
+          php artisan test tests/Feature/HomeHeroBackgroundTest.php tests/Feature/SiteSettingsTest.php tests/Feature/PublicHomeHeroAuroraTest.php tests/Feature/HomepageConversionSectionsTest.php

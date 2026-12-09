@@ -1,0 +1,95 @@
+<?php
+namespace Tests\Feature;
+use App\Models\{User,MediaAsset};
+use App\Support\HomeHeroBackground;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+final class HomeHeroBackgroundTest extends TestCase
+{
+    use RefreshDatabase;
+    private function user(string $role): User
+    {
+        return User::create(['name'=>'Hero QA '.$role,'email'=>uniqid($role,true).'@example.test','password'=>'HeroQA123456!','role'=>$role]);
+    }
+    private function save(array $values,string $theme='light')
+    {
+        return $this->post(route('dashboard.hero-background.save',$theme),array_replace(app(HomeHeroBackground::class)->defaults($theme),$values,['animate'=>0]));
+    }
+    private function live(string $theme='light',?string $revision=null)
+    {
+        $hero=app(HomeHeroBackground::class);
+        return $this->post(route('dashboard.hero-background.publish',$theme),['confirm'=>1,'revision'=>$revision??$hero->revision($hero->read($theme,'draft'))]);
+    }
+    private function asset(User $owner,string $status='pending',string $disk='local'): MediaAsset
+    {
+        $image=imagecreatetruecolor(800,450);imagefill($image,0,0,imagecolorallocate($image,36,90,140));
+        ob_start();imagepng($image);$bytes=ob_get_clean();imagedestroy($image);
+        $path='hero-test/'.uniqid().'.png';Storage::disk($disk)->put($path,$bytes);
+        return MediaAsset::create(['user_id'=>$owner->id,'original_name'=>'Hero image.png','storage_path'=>$path,'storage_disk'=>$disk,'mime_type'=>'image/png','bytes'=>strlen($bytes),'width'=>800,'height'=>450,'alt_text'=>'Hero fixture','rights_basis'=>'owned','rights_holder'=>'QA','review_status'=>$status]);
+    }
+    public function test_defaults_draft_publish_reset_and_theme_independence(): void
+    {
+        $hero=app(HomeHeroBackground::class);
+        $this->assertCount(8,HomeHeroBackground::PRESETS);
+        $this->get('/')->assertOk()->assertSee('data-hb-preset="champagne"',false)->assertSee('data-hb-preset="royal"',false);
+        $this->actingAs($this->user('admin'))->get('/dashboard/appearance')->assertOk()->assertSee('Homepage Hero Background');
+        $this->get(route('dashboard.hero-background.index'))->assertOk()->assertSee('Save draft')->assertSee('Go Live');
+        $this->save(['type'=>'gradient','color1'=>'#123456','color2'=>'#abcdef'])->assertRedirect();
+        $revision=$hero->revision($hero->read('light','draft'));
+        $this->get('/')->assertDontSee('#123456');
+        $this->save(['type'=>'solid','color1'=>'#334455'])->assertRedirect();
+        $this->live('light',$revision)->assertStatus(409);
+        $this->live()->assertRedirect();
+        $this->get('/')->assertSee('linear-gradient(#334455,#334455)',false)->assertSee('data-hb-preset="royal"',false);
+        $this->assertSame('royal',$hero->read('dark','live')['preset']);
+        $this->post(route('dashboard.hero-background.reset','light'))->assertRedirect();
+        $this->assertSame('champagne',$hero->read('light','draft')['preset']);
+        $this->assertSame('solid',$hero->read('light','live')['type']);
+        $this->live()->assertRedirect();
+        $this->assertSame('preset',$hero->read('light','live')['type']);
+    }
+    public function test_webp_snapshots_are_live_only_and_originals_stay_private(): void
+    {
+        Storage::fake('local');Storage::fake('r2');
+        $admin=$this->user('admin');$seller=$this->user('freelancer');
+        $desktop=$this->asset($admin,'pending','r2');$mobile=$this->asset($admin);
+        $private=$this->asset($seller);$rejected=$this->asset($admin,'rejected');
+        $this->actingAs($admin);
+        $this->save(['type'=>'image','desktop_id'=>$private->id])->assertSessionHasErrors('desktop_id');
+        $this->save(['type'=>'image','desktop_id'=>$rejected->id])->assertSessionHasErrors('desktop_id');
+        $this->save(['type'=>'image','desktop_id'=>$desktop->id,'mobile_id'=>$mobile->id,'mobile_position'=>'top'])->assertRedirect();
+        $hero=app(HomeHeroBackground::class);
+        $this->assertNull($hero->imageUrl($hero->read('light','live'),'light','desktop'));
+        $this->live()->assertRedirect();
+        $data=$hero->read('light','live');
+        $this->assertSame('image',$data['type']);$this->assertSame('top',$data['mobile_position']);
+        foreach(['desktop','mobile'] as $device){
+            $hash=$data[$device.'_hash'];$bytes=Storage::disk('local')->get($hero->snapshotPath($hash));
+            $this->assertSame($hash,hash('sha256',$bytes));
+            $this->assertSame('image/webp',getimagesizefromstring($bytes)['mime']);
+            $this->assertLessThanOrEqual(300*1024,strlen($bytes));
+        }
+        $url=$hero->imageUrl($data,'light','desktop');
+        auth()->logout();
+        $this->get($url)->assertOk()->assertHeader('Content-Type','image/webp')->assertHeader('X-Content-Type-Options','nosniff');
+        $this->get($desktop->previewUrl())->assertNotFound();
+        $this->get($private->previewUrl())->assertNotFound();
+        $this->get(str_replace('/light/','/dark/',$url))->assertNotFound();
+        $this->actingAs($admin)->post(route('dashboard.hero-background.reset','light'))->assertRedirect();
+        $this->live()->assertRedirect();
+        auth()->logout();$this->get($url)->assertNotFound();
+        $this->assertSame('pending',$desktop->fresh()->review_status);
+    }
+    public function test_permissions_and_css_input_validation(): void
+    {
+        $this->actingAs($this->user('customer'))->get(route('dashboard.hero-background.index'))->assertForbidden();
+        $this->save(['type'=>'solid'])->assertForbidden();
+        $this->actingAs($this->user('admin'));
+        $this->save(['type'=>'solid','color1'=>'#fff;url(https://example.test/x)'])->assertSessionHasErrors('color1');
+        $this->save(['type'=>'image','desktop_position'=>'url(x)'])->assertSessionHasErrors('desktop_position');
+        $this->save(['type'=>'preset','preset'=>'unknown'])->assertSessionHasErrors('preset');
+        $this->post(route('dashboard.hero-background.publish','light'),['revision'=>str_repeat('0',64)])->assertSessionHasErrors('confirm');
+    }
+}

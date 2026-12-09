@@ -5,6 +5,9 @@
 <div class="eyebrow">{{ $group==='appearance'?'Front Customizer':'System Configuration' }}</div>
 <h1>{{ $group==='appearance'?'Appearance':'Basic Settings' }}</h1>
 <p>Each configuration below is connected to actual page rendering, locale selection or the public support contact. Changes are stored in the database.</p></div>
+@if($group === 'appearance')
+<section class="panel"><div class="panel-head"><div><h2>Homepage Hero Background</h2><p>Manage premium presets, colors and optimized images for light and dark mode.</p></div><a class="btn subtle" href="{{ route('dashboard.hero-background.index') }}">Configure hero background</a></div></section>
+@endif
 @if($group !== 'appearance' && auth()->user()->role === 'super_admin')
 <section class="panel">
   <div class="panel-head">

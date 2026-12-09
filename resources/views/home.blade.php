@@ -2,11 +2,13 @@
 @section('title','Home')
 @push('page-styles')
   <link rel="stylesheet" href="{{ asset('css/home-type-directory.css') }}?v=2">
+  <link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=1">
   <link rel="stylesheet" href="{{ asset('css/public-creator-cards.css') }}?v=5">
   <script defer src="{{ asset('js/public-creator-cards.js') }}?v=2"></script>
 @endpush
 @section('content')
 <div class="marketplace-hero-scene">
+@include('home.hero-background')
 <section class="hero container marketplace-home-hero">
   <div class="eyebrow">{{ \App\Models\SiteSetting::setting('appearance.hero_eyebrow') }}</div>
   <h1>{{ app()->getLocale()==='en' ? \App\Models\SiteSetting::setting('appearance.hero_title_en') : __('ui.hero_title') }}</h1>
