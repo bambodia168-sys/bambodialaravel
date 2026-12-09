@@ -34,10 +34,36 @@ class ProviderPublisher
         if(!is_file($file)||filesize($file)!==(int)$attachment->bytes||filesize($file)>5*1024*1024||!hash_equals($attachment->sha256,hash_file('sha256',$file)))throw new RuntimeException('Media integrity rejected.');
         return $file;
     }
-    public function publish(SocialMediaPost $post,SocialMediaPage $page): array
+    public function publish(SocialMediaPost $post,SocialMediaPage $page,?SocialMediaPublication $publication=null): array
     {
         if(!config('social_media.enabled')||!config('social_media.live_publishing_enabled'))throw new RuntimeException('Live publishing disabled.');
         $items=$post->attachments()->orderBy('position')->get();
+        if($page->provider===SocialMediaPage::TELEGRAM_PROVIDER){
+            $telegram=app(TelegramListingPublisher::class);
+            if(!$telegram->composerAvailable()||$page->provider_page_id!==$telegram->chatId()||app(PublicationBatch::class)->telegramRejection($post,'now',($publication?->processing_state['telegram_format']??null)==='separate')!==null)return ['status'=>'failed','code'=>'telegram_publication_unavailable'];
+            $photo=null;
+            if($items->isNotEmpty()){
+                try{
+                    $item=$items->first();$file=$this->file($item);$bytes=file_get_contents($file);
+                    $info=is_string($bytes)?@getimagesizefromstring($bytes):false;
+                    if(!is_string($bytes)||strlen($bytes)!==(int)$item->bytes||!hash_equals($item->sha256,hash('sha256',$bytes))||!$info||$info['mime']!==$item->mime||min($info[0],$info[1])<1||$info[0]+$info[1]>10000||max($info[0],$info[1])/min($info[0],$info[1])>20)throw new RuntimeException('Media integrity rejected.');
+                    $photo=['bytes'=>$bytes,'mime'=>$item->mime,'filename'=>$item->mime==='image/png'?'post.png':'post.jpg'];
+                }catch(\Throwable){return ['status'=>'failed','code'=>'telegram_media_integrity_rejected'];}
+            }
+            if(!$telegram->verifyDestination())return ['status'=>'failed','code'=>'telegram_destination_rejected'];
+            if(($publication?->processing_state['telegram_format']??null)==='separate'){
+                if($photo===null||$publication->status!=='publishing')return ['status'=>'failed','code'=>'telegram_separate_unavailable'];
+                return $telegram->sendSeparate($post->publishingBody(),$photo,function(string $photoId)use($publication){
+                    return \Illuminate\Support\Facades\DB::transaction(function()use($publication,$photoId){
+                        $locked=SocialMediaPublication::whereKey($publication->id)->lockForUpdate()->first();
+                        if(!$locked||$locked->status!=='publishing'||!hash_equals($locked->approval_hash,$publication->approval_hash)||($locked->processing_state['telegram_format']??null)!=='separate'||isset($locked->processing_state['photo_id']))return false;
+                        return $locked->update(['processing_state'=>['telegram_format'=>'separate','photo_id'=>$photoId]]);
+                    });
+                });
+            }
+            $id=$telegram->sendComposer($post->publishingBody(),$photo);
+            return $id===null?['status'=>'unconfirmed','code'=>'telegram_delivery_unconfirmed']:['status'=>'published','id'=>$id,'code'=>'provider_acknowledged'];
+        }
         if($page->provider===SocialMediaPage::MEMBER_PROVIDER){
             if(config('social_media.linkedin_member_publishing_enabled')!==true||$items->count()>1||$items->contains('mime','video/mp4'))return ['status'=>'failed','code'=>'member_publication_unavailable'];
             $photo=null;

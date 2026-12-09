@@ -1,7 +1,7 @@
 <?php
 namespace App\Support\SocialMedia;
 
-use App\Models\{MarketplaceJob,MarketplaceListing};
+use App\Models\{MarketplaceJob,MarketplaceListing,MediaAsset};
 use App\Support\PreviewContentReview;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -74,7 +74,7 @@ final class ListingContent
             'job'=>'View the job details on Bambodia:',
         };
         $parts=[Str::limit($title,300,'…'),$category.' | Bambodia Marketplace'];
-        if($description!=='')$parts[]=Str::limit($description,900,'…');
+        if($description!=='')$parts[]=ListingPostText::excerpt($description,1800);
         $parts[]=$action."\n".$url;
         $parts[]='#Bambodia';
         return implode("\n\n",$parts);
@@ -84,12 +84,41 @@ final class ListingContent
         $type=$model instanceof MarketplaceJob?'job':$model->type;
         $title=trim(strip_tags($model->title));
         $url=$model->publicUrl();
-        $details=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags((string)$model->description),ENT_QUOTES|ENT_HTML5,'UTF-8'))??'');
-        $description=Str::limit($details,400,'…');
+        $details=ListingPostText::description($model->description_html,(string)$model->description);
+        $description=ListingPostText::excerpt($details,400);
         $body=$this->postBody($type,$title,$details,$url);
-        $asset=$model->featuredAsset;
-        if(!$asset?->isApproved()||!in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true))$asset=$model instanceof MarketplaceListing?$model->coverAsset:null;
-        $image=$asset?->isApproved()&&in_array($asset->mime_type,['image/jpeg','image/png','image/webp'],true)?$asset->previewUrl():null;
-        return ['type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+        $candidates=$this->imageCandidates($model);
+        $asset=$candidates->first(fn($asset)=>$this->eligibleLinkedMedia($model,$asset));
+        $mediaStatus=$asset?'approved':($candidates->isNotEmpty()?'restricted':'missing');
+        $image=$asset?->previewUrl();
+        $featured=$model->featuredAsset;
+        $video=$featured&&$this->eligibleLinkedMedia($model,$featured)&&in_array($featured->mime_type,['video/mp4','video/webm'],true)?$featured->previewUrl():null;
+        $color=$model->featured_kind==='color'&&preg_match('/^#[a-f0-9]{6}$/iD',(string)$model->featured_color)?$model->featured_color:null;
+        $youtube=$model->featured_kind==='youtube'&&preg_match('/^[A-Za-z0-9_-]{11}$/D',(string)$model->featured_youtube_id)?$model->featured_youtube_id:null;
+        $mediaKey=$asset?$type.':'.$model->public_id.':'.$asset->id.':'.hash('sha256',json_encode([$asset->updated_at?->format('Y-m-d H:i:s.u'),$asset->storage_disk,$asset->storage_path,$asset->mime_type,$asset->bytes,$asset->review_status],JSON_THROW_ON_ERROR)):null;
+        $composerBody=$asset?app(TelegramListingMedia::class)->caption(['title'=>$title,'type_label'=>self::TYPES[$type],'description'=>$details],$url):$body;
+        return ['media_status'=>$mediaStatus,'post_description'=>$details,'composer_media_key'=>$mediaKey,'composer_body'=>$composerBody,'type'=>$type,'type_label'=>self::TYPES[$type],'public_id'=>(string)$model->public_id,'title'=>$title,'description'=>$description,'url'=>$url,'body'=>$body,'image'=>$image,'image_asset_id'=>$asset?->id,'image_revision'=>$asset?->updated_at?->format('Y-m-d H:i:s.u'),'video'=>$video,'color'=>$color,'youtube'=>$youtube,'compose_url'=>route('dashboard.social-media.create',['listing_type'=>$type,'listing_id'=>$model->public_id])];
+    }
+
+    // A public listing is the approval boundary. A pending legacy asset review
+    // is not a second gate. Only linked, owner-matching media is eligible.
+    // Preserve an explicit rejection rather than silently override it.
+    private function eligibleLinkedMedia(MarketplaceListing|MarketplaceJob $model,MediaAsset $asset): bool
+    {
+        $owner=$model instanceof MarketplaceJob?$model->client_id:$model->user_id;
+        return (int)$owner>0 && (int)$asset->user_id===(int)$owner
+            && in_array($asset->review_status,['pending','approved'],true);
+    }
+
+    private function imageCandidates(MarketplaceListing|MarketplaceJob $model): \Illuminate\Support\Collection
+    {
+        $eligible=fn($asset)=>$asset && in_array($asset->mime_type,['image/jpeg','image/png','image/webp','image/gif'],true);
+        $candidates=collect([$model->featuredAsset,$model instanceof MarketplaceListing?$model->coverAsset:null])->filter($eligible);
+        $ids=array_slice(array_values(array_filter((array)$model->gallery_media_ids,fn($id)=>is_int($id)||ctype_digit((string)$id))),0,30);
+        if($ids){
+            $assets=MediaAsset::whereIn('id',$ids)->whereIn('mime_type',['image/jpeg','image/png','image/webp','image/gif'])->get()->keyBy('id');
+            foreach($ids as $id)if($assets->has($id))$candidates->push($assets->get($id));
+        }
+        return $candidates->unique('id')->values();
     }
 }

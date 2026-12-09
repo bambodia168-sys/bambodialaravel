@@ -38,6 +38,18 @@
  @endif
 </article>
 @endforeach
+@if(config('telegram_listings.composer_enabled'))
+<article class="smm-connection-card">
+<h3 class="smm-provider"><x-social-provider-icon provider="telegram"/> Telegram Group</h3>
+<p><a href="https://t.me/bambodia" target="_blank" rel="noopener noreferrer">Bambodia · @bambodia</a></p>
+<p class="text-muted">Uses the existing server-configured bot. Text or one photo, Publish now only. No new token is needed.</p>
+@if($canPublish && app(\App\Support\SocialMedia\TelegramListingPublisher::class)->composerAvailable())
+<form class="smm-form" method="post" action="{{ route('dashboard.social-media.connect-telegram') }}">@csrf
+<label for="telegram-password">Confirm your password</label><input id="telegram-password" type="password" name="password" autocomplete="current-password" required>
+<button type="submit" class="btn primary">Connect Telegram Group</button></form>
+@endif
+</article>
+@endif
 <article class="smm-connection-card">
  <h3 class="smm-provider"><x-social-provider-icon provider="facebook"/> Facebook Profile</h3>
  <p class="text-muted">Manual sharing only. Automatic personal-profile publishing is not supported by the Pages API.</p>
@@ -45,7 +57,8 @@
 </div>
 <div class="table-scroll"><table class="data-table"><thead><tr><th>Platform</th><th>Page</th><th>Status</th><th>Expiration (Cambodia)</th><th>Action</th></tr></thead><tbody>
 @forelse($pages as $page)<tr><td><span class="smm-provider"><x-social-provider-icon :provider="$page->iconProvider()"/> {{ $page->providerLabel() }}</span></td><td>{{ $page->name }}</td><td>{{ $page->disconnected_at ? 'Disconnected' : ($page->expires_at?->isPast() ? 'Expired' : ($page->verified_at ? 'Connected' : 'Unverified')) }}</td><td>{{ $page->expires_at?->timezone('Asia/Phnom_Penh')->format('d M Y H:i') ?? ($page->provider==='facebook'&&$page->token_expiry_verified&&!$page->disconnected_at?'No fixed expiration (verified)':'Not verified') }}</td><td>
-@if($canPublish && (config('social_media.oauth_enabled') || !$page->disconnected_at))
+@if($page->provider==='telegram')<small class="text-muted">Managed using the Telegram Group connection above.</small>
+@elseif($canPublish && (config('social_media.oauth_enabled') || !$page->disconnected_at))
 <button type="button" class="smm-account-trigger" id="smm-actions-trigger-{{ $page->id }}" popovertarget="smm-actions-{{ $page->id }}" aria-label="Actions for {{ $page->name }}" title="Account actions"><x-icon name="more-vertical" size="20"/></button>
 <div popover="auto" class="smm-account-popover" id="smm-actions-{{ $page->id }}" data-smm-account-popover aria-labelledby="smm-actions-trigger-{{ $page->id }}">
     <span class="smm-account-popover-label">Account actions</span>
