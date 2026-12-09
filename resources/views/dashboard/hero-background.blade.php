@@ -49,7 +49,7 @@
 <form method="post" class="hb-fields" data-hb-publish action="{{ route('dashboard.hero-background.publish',$theme) }}">@csrf
 <input type="hidden" name="revision" value="{{ $hero->revision($draft) }}">
 <label class="hb-check"><input type="checkbox" name="confirm" value="1" required> I reviewed the saved background and confirm its public use, including image rights.</label>
-<div class="hb-actions"><button class="btn primary" type="submit" data-hb-go-live @disabled(!\App\Models\SiteSetting::query()->whereKey($hero->key($theme,'draft'))->exists())>Go Live</button><a class="btn subtle" href="{{ url('/') }}" target="_blank" rel="noopener">View homepage</a></div>
+<div class="hb-actions"><button class="btn primary" type="submit" data-hb-go-live @disabled($errors->any() || !\App\Models\SiteSetting::query()->whereKey($hero->key($theme,'draft'))->exists())>Go Live</button><a class="btn subtle" href="{{ url('/') }}" target="_blank" rel="noopener">View homepage</a></div>
 </form>
 <form method="post" action="{{ route('dashboard.hero-background.reset',$theme) }}" style="margin-top:12px">@csrf<button class="btn subtle" type="submit">Reset draft to default</button></form>
 <p class="hb-manager-note">Reset changes only the draft. The public background changes only when Go Live succeeds.</p>
