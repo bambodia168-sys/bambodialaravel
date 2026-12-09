@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""UI.01 accepted nine-file deployment. No migration, settings or provider writes."""
+import fcntl, json, os, pathlib, re, runpy, stat, subprocess, sys, tempfile, time, difflib
+CANDIDATE="58cce4fdc57b53792b034cdf974739aebc284066"
+BASE="1524a045ffd8351d49afeb58ec0b89fbc490470a"
+ORIGINAL_PIN="efc88b15353170cf5322c20a40ac5606e5408742"
+ROWS=[
+("app/Support/HomeHeroBackground.php",None,"a0d921cd66d2325205b896d6abd6ffafda8d49fb"),
+("app/Http/Controllers/Dashboard/HomeHeroBackgroundController.php",None,"397d10af09d3bbe452672f0c1d4ec04fbd1e5e6e"),
+("public/css/home-hero-background.css",None,"d5335b3aedcfbd8573d773a31d34ceee876309d5"),
+("public/js/home-hero-background.js",None,"77008d1aa6b2f0b6aaa8a3830a02383bad981118"),
+("resources/views/dashboard/hero-background.blade.php",None,"caa248adb766a5862f6f277de9b855975a4c658a"),
+("resources/views/home/hero-background.blade.php",None,"b18e153f78275edd37756a440e27554a96a66490"),
+("resources/views/dashboard/site-settings.blade.php","b0f05af59561eceae7d33fbc1ce3ec551784f4cf","e81807b5b593ec6da3fe5ecd662fefbb201d7f56"),
+("routes/web.php","42dee5dff63c367321a16d42980db1e7366caa06","75adff83b57b353a789c478a47cc7afbeafd9c05"),
+("resources/views/home.blade.php","4bcffa99a69983c40314ad0569f2072141138c44","f022f7c42e72fca03da899f5772bf2fc33021ae8"),
+]
+class Block(Exception):pass
+def need(ok,label):
+    if not ok:raise Block(label)
+def out(s):print(s,flush=True)
+def main():
+    os.umask(0o077)
+    need(os.geteuid()==0 and len(sys.argv)==4 and sys.argv[3]=="--deploy-only","AUTHORIZATION")
+    original=pathlib.Path(sys.argv[1]);blobs=pathlib.Path(sys.argv[2])
+    # The shell independently verifies this previously accepted helper before execution.
+    import hashlib
+    def blob(b):return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()
+    need(blob(original.read_bytes())==ORIGINAL_PIN,"SUPPORT_OPERATOR_PIN")
+    m=runpy.run_path(str(original))
+    site=m["SITE"];read=m["read"];meta=m["meta"];write=m["write"];sha=m["sha"]
+    lock=os.open("/var/lock/bambodia-phase5c4c3.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    m["runtime"].__globals__["KEYS"]=m["KEYS"]+("TELEGRAM_COMPOSER_ENABLED",)
+    m["runtime"]()
+    before=m["state"]()
+    need(before["url"].rstrip("/")=="https://bambodia.com" and before["debug"] is False and before["mcp"] is True,"PRODUCTION_STATE")
+    need(before["preview"] is True and before["publish"] is True and before["token_configured"] is True,"TELEGRAM_BASELINE")
+    php=m["php"]
+    check=r"""
+require 'vendor/autoload.php';
+$a=require 'bootstrap/app.php';
+$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$db=\Illuminate\Support\Facades\DB::class;
+echo json_encode(['gd'=>function_exists('imagewebp')&&function_exists('imagecreatefromstring')&&(gd_info()['WebP Support']??false),'storage'=>is_writable(\Illuminate\Support\Facades\Storage::disk('local')->path('')),'composer'=>config('telegram_listings.composer_enabled',false),'settings'=>$db::table('site_settings')->where('key','like','appearance.hero_background.%')->count(),'busy'=>$db::table('social_media_publications')->where(function($q){$q->whereIn('status',['publishing','processing'])->orWhere(function($q){$q->where('status','scheduled')->where('scheduled_at','<=',now()->addMinutes(3));});})->count(),'direct'=>$db::table('telegram_listing_publications')->where('status','sending')->count()],JSON_THROW_ON_ERROR);
+"""
+    first=json.loads(php(["-r",check],"READ_ONLY_PREFLIGHT"))
+    need(first["gd"] and first["storage"] and first["composer"] and first["settings"]==0,"WEBP_STORAGE_OR_EXISTING_HERO_SETTINGS")
+    need(first["busy"]==0 and first["direct"]==0,"ACTIVE_OR_IMMINENT_PUBLICATIONS")
+    env=read(site/".env")
+    protected_paths=set(m["PROTECTED"])-{p for p,_,_ in ROWS}
+    protected_paths.update(["routes/social-media.php","public/css/footer-two-tone-themes.css","public/js/social-media-composer.js","resources/views/dashboard/social-media/form.blade.php","resources/views/dashboard/social-media/styles.blade.php"])
+    protected={p:read(site/p) for p in sorted(protected_paths)}
+    def load(pin):
+        p=blobs/pin
+        need(p.is_file() and not p.is_symlink(),"STAGED_BLOB_MISSING="+pin)
+        b=p.read_bytes()
+        need(len(b)<=4*1024*1024 and blob(b)==pin,"BLOB_PIN="+pin)
+        return b
+    def incremental(base,candidate,live,path):
+        # All accepted edits to shared files are additive. Require the exact
+        # unmodified adjacent baseline lines and apply each insertion once.
+        b=base.splitlines(keepends=True);c=candidate.splitlines(keepends=True)
+        edits=[]
+        for tag,i,j,k,l in difflib.SequenceMatcher(None,b,c,autojunk=False).get_opcodes():
+            if tag=="equal":continue
+            need(tag=="insert" and i==j and i>0 and i<len(b),"NON_ADDITIVE_PATCH="+path)
+            old=b"".join(b[max(0,i-2):i+2])
+            new=b"".join(b[max(0,i-2):i])+b"".join(c[k:l])+b"".join(b[i:i+2])
+            edits.append((old,new))
+        need(bool(edits),"EMPTY_PATCH="+path)
+        result=live
+        for old,new in edits:
+            need(result.count(old)==1 and new not in result,"LOCAL_CONTEXT_MISMATCH="+path)
+            result=result.replace(old,new,1)
+        # Exact round trip proves all bytes outside the insertions are preserved.
+        reverse=result
+        for old,new in reversed(edits):
+            need(reverse.count(new)==1,"PATCH_ROUNDTRIP="+path)
+            reverse=reverse.replace(new,old,1)
+        need(reverse==live,"LOCAL_CUSTOMIZATIONS_NOT_PRESERVED="+path)
+        return result
+    stage={};old={};metadata={};custom=[]
+    newdir=site/"resources/views/home"
+    for p,base,pin in ROWS:
+        dest=site/p
+        if dest.parent==newdir and not os.path.lexists(newdir):m["safe_dir"](newdir.parent)
+        else:m["safe_dir"](dest.parent)
+        accepted=load(pin)
+        if base:
+            old[p]=read(dest);metadata[p]=meta(dest)
+            b=load(base)
+            if blob(old[p])==base:stage[p]=accepted
+            else:
+                stage[p]=incremental(b,accepted,old[p],p);custom.append(p)
+        else:
+            need(not os.path.lexists(dest),"NEW_PATH_EXISTS="+p)
+            old[p]=None;metadata[p]=None;stage[p]=accepted
+    out("RUNTIME_BASELINE=PASS; CANDIDATE_FILES=9/9_PASS; GD_WEBP_AND_STORAGE=PASS")
+    out("LOCAL_CUSTOMIZATIONS_INCREMENTALLY_PRESERVED="+str(len(custom)))
+    out("ACTIVE_OR_IMMINENT_PUBLICATIONS=NONE")
+    work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-ui01-",dir="/var/backups"))
+    out("RECOVERY="+str(work))
+    for p,_,_ in ROWS:
+        f=work/"candidate"/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(stage[p])
+        if p.endswith(".php") and not p.endswith(".blade.php"):m["command"]([m["PHP"],"-n","-l",str(f)],"PHP_LINT="+p)
+        if old[p] is not None:
+            f=work/"original"/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(old[p])
+    (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"baseline":BASE,"env_sha256":sha(env),"incremental":custom,"files":[{"path":p,"before":sha(old[p]) if old[p] is not None else None,"after":sha(stage[p]),"accepted_blob":pin,"uid":metadata[p].st_uid if metadata[p] else 0,"gid":metadata[p].st_gid if metadata[p] else 0,"mode":stat.S_IMODE(metadata[p].st_mode) if metadata[p] else 0o644} for p,_,pin in ROWS]},indent=2)+"\n")
+    def smoke(label,upgraded=False):
+        r=subprocess.run(["/usr/bin/curl","--silent","--show-error","--max-time","25","--proto","=https","--write-out","\n%{http_code}","https://bambodia.com/?ui01="+str(time.time_ns())],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=35)
+        body,_,status=r.stdout.rpartition(b"\n")
+        need(r.returncode==0 and status==b"200",label+"_HTTP_SMOKE")
+        out(label+"_HTTP_STATUS=200")
+        if upgraded:
+            for token in [b'home-hero-background.css',b'data-hb-preset="champagne"',b'data-hb-preset="royal"',b'class="hero-search"',b'class="hero-links"']:
+                need(token in body,"UPGRADED_HOME_MARKER="+token.decode())
+    def preserve(after):
+        need(read(site/".env")==env,"ENV_DRIFT")
+        need(all(read(site/p)==v for p,v in protected.items()),"PROTECTED_SOURCE_DRIFT")
+        for k in before:
+            if k not in ("routes","rows"):need(before[k]==after[k],"RUNTIME_DRIFT="+k)
+        need(set(before["routes"])<=set(after["routes"]),"LEGACY_ROUTE_DRIFT")
+    smoke("BASELINE");preserve(m["state"]())
+    installed=[];made_dir=False
+    try:
+        for p,_,_ in ROWS:
+            dest=site/p
+            need(read(dest)==old[p] if old[p] is not None else not os.path.lexists(dest),"SOURCE_DRIFT="+p)
+        if not os.path.lexists(newdir):
+            newdir.mkdir(mode=0o755);os.chmod(newdir,0o755);made_dir=True
+        for p,_,_ in ROWS:
+            installed.append(p);write(site/p,stage[p],metadata[p])
+            m["command"](["runuser","-u",m["ACTOR"],"--","test","-r",str(site/p)],"RUNTIME_READ="+p)
+        php(["artisan","view:clear","--no-interaction"],"VIEW_CLEAR")
+        after=m["state"]();preserve(after)
+        expected={"home.hero.background","dashboard.hero-background.index","dashboard.hero-background.save","dashboard.hero-background.publish","dashboard.hero-background.reset"}
+        seen=set()
+        for item in set(after["routes"])-set(before["routes"]):
+            methods,uri,name,action,middleware=json.loads(item)
+            normalized=re.sub(r"^localized\.[^.]+\.", "",name or "")
+            need(normalized in expected and "HomeHeroBackgroundController@" in action,"UNEXPECTED_ROUTE")
+            if normalized.startswith("dashboard."):
+                need("auth" in middleware and "role:super_admin,admin" in middleware,"ADMIN_ROUTE_GUARD")
+            seen.add(normalized)
+        need(seen==expected,"NEW_ROUTE_REGISTRATION")
+        out("LEGACY_ROUTES_PRESERVED=PASS; HERO_ROUTE_NAMES=5/5_PASS")
+        smoke("UPGRADED",True)
+        need(all(read(site/p)==stage[p] for p,_,_ in ROWS),"FINAL_FINGERPRINT")
+        last=json.loads(php(["-r",check],"FINAL_READ_ONLY_PREFLIGHT"))
+        need(last["settings"]==0 and last["gd"] and last["composer"],"HERO_SETTINGS_OR_RUNTIME_DRIFT")
+        preserve(m["state"]())
+        (work/"accepted.json").write_text(json.dumps({"status":"PASS","candidate":CANDIDATE,"files":9,"migrations":0,"provider_requests":0,"incremental":custom},indent=2)+"\n")
+        out("PRODUCTION_FILES=9/9_PASS")
+        out("EXISTING_ROUTES_FLAGS_AND_PROTECTED_SOURCE=PRESERVED")
+        out("HERO_DEFAULTS=CHAMPAGNE_LIGHT_ROYAL_DARK")
+        out("ENV_CHANGES=NONE; DATABASE_MIGRATIONS=NONE; PROVIDER_REQUESTS=NONE")
+        out("UI01_DEPLOYMENT=PASS")
+    except BaseException:
+        for p in reversed(installed):
+            try:
+                dest=site/p
+                if not os.path.lexists(dest):continue
+                if read(dest)!=stage[p]:
+                    if read(dest)!=old[p]:out("SOURCE_DRIFT_MANUAL_REVIEW="+p)
+                    continue
+                if old[p] is None:dest.unlink();m["syncdir"](dest.parent)
+                else:write(dest,old[p],metadata[p])
+            except BaseException:out("SOURCE_RECOVERY_FAILED="+p)
+        if made_dir:
+            try:newdir.rmdir()
+            except OSError:pass
+        try:php(["artisan","view:clear","--no-interaction"],"ROLLBACK_VIEW_CLEAR")
+        except BaseException:out("VIEW_RECOVERY_FAILED")
+        out("SOURCE_RECOVERY_ATTEMPTED")
+        raise
+if __name__=="__main__":
+    try:main()
+    except Block as e:out("UI01_BLOCKED="+str(e));sys.exit(1)
+    except Exception as e:out("UI01_BLOCKED="+type(e).__name__+":"+str(e) if isinstance(e,RuntimeError) else "UI01_BLOCKED="+type(e).__name__);sys.exit(1)
