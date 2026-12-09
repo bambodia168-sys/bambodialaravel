@@ -30,6 +30,10 @@ try{
    await page.evaluate(t=>localStorage.setItem('bambodia-theme',t),theme);
    await page.goto(origin+'/dashboard/social-media/create');
    assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+   assert.equal(await page.locator('.smm-toolbar button').count(),16);
+   assert.equal(await page.locator('.smm-toolbar button:has(svg)').count(),16);
+   assert.equal(await page.locator('.smm-toolbar button').evaluateAll(buttons=>buttons.every(b=>b.textContent.trim()===''&&b.getAttribute('aria-label')&&getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)')),true);
+   assert.equal(await page.locator('[data-smm-live-media-empty]').isVisible(),true);
    const row=await pick('Approved listing photo browser fixture');
    await loaded('.smm-picker-thumb');
    await row.getByRole('button',{name:'Insert',exact:true}).click();
@@ -43,6 +47,15 @@ try{
    await page.waitForURL('**/social-media/posts/*');
    await page.locator('.smm-sidebar-attachments img').waitFor({state:'visible'});
    await loaded('.smm-sidebar-attachments img');
+   await loaded('[data-smm-saved-live-media]');
+   assert.equal(await page.locator('[data-smm-live-media-status]').textContent(),'1 saved attachment');
+   assert.equal(await page.locator('[data-smm-live-media-empty]').isVisible(),false);
+   const sizes=await page.locator('.smm-sidebar-attachments').evaluate(el=>({grid:el.getBoundingClientRect().width,img:el.querySelector('img').getBoundingClientRect().width}));
+   assert.ok(Math.abs(sizes.grid-sizes.img)<2,'Single photo fills sidebar');
+   const savedUrl=await page.locator('[data-smm-saved-live-media]').getAttribute('src');
+   assert.equal(savedUrl,await page.locator('.smm-sidebar-attachments img').getAttribute('src'));
+   const photoBytes=await (await page.request.get(savedUrl)).body();
+   await page.screenshot({path:dir+'/'+name+'-'+theme+'-saved-composer.png',fullPage:true});
    assert.match(await page.locator('[data-smm-attachment-count]').textContent(),/1 attached/);
    assert.equal(await page.locator('[data-smm-listing-media]').inputValue(),'');
    await page.getByRole('button',{name:'Review saved post',exact:true}).click();
@@ -55,7 +68,21 @@ try{
    await empty.getByRole('button',{name:'Insert',exact:true}).click();
    assert.equal(await page.locator('[data-smm-listing-media]').inputValue(),'');
    assert.equal(await page.locator('[data-smm-pending-media]').isVisible(),false);
-   console.log('PASS: '+name+' '+theme+' picker thumbnail, pending preview, immutable saved photo, review preview and text-only fallback');
+   assert.equal(await page.locator('[data-smm-live-media-empty]').isVisible(),true);
+   // Test the exact reported manual upload path, not only listing snapshots.
+   await page.getByRole('button',{name:'Save draft',exact:true}).click();
+   await page.waitForURL('**/social-media/posts/*');
+   await page.getByRole('button',{name:'Upload media',exact:true}).click();
+   await page.locator('#smm-upload').setInputFiles({name:'manual-cover.png',mimeType:'image/png',buffer:photoBytes});
+   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Attach file',exact:true}).click()]);
+   await loaded('[data-smm-saved-live-media]');
+   assert.equal(await page.locator('[data-smm-live-media-status]').textContent(),'1 saved attachment');
+   assert.equal(await page.locator('.smm-sidebar-attachments img').getAttribute('src'),await page.locator('[data-smm-saved-live-media]').getAttribute('src'));
+   await page.screenshot({path:dir+'/'+name+'-'+theme+'-manual-photo.png',fullPage:true});
+   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Remove attachment 1',exact:true}).click()]);
+   assert.equal(await page.locator('[data-smm-saved-live-media]').count(),0);
+   assert.equal(await page.locator('[data-smm-live-media-empty]').isVisible(),true);
+   console.log('PASS: '+name+' '+theme+' SVG toolbar, full-width photo, pending and saved preview, manual upload, removal, review and text-only fallback');
   }
   await context.close();
  }

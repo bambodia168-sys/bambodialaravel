@@ -89,11 +89,34 @@ class SocialMediaPreviewInterfaceTest extends TestCase
         $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
         $this->actingAs($actor)->post(route('dashboard.social-media.media.store',$post),['version'=>1,'upload'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('cover.png',$png)])->assertRedirect();
         $attachment=$post->attachments()->sole();
+        $this->get(route('dashboard.social-media.show',$post))->assertOk()
+            ->assertSee('data-smm-saved-live-media',false)->assertSee('1 saved attachment')
+            ->assertSee(route('dashboard.social-media.media.preview',[$post,$attachment]))
+            ->assertSee('aria-label="Insert listing"',false)->assertSee('data-smm-live-media-empty',false);
         $this->get(route('dashboard.social-media.preview',$post))->assertOk()
             ->assertSee('smm-review-media-single',false)->assertSee('data-smm-expand-photo',false)
             ->assertSee('id="smm-photo-dialog"',false)->assertSee('Close full-screen preview')
             ->assertSee(route('dashboard.social-media.media.preview',[$post,$attachment]))
             ->assertDontSee('style="max-width:180px"',false)->assertDontSee('private-preview-token');
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
+    }
+
+    public function test_saved_mp4_is_in_the_composer_preview_without_provider_requests(): void
+    {
+        config(['social_media.enabled'=>true,'social_media.video_enabled'=>true]);
+        Http::preventStrayRequests();Http::fake([]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $actor=User::create(['name'=>'Video Preview Admin','username'=>'smm_video_preview','email'=>'smm-video-preview@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $post=SocialMediaPost::create(['created_by'=>$actor->id,'body'=>'Video draft','page_ids'=>[],'status'=>'draft','version'=>1]);
+        $bytes=hex2bin('00000018667479706d703432000000006d70343269736f6d');
+        $path='social-media/snapshots/video-preview-fixture';
+        \Illuminate\Support\Facades\Storage::disk('local')->put($path,$bytes);
+        $attachment=$post->attachments()->create(['disk'=>'local','path'=>$path,'mime'=>'video/mp4','bytes'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),'position'=>1]);
+        $this->actingAs($actor)->get(route('dashboard.social-media.show',$post))->assertOk()
+            ->assertSee('<video data-smm-saved-live-media controls playsinline',false)
+            ->assertSee(route('dashboard.social-media.media.preview',[$post,$attachment]))
+            ->assertSee('1 saved attachment');
         $this->assertDatabaseCount('social_media_publications',0);
         Http::assertNothingSent();
     }

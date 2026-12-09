@@ -18,10 +18,36 @@
  <div class="smm-editor-heading"><label for="smm-body">Post content</label><span class="text-muted">Draft editor</span></div>
 @if(!empty($listing))<div class="smm-listing-selected"><strong>{{ $listing['title'] }}</strong><small>{{ $listing['type_label'] }} · {{ $listing['public_id'] }}</small><a href="{{ $listing['url'] }}" target="_blank" rel="noopener noreferrer">View listing</a></div>@endif
 <div class="smm-toolbar" role="group" aria-label="Post text editor toolbar">
-@foreach(['undo'=>'Undo','redo'=>'Redo','bold'=>'Bold','italic'=>'Italic','underline'=>'Underline','strike'=>'Strikethrough','bullets'=>'Bullet list','numbered'=>'Numbered list','quote'=>'Quote','indent'=>'Indent','outdent'=>'Outdent','link'=>'Insert link','hashtag'=>'Hashtag','emoji'=>'Emoji','clear'=>'Clear text styling'] as $command=>$label)
-<button type="button" data-smm-command="{{ $command }}" title="{{ $label }}" aria-label="{{ $label }}" @if(in_array($command,['undo','redo'])) disabled @endif><span aria-hidden="true">@switch($command)@case('undo')↶@break @case('redo')↷@break @case('bold')<strong>B</strong>@break @case('italic')<em>I</em>@break @case('underline')<u>U</u>@break @case('strike')<s>S</s>@break @case('bullets')• ≡@break @case('numbered')1. ≡@break @case('quote')❝@break @case('indent')→≡@break @case('outdent')←≡@break @case('link')<x-icon name="link" size="17"/>@break @case('hashtag')#@break @case('emoji')☺@break @default Tx @endswitch</span></button>
+@php
+ $smmToolbarGroups = [
+    'History'=>['undo'=>['Undo','undo'],'redo'=>['Redo','redo']],
+    'Text styles'=>['bold'=>['Bold','bold'],'italic'=>['Italic','italic'],'underline'=>['Underline','underline'],'strike'=>['Strikethrough','strikethrough'],'clear'=>['Clear text styling','eraser']],
+    'Paragraphs'=>['bullets'=>['Bullet list','list'],'numbered'=>['Numbered list','list-ordered'],'quote'=>['Quote','quote'],'indent'=>['Indent','indent'],'outdent'=>['Outdent','outdent']],
+    'Insert'=>['link'=>['Insert link','link'],'hashtag'=>['Hashtag','hash'],'emoji'=>['Emoji','smile']],
+ ];
+@endphp
+@foreach($smmToolbarGroups as $group=>$commands)
+<div class="smm-toolbar-group" role="group" aria-label="{{ $group }}">
+@foreach($commands as $command=>[$label,$glyph])
+<button type="button" data-smm-command="{{ $command }}" title="{{ $label }}" aria-label="{{ $label }}" @if(in_array($command,['undo','redo'])) disabled @endif>
+@if(in_array($command,['quote','indent','outdent','hashtag','emoji','undo','redo'],true))
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+@switch($command)
+@case('undo')<path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2"/>@break
+@case('redo')<path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h2"/>@break
+@case('quote')<path d="M3 14c0-5 2-8 6-9M3 12h7v7H3zm11 2c0-5 2-8 6-9m-6 7h7v7h-7z"/>@break
+@case('indent')<path d="M3 5h18M10 10h11M10 14h11M3 19h18M3 9l4 3-4 3"/>@break
+@case('outdent')<path d="M3 5h18M10 10h11M10 14h11M3 19h18m4-10-4 3 4 3"/>@break
+@case('hashtag')<path d="M5 9h16M3 15h16M11 3 7 21M17 3l-4 18"/>@break
+@case('emoji')<circle cx="12" cy="12" r="9"/><path d="M8 14c2 3 6 3 8 0M9 9h.01M15 9h.01"/>@break
+@endswitch
+</svg>
+@else<x-icon :name="$glyph" size="20"/>@endif
+</button>
 @endforeach
-<button type="button" data-smm-picker aria-expanded="false"><x-icon name="package" size="17"/> Insert listing</button>
+@if($group==='Insert')<button type="button" data-smm-picker aria-expanded="false" title="Insert listing" aria-label="Insert listing"><x-icon name="package" size="20"/></button>@endif
+</div>
+@endforeach
 </div>
 <div class="smm-editor-tools" data-smm-tools hidden>
 <label for="smm-tool-value" data-smm-tool-label>Insert text</label><input id="smm-tool-value" type="text" maxlength="1000"><button type="button" class="btn subtle" data-smm-tool-insert>Insert</button><button type="button" class="btn subtle" data-smm-tool-cancel>Cancel</button>
@@ -66,7 +92,25 @@
  <section class="smm-live-preview" aria-labelledby="smm-live-preview-title">
  <div class="smm-editor-heading"><h2 id="smm-live-preview-title">Live post preview</h2><small class="text-muted">Draft preview</small></div>
  <div class="smm-preview-identity"><span class="smm-preview-avatar"><x-icon name="package" size="21"/></span><div><strong>Post preview</strong><small class="text-muted">Draft · Not published</small></div></div>
+ @php $smmSavedMediaCount = isset($attachments) ? $attachments->count() : 0; @endphp
+ <div class="smm-live-media" data-smm-live-media data-saved-count="{{ $smmSavedMediaCount }}">
+ <div class="smm-live-media-heading"><x-icon name="image" size="17"/><span data-smm-live-media-status aria-live="polite">{{ $smmSavedMediaCount ? $smmSavedMediaCount.' saved attachment'.($smmSavedMediaCount===1?'':'s') : 'No saved attachments' }}{{ $smmPendingKey ? ' · 1 pending' : '' }}</span></div>
+ @if($smmSavedMediaCount)
+ <div class="smm-live-media-grid">
+ @foreach($attachments as $item)
+ @if($item->mime==='video/mp4')
+ <video data-smm-saved-live-media controls playsinline preload="metadata" aria-label="Attached post video" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}"></video>
+ @else
+ <img data-smm-saved-live-media alt="Attached post photo {{ $loop->iteration }}" src="{{ route('dashboard.social-media.media.preview',[$post,$item]) }}">
+ @endif
+ @endforeach
+ </div>
+ @endif
  <img data-smm-pending-live-image alt="Pending listing photo" class="smm-pending-live-image" @if($smmPendingImage) src="{{ $smmPendingImage }}" @else hidden @endif>
+ <small class="text-muted" data-smm-live-media-empty @if($smmSavedMediaCount || $smmPendingKey) hidden @endif>Text-only post · no photo or video selected.</small>
+ <small class="text-muted" data-smm-live-media-pending @unless($smmPendingKey) hidden @endunless>Selected listing photo will be attached when you save or review.</small>
+ <small class="text-muted" data-smm-live-media-error hidden role="status">A media preview could not load. Check Attachments before publishing.</small>
+ </div>
  <p class="smm-body" data-smm-live-preview data-smm-saved-draft="{{ $smmSavedDraft ? '1' : '0' }}" data-smm-saved-shortened="{{ $smmSavedShortened ? '1' : '0' }}">{{ $smmPreviewBody }}</p>
  <p class="text-muted" data-smm-preview-empty @if(trim($smmPreviewBody)!=='') hidden @endif>Your post will appear here as you write.</p>
  <small class="text-muted" data-smm-preview-note aria-live="polite">{{ $smmSavedShortened ? 'Saved publishing text · Short URLs applied.' : ($smmSavedDraft ? 'Saved publishing text.' : ($smmShortenerAvailable && $smmAutoShorten ? 'Approved URLs will be shortened when you save or review.' : 'Unsaved text preview.')) }}</small>
@@ -79,4 +123,4 @@
  <form method="post" action="{{ route('dashboard.social-media.destroy',$post) }}" data-smm-saved-action onsubmit="return confirm('Delete this unpublished draft?')">@csrf @method('DELETE')<input type="hidden" name="version" value="{{ $post->version }}"><button class="btn subtle smm-account-danger" type="submit"><x-icon name="trash-2" size="17"/> Delete draft</button></form>
 </div>
 @endif
-@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.16.1" defer></script>@endonce
+@once<script src="{{ asset('js/social-media-composer.js') }}?v=7.19.1" defer></script>@endonce

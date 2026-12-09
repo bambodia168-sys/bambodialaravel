@@ -18,19 +18,34 @@ const pendingImage=pending?.querySelector('[data-smm-pending-image]'), pendingLi
 const attachmentCount=root.querySelector('[data-smm-attachment-count]'), noMedia=root.querySelector('[data-smm-no-media]');
 const mediaNotice=root.querySelector('[data-smm-listing-media-notice]');
 function mediaReason(item){return item?.media_status==='restricted'?'Featured photo unavailable for promotion. Check the listing media.':'';}
-const savedCount=Number(pending?.dataset.savedCount||0);
+const liveMedia=root.querySelector('[data-smm-live-media]'), liveMediaStatus=root.querySelector('[data-smm-live-media-status]'), liveMediaEmpty=root.querySelector('[data-smm-live-media-empty]'), liveMediaPending=root.querySelector('[data-smm-live-media-pending]'), liveMediaError=root.querySelector('[data-smm-live-media-error]');
+const savedCount=Number(liveMedia?.dataset.savedCount||pending?.dataset.savedCount||0);
+const liveItems=Array.from(liveMedia?.querySelectorAll('img,video')||[]);
+function refreshMediaError(){
+ if(liveMediaError)liveMediaError.hidden=!liveItems.some(el=>!el.hidden&&el.dataset.previewFailed==='1');
+}
+for(const el of liveItems){
+ el.addEventListener('error',()=>{el.dataset.previewFailed='1';refreshMediaError();});
+ for(const event of ['load','loadedmetadata'])el.addEventListener(event,()=>{delete el.dataset.previewFailed;refreshMediaError();});
+ if(el instanceof HTMLImageElement&&el.getAttribute('src')&&el.complete&&!el.naturalWidth)el.dataset.previewFailed='1';
+}
+refreshMediaError();
 function approvedImage(url){try{const u=new URL(url,location.origin);return u.origin===location.origin&&['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
 function renderPending(){
  const has=Boolean(listingMedia?.value);
  if(pending)pending.hidden=!has;
  if(attachmentCount)attachmentCount.textContent=savedCount+' attached'+(has?' · 1 pending':'');
  if(noMedia)noMedia.hidden=has;
+ if(liveMediaStatus)liveMediaStatus.textContent=(savedCount?savedCount+' saved attachment'+(savedCount===1?'':'s'):'No saved attachments')+(has?' · 1 pending':'');
+ if(liveMediaEmpty)liveMediaEmpty.hidden=savedCount>0||has;
+ if(liveMediaPending)liveMediaPending.hidden=!has;
+ refreshMediaError();
 }
 function setPending(item){
  if(!listingMedia||!pending)return;
  listingMedia.value=item?.composer_media_key||'';
  const src=item?.image?approvedImage(item.image):null;
- for(const img of [pendingImage,pendingLive])if(img){if(src){img.src=src;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}}
+ for(const img of [pendingImage,pendingLive])if(img){delete img.dataset.previewFailed;if(src){img.src=src;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}}
  if(pendingTitle)pendingTitle.textContent=item?.title||'Selected listing photo';
  renderPending();
 }
@@ -110,7 +125,7 @@ const results=panel.querySelector('[data-smm-results]'), prev=panel.querySelecto
 async function search(wanted=1){
  const id=++request;prev.disabled=true;next.disabled=true;results.textContent='Searching listings…';
  const url=new URL(panel.dataset.searchUrl,location.origin);if(url.origin!==location.origin)return;
- url.searchParams.set('q',panel.querySelector('input').value);url.searchParams.set('type',panel.querySelector('select').value);url.searchParams.set('page',wanted);
+ url.searchParams.set('q',panel.querySelector('#smm-picker-q').value);url.searchParams.set('type',panel.querySelector('select').value);url.searchParams.set('page',wanted);
  try{
   const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store'});
   if(!response.ok)throw Error();const data=await response.json();if(id!==request)return;
@@ -145,7 +160,7 @@ toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.setAttrib
 panel.querySelector('[data-smm-picker-close]')?.addEventListener('click',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');editor.focus();editor.setSelectionRange(...range);});
 panel.querySelector('[data-smm-search]').addEventListener('click',()=>search());
 panel.querySelector('select').addEventListener('change',()=>search());
-panel.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
+panel.querySelector('#smm-picker-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
 prev.addEventListener('click',()=>search(page-1));next.addEventListener('click',()=>search(page+1));
 refresh();
 })();

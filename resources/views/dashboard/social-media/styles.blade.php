@@ -23,10 +23,15 @@
 .smm-attachment-grid img,.smm-attachment-grid video{width:100%;height:100px;object-fit:contain;background:var(--surface-2);border:1px solid var(--line);border-radius:8px}
 .smm-provider{display:flex;align-items:center;gap:8px}
 @media(max-width:480px){.smm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.smm-actions form{max-width:100%}}
-.smm-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:6px}
-.smm-toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:34px;padding:5px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
-.smm-toolbar button:hover:not(:disabled){background:var(--surface);border-color:var(--line)}.smm-toolbar button:disabled{opacity:.4;cursor:default}
+.smm-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;background:transparent;border:0;border-bottom:1px solid var(--line);padding:2px 0 8px}
+.smm-toolbar-group{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0;max-width:100%;padding-inline-end:7px;border-inline-end:1px solid var(--line)}
+.smm-toolbar-group:last-child{border:0;padding-inline-end:0}
+.smm-toolbar button{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:36px;min-height:36px;padding:7px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--text);font:inherit;cursor:pointer}
+.smm-toolbar button svg{display:block;width:20px;height:20px;flex:none;pointer-events:none}
+.smm-toolbar button:hover:not(:disabled),.smm-toolbar button[aria-expanded=true]{background:transparent;border:0;box-shadow:none;color:var(--accent)}
+.smm-toolbar button:disabled{opacity:.4;cursor:default}
 .smm-toolbar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(pointer:coarse){.smm-toolbar button{min-width:44px;min-height:44px}}
 .smm-form textarea:focus-visible,.smm-filter input:focus-visible,.smm-filter select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .smm-filter,.smm-editor-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .smm-filter input,.smm-filter select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px;min-width:0;font:inherit;max-width:100%}
@@ -122,7 +127,18 @@
 .smm-upload-panel[hidden]{display:none}
 .smm-sidebar-attachments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .smm-sidebar-attachments figure{position:relative;margin:0;min-width:0}
-.smm-sidebar-attachments img,.smm-sidebar-attachments video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.smm-sidebar-attachments figure:only-child{grid-column:1/-1}
+.smm-sidebar-attachments img,.smm-sidebar-attachments video{display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border:0;border-radius:8px}
+.smm-sidebar-attachments figure:only-child img,.smm-sidebar-attachments figure:only-child video{aspect-ratio:auto;object-fit:contain;max-height:65dvh;background:var(--surface)}
+.smm-sidebar-attachments figure:only-child img{max-height:none}
+.smm-live-media{display:grid;gap:8px;min-width:0;margin:10px 0 12px}
+.smm-live-media-heading{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--text)}
+.smm-live-media-heading svg{flex:none}
+.smm-live-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+.smm-live-media-grid :only-child{grid-column:1/-1}
+.smm-live-media-grid img,.smm-live-media-grid video,.smm-live-media .smm-pending-live-image{display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;border:0;border-radius:8px;background:var(--surface)}
+.smm-live-media small{font-size:.76rem;overflow-wrap:anywhere}
+.smm-live-media [hidden]{display:none!important}
 .smm-remove-attachment{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--surface);color:var(--text);border:1px solid var(--line);cursor:pointer}
 .smm-composer-sidebar .smm-page-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;padding:6px 2px}
 .smm-composer-sidebar .smm-page-row[hidden]{display:none}

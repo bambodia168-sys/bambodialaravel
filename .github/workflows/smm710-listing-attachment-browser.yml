@@ -1,7 +1,7 @@
 name: SMM.7.10 Listing Attachment Browser Acceptance
 on:
   push:
-    branches: [feature/smm710-listing-attachments-20261208, feature/smm712-formatting-20261208, feature/smm714-listing-media-policy-20261208]
+    branches: [feature/smm710-listing-attachments-20261208, feature/smm712-formatting-20261208, feature/smm714-listing-media-policy-20261208, feature/smm719-composer-ui-20261209]
 permissions:
   contents: read
 
