@@ -6,7 +6,7 @@ CANDIDATE="c2737c68f05bb8d41667733f50b7263aaf1479ff"
 BASE="a76887447dfe8e6158ab733033da0d84c013ebfb"
 INITIAL="58cce4fdc57b53792b034cdf974739aebc284066"
 HELPER="efc88b15353170cf5322c20a40ac5606e5408742"
-RECOVERY=pathlib.Path("/var/backups/bambodia-ui0113-e7qhuon4")
+RECOVERY=pathlib.Path("/var/backups/bambodia-ui0111a-e7qhuon4")
 INITIAL_RECOVERY=pathlib.Path("/var/backups/bambodia-ui01-54cbndr9")
 ROWS=[
 ("app/Http/Controllers/Dashboard/HomeHeroBackgroundController.php","397d10af09d3bbe452672f0c1d4ec04fbd1e5e6e","f1a6d2e0f4ad578376c118a7d0f09197edfa5111"),
@@ -212,4 +212,5 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
 if __name__=="__main__":
     try:main()
     except Block as e:out("UI0113_BLOCKED="+str(e));sys.exit(1)
+    except FileNotFoundError as e:out("UI0113_BLOCKED=FileNotFoundError; MISSING_PATH="+str(e.filename));sys.exit(1)
     except Exception as e:out("UI0113_BLOCKED="+type(e).__name__);sys.exit(1)
