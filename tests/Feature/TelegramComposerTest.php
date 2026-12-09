@@ -98,4 +98,70 @@ final class TelegramComposerTest extends TestCase
         Http::assertSentCount(2);
         $this->assertDatabaseHas('social_media_publications',['page_id'=>$page->id,'status'=>'published','provider_post_id'=>'44']);
     }
+    public function test_separate_photo_and_long_text_are_linked_and_never_resent(): void
+    {
+        $this->withoutVite();
+        config(['social_media.enabled'=>true,'social_media.live_publishing_enabled'=>true,'telegram_listings.enabled'=>true,'telegram_listings.publishing_enabled'=>true,'telegram_listings.composer_enabled'=>true,'telegram_listings.bot_token'=>'123456:'.str_repeat('A',35),'telegram_listings.chat_id'=>'-1001234567890']);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $actor=User::create(['name'=>'Photo Admin','username'=>'telegram_photo_admin','email'=>'telegram-photo@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'telegram','provider_page_id'=>'-1001234567890','name'=>'Bambodia Telegram Group','verified_at'=>now()]);
+        $post=SocialMediaPost::create(['created_by'=>$actor->id,'body'=>str_repeat('Approved formatted text. ',60),'page_ids'=>[$page->id],'status'=>'draft','version'=>1]);
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
+        Http::preventStrayRequests();
+        Http::fake(['https://api.telegram.org/*/getChat'=>Http::response(['ok'=>true,'result'=>['id'=>-1001234567890,'type'=>'supergroup','username'=>'bambodia']]),'https://api.telegram.org/*/sendPhoto'=>Http::response(['ok'=>true,'result'=>['message_id'=>44,'chat'=>['id'=>-1001234567890]]]),'https://api.telegram.org/*/sendMessage'=>Http::response(['ok'=>true,'result'=>['message_id'=>45,'chat'=>['id'=>-1001234567890]]])]);
+        $this->actingAs($actor);
+        for($i=0;$i<2;$i++)$this->post(route('dashboard.social-media.media.store',$post),['version'=>$post->fresh()->version,'upload'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('photo.png',$png)])->assertRedirect();
+        $confirm=fn()=> $this->post(route('dashboard.social-media.confirm',$post),['fingerprint'=>app(PublicationBatch::class)->fingerprint($post->fresh()),'mode'=>'now','telegram_format'=>'separate','confirm'=>'1','password'=>'TestPassword123!']);
+        $confirm()->assertStatus(422);
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
+        $this->delete(route('dashboard.social-media.media.destroy',[$post,$post->attachments()->latest('id')->firstOrFail()]),['version'=>$post->fresh()->version])->assertRedirect();
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Photo + separate text');
+        $confirm()->assertRedirect();
+        $confirm()->assertStatus(409);
+        $worker=app(PublicationWorker::class);
+        $this->assertSame('published',$worker->runOne());
+        $this->assertSame('idle',$worker->runOne());
+        Http::assertSent(function($request)use($png,$post){
+            if(!str_ends_with($request->url(),'/sendPhoto')||!$request->hasFile('photo',$png,'post.png'))return false;
+            return !collect($request->data())->keyBy('name')->has('caption');
+        });
+        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/sendMessage')&&$request['text']===$post->publishingBody()&&$request['reply_parameters']['message_id']===44);
+        Http::assertSentCount(3);
+        $this->assertSame('44',$post->publications()->sole()->processing_state['photo_id']);
+        $this->assertDatabaseHas('social_media_publications',['page_id'=>$page->id,'status'=>'published','provider_post_id'=>'45']);
+    }
+    public function test_separate_photo_acknowledged_but_text_failure_is_never_retried(): void
+    {
+        $this->withoutVite();
+        config(['social_media.enabled'=>true,'social_media.live_publishing_enabled'=>true,'telegram_listings.enabled'=>true,'telegram_listings.publishing_enabled'=>true,'telegram_listings.composer_enabled'=>true,'telegram_listings.bot_token'=>'123456:'.str_repeat('A',35),'telegram_listings.chat_id'=>'-1001234567890']);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $actor=User::create(['name'=>'Photo Admin','username'=>'telegram_photo_admin','email'=>'telegram-photo@example.test','password'=>'TestPassword123!','role'=>'super_admin','locale'=>'en']);
+        $page=SocialMediaPage::create(['connected_by'=>$actor->id,'provider'=>'telegram','provider_page_id'=>'-1001234567890','name'=>'Bambodia Telegram Group','verified_at'=>now()]);
+        $post=SocialMediaPost::create(['created_by'=>$actor->id,'body'=>str_repeat('Approved formatted text. ',60),'page_ids'=>[$page->id],'status'=>'draft','version'=>1]);
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6yQAAAAASUVORK5CYII=');
+        Http::preventStrayRequests();
+        Http::fake(['https://api.telegram.org/*/getChat'=>Http::response(['ok'=>true,'result'=>['id'=>-1001234567890,'type'=>'supergroup','username'=>'bambodia']]),'https://api.telegram.org/*/sendPhoto'=>Http::response(['ok'=>true,'result'=>['message_id'=>44,'chat'=>['id'=>-1001234567890]]]),'https://api.telegram.org/*/sendMessage'=>Http::response(['ok'=>false],500)]);
+        $this->actingAs($actor);
+        for($i=0;$i<2;$i++)$this->post(route('dashboard.social-media.media.store',$post),['version'=>$post->fresh()->version,'upload'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('photo.png',$png)])->assertRedirect();
+        $confirm=fn()=> $this->post(route('dashboard.social-media.confirm',$post),['fingerprint'=>app(PublicationBatch::class)->fingerprint($post->fresh()),'mode'=>'now','telegram_format'=>'separate','confirm'=>'1','password'=>'TestPassword123!']);
+        $confirm()->assertStatus(422);
+        $this->assertDatabaseCount('social_media_publications',0);
+        Http::assertNothingSent();
+        $this->delete(route('dashboard.social-media.media.destroy',[$post,$post->attachments()->latest('id')->firstOrFail()]),['version'=>$post->fresh()->version])->assertRedirect();
+        $this->get(route('dashboard.social-media.preview',$post))->assertOk()->assertSee('Photo + separate text');
+        $confirm()->assertRedirect();
+        $confirm()->assertStatus(409);
+        $worker=app(PublicationWorker::class);
+        $this->assertSame('unconfirmed',$worker->runOne());
+        $this->assertSame('idle',$worker->runOne());
+        Http::assertSent(function($request)use($png,$post){
+            if(!str_ends_with($request->url(),'/sendPhoto')||!$request->hasFile('photo',$png,'post.png'))return false;
+            return !collect($request->data())->keyBy('name')->has('caption');
+        });
+        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/sendMessage')&&$request['text']===$post->publishingBody()&&$request['reply_parameters']['message_id']===44);
+        Http::assertSentCount(3);
+        $this->assertSame('44',$post->publications()->sole()->processing_state['photo_id']);
+        $this->assertDatabaseHas('social_media_publications',['page_id'=>$page->id,'status'=>'unconfirmed','result_code'=>'telegram_text_unconfirmed']);
+    }
 }

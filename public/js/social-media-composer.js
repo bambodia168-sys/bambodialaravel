@@ -128,7 +128,8 @@ async function search(wanted=1){
     const prefix=before&&!before.endsWith('\n\n')?(before.endsWith('\n')?'\n':'\n\n'):'';
     const suffix=after&&!after.startsWith('\n\n')?(after.startsWith('\n')?'\n':'\n\n'):'';
     if(item.composer_media_key&&listingMedia?.value&&listingMedia.value!==item.composer_media_key&&!window.confirm('Replace the pending listing photo? Saved attachments will not be removed.'))return;
-    const content=item.composer_media_key?(item.composer_body||item.body):item.body;
+    const full=panel.querySelector('[data-smm-full-listing-text]')?.checked;
+    const content=item.composer_media_key&&!full?(item.composer_body||item.body):item.body;
     if(insert(prefix+content+suffix)){
      if(item.composer_media_key)setPending(item);
      if(mediaNotice){mediaNotice.textContent=mediaReason(item);mediaNotice.hidden=!mediaNotice.textContent;}

@@ -11,7 +11,7 @@ final class SocialMediaPublicationController extends Controller
 {
     public function confirm(Request $request,SocialMediaPost $post,PublicationBatch $batch)
     {
-        $data=$request->validate(['fingerprint'=>'required|regex:/^[a-f0-9]{64}$/D','mode'=>'required|in:now,scheduled','scheduled_at'=>'nullable|string|max:16','confirm'=>'accepted','password'=>'required|current_password']);
+        $data=$request->validate(['fingerprint'=>'required|regex:/^[a-f0-9]{64}$/D','mode'=>'required|in:now,scheduled','telegram_format'=>'nullable|in:caption,separate','scheduled_at'=>'nullable|string|max:16','confirm'=>'accepted','password'=>'required|current_password']);
         $batch->confirm($request,$post,$data);
         return redirect()->route('dashboard.social-media.preview',$post)->with('status',$data['mode']==='scheduled'?'Post scheduled successfully.':'Confirmed for publication.');
     }

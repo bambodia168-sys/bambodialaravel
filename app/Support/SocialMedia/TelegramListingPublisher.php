@@ -54,6 +54,29 @@ final class TelegramListingPublisher
             && strtolower((string)($chat['username']??''))==='bambodia';
     }
 
+    private function acknowledged(?array $message): ?string
+    {
+        $id=(string)($message['message_id']??'');
+        return (string)($message['chat']['id']??'')===$this->chatId()&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)?$id:null;
+    }
+
+    // No automatic retries. The caller durably records the photo acknowledgement
+    // before the second public request. A failure is never treated as safe to resend.
+    public function sendSeparate(string $text,array $photo,callable $checkpoint,?string $url=null): array
+    {
+        $units=strlen(mb_convert_encoding($text,'UTF-16LE','UTF-8'))/2;
+        if(!config('social_media.enabled')||!config('telegram_listings.enabled')||!config('telegram_listings.publishing_enabled')||!$this->configured()||$units<1||$units>4096)
+            return ['status'=>'failed','code'=>'telegram_separate_unavailable'];
+        $photoId=$this->acknowledged($this->call('sendPhoto',['chat_id'=>$this->chatId()],$photo));
+        if($photoId===null)return ['status'=>'unconfirmed','code'=>'telegram_photo_unconfirmed'];
+        if(!$checkpoint($photoId))return ['status'=>'unconfirmed','code'=>'telegram_photo_checkpoint_failed'];
+        $body=['chat_id'=>$this->chatId(),'text'=>$text,'reply_parameters'=>['message_id'=>(int)$photoId,'allow_sending_without_reply'=>false],'link_preview_options'=>['is_disabled'=>true]];
+        if($url===null&&preg_match('~(?<![A-Za-z0-9])https://bambodia\.com/s/[a-z0-9]{8}(?![A-Za-z0-9/?#])~',$text,$link))$url=$link[0];
+        if($url!==null)$body['reply_markup']=['inline_keyboard'=>[[['text'=>'View on Bambodia','url'=>$url]]]];
+        $textId=$this->acknowledged($this->call('sendMessage',$body));
+        return $textId===null?['status'=>'unconfirmed','code'=>'telegram_text_unconfirmed','state'=>['telegram_format'=>'separate','photo_id'=>$photoId]]:['status'=>'published','id'=>$textId,'code'=>'provider_acknowledged','state'=>['telegram_format'=>'separate','photo_id'=>$photoId]];
+    }
+
     public function sendComposer(string $text,?array $photo=null): ?string
     {
         if(!$this->composerAvailable())return null;

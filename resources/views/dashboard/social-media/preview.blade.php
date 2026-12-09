@@ -52,7 +52,10 @@
 $mayPublish=\App\Support\UserManagementAccess::allows(auth()->user(),'social_media_publish');
 $hasMember=$pages->contains('provider','linkedin_member');
 $hasTelegram=$pages->contains('provider','telegram');
-$telegramRejection=$hasTelegram?app(\App\Support\SocialMedia\PublicationBatch::class)->telegramRejection($post):null;
+$telegramBatch=app(\App\Support\SocialMedia\PublicationBatch::class);
+$telegramCaptionError=$hasTelegram?$telegramBatch->telegramRejection($post):null;
+$telegramSeparateReady=$hasTelegram&&$attachments->count()===1&&$telegramBatch->telegramRejection($post,'now',true)===null;
+$telegramRejection=$telegramSeparateReady?null:$telegramCaptionError;
 $hasVideo=$attachments->contains('mime','video/mp4');
 $videoReady=!$hasVideo || (config('social_media.video_enabled') && $attachments->count()===1);
 // The preview controller already scopes personal destinations to the authenticated owner.
@@ -76,6 +79,13 @@ $shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyFo
 <small class="text-muted">Cambodia time (UTC+7). Choose a future time within 90 days and before any selected connection expires. Each destination is processed separately when due.</small>
 @endif
 @if($hasTelegram)<p class="text-muted">Telegram supports Publish now for this batch. Each destination receives the approved saved content separately.</p>@endif
+@if($telegramSeparateReady)
+<fieldset><legend>Telegram display</legend>
+@if($telegramCaptionError===null)<label><input type="radio" name="telegram_format" value="caption" @checked(old('telegram_format')==='caption')> Photo with caption (one message)</label>@endif
+<label><input type="radio" name="telegram_format" value="separate" @checked(old('telegram_format','separate')!=='caption'||$telegramCaptionError!==null)> Photo + separate text (recommended)</label>
+<p class="text-muted">Two linked messages: actual photo first, then the exact saved text as a reply. Telegram controls display width. Other destinations are unchanged.</p>
+</fieldset>
+@endif
 <label><input type="checkbox" name="confirm" value="1" required> I approve the exact saved content and all listed Pages for public publication.</label>
 <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" name="password" autocomplete="current-password" required>
 <button class="btn primary">Confirm publication</button></form>
@@ -88,6 +98,7 @@ $shortLinksReady=app(\App\Support\SocialMedia\PostLinkShortener::class)->readyFo
 @if($publication->status==='processing')<small class="text-muted">Video uploaded. Waiting for provider processing. Do not submit again.</small>@endif
 @if($publication->status==='failed' && in_array($publication->result_code,['video_validation_rejected','video_processing_failed','video_identity_rejected','video_status_rejected','member_video_disabled','video_disabled'],true))<small class="text-muted">Video publication rejected or disabled. Review the video format and connection before creating a new draft.</small>@endif
 @if($publication->page?->provider==='linkedin_member' && $publication->status==='unconfirmed')<small class="text-muted">Check your LinkedIn feed manually. Do not resend an unconfirmed post.</small>@endif
+@if($publication->page?->provider==='telegram' && preg_match('/^[1-9][0-9]{0,19}$/D',(string)($publication->processing_state['photo_id']??'')))<a class="btn subtle" target="_blank" rel="noopener noreferrer" href="https://t.me/bambodia/{{ $publication->processing_state['photo_id'] }}">View acknowledged Telegram photo</a>@endif
 @if($publication->page?->provider==='telegram' && $publication->status==='unconfirmed')<small class="text-muted">Check the Telegram group manually. Do not resend an unconfirmed post.</small>@endif
 @if($mayPublish && !in_array($publication->page?->provider,['linkedin_member','telegram'],true) && $publication->status==='unconfirmed')<form method="post" action="{{ route('dashboard.social-media.check',[$post,$publication]) }}">@csrf<button class="btn subtle">Check status</button></form>@endif
 </div>@endforeach

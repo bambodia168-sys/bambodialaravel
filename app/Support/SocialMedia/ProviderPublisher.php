@@ -34,13 +34,13 @@ class ProviderPublisher
         if(!is_file($file)||filesize($file)!==(int)$attachment->bytes||filesize($file)>5*1024*1024||!hash_equals($attachment->sha256,hash_file('sha256',$file)))throw new RuntimeException('Media integrity rejected.');
         return $file;
     }
-    public function publish(SocialMediaPost $post,SocialMediaPage $page): array
+    public function publish(SocialMediaPost $post,SocialMediaPage $page,?SocialMediaPublication $publication=null): array
     {
         if(!config('social_media.enabled')||!config('social_media.live_publishing_enabled'))throw new RuntimeException('Live publishing disabled.');
         $items=$post->attachments()->orderBy('position')->get();
         if($page->provider===SocialMediaPage::TELEGRAM_PROVIDER){
             $telegram=app(TelegramListingPublisher::class);
-            if(!$telegram->composerAvailable()||$page->provider_page_id!==$telegram->chatId()||app(PublicationBatch::class)->telegramRejection($post)!==null)return ['status'=>'failed','code'=>'telegram_publication_unavailable'];
+            if(!$telegram->composerAvailable()||$page->provider_page_id!==$telegram->chatId()||app(PublicationBatch::class)->telegramRejection($post,'now',($publication?->processing_state['telegram_format']??null)==='separate')!==null)return ['status'=>'failed','code'=>'telegram_publication_unavailable'];
             $photo=null;
             if($items->isNotEmpty()){
                 try{
@@ -51,6 +51,12 @@ class ProviderPublisher
                 }catch(\Throwable){return ['status'=>'failed','code'=>'telegram_media_integrity_rejected'];}
             }
             if(!$telegram->verifyDestination())return ['status'=>'failed','code'=>'telegram_destination_rejected'];
+            if(($publication?->processing_state['telegram_format']??null)==='separate'){
+                if($photo===null||$publication->status!=='publishing')return ['status'=>'failed','code'=>'telegram_separate_unavailable'];
+                return $telegram->sendSeparate($post->publishingBody(),$photo,function(string $photoId)use($publication){
+                    return SocialMediaPublication::whereKey($publication->id)->where('status','publishing')->where('approval_hash',$publication->approval_hash)->first()?->update(['processing_state'=>['telegram_format'=>'separate','photo_id'=>$photoId]])===true;
+                });
+            }
             $id=$telegram->sendComposer($post->publishingBody(),$photo);
             return $id===null?['status'=>'unconfirmed','code'=>'telegram_delivery_unconfirmed']:['status'=>'published','id'=>$id,'code'=>'provider_acknowledged'];
         }
