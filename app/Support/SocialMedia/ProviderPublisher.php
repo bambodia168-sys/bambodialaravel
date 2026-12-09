@@ -54,7 +54,11 @@ class ProviderPublisher
             if(($publication?->processing_state['telegram_format']??null)==='separate'){
                 if($photo===null||$publication->status!=='publishing')return ['status'=>'failed','code'=>'telegram_separate_unavailable'];
                 return $telegram->sendSeparate($post->publishingBody(),$photo,function(string $photoId)use($publication){
-                    return SocialMediaPublication::whereKey($publication->id)->where('status','publishing')->where('approval_hash',$publication->approval_hash)->first()?->update(['processing_state'=>['telegram_format'=>'separate','photo_id'=>$photoId]])===true;
+                    return \Illuminate\Support\Facades\DB::transaction(function()use($publication,$photoId){
+                        $locked=SocialMediaPublication::whereKey($publication->id)->lockForUpdate()->first();
+                        if(!$locked||$locked->status!=='publishing'||!hash_equals($locked->approval_hash,$publication->approval_hash)||($locked->processing_state['telegram_format']??null)!=='separate'||isset($locked->processing_state['photo_id']))return false;
+                        return $locked->update(['processing_state'=>['telegram_format'=>'separate','photo_id'=>$photoId]]);
+                    });
                 });
             }
             $id=$telegram->sendComposer($post->publishingBody(),$photo);

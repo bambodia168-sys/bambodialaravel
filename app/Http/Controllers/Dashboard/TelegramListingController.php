@@ -27,7 +27,9 @@ final class TelegramListingController extends Controller
 
     private function fingerprint(array $item,TelegramListingPublisher $publisher,bool $separate=false): string
     {
-        return hash('sha256',json_encode([$item['body'],$item['image_asset_id'],$item['image_revision'],$publisher->chatId(),app(PostLinkShortener::class)->available(),$separate?'separate':'caption'],JSON_THROW_ON_ERROR));
+        $payload=[$item['body'],$item['image_asset_id'],$item['image_revision'],$publisher->chatId(),app(PostLinkShortener::class)->available()];
+        if($separate)$payload[]='telegram_separate_v1';
+        return hash('sha256',json_encode($payload,JSON_THROW_ON_ERROR));
     }
 
     private function existing(array $item,TelegramListingPublisher $publisher)
