@@ -50,25 +50,48 @@ try{
    await form.locator('[name=color1]').fill(theme==='light'?'#d9af71':'#163044');
    await form.locator('[name=color2]').fill(theme==='light'?'#e4eefc':'#36506a');
    assert.equal(await page.locator('[data-hb-dirty]').isVisible(),true);
-   assert.equal(await page.locator('[data-hb-go-live]').isDisabled(),true);
+   assert.equal(await page.locator('[data-hb-go-live]').isEnabled(),true);
    await page.getByRole('button',{name:'Mobile preview',exact:true}).click();
    assert.equal(await preview.evaluate(el=>el.classList.contains('hb-mobile-preview')),true);
    await page.getByRole('button',{name:'Desktop preview',exact:true}).click();
    await page.screenshot({path:dir+'/'+name+'-'+theme+'-manager.png',fullPage:true});
+   // Save a visibly distinct preset with one request and verify the active
+   // frontend layer, not just an administrative success notification.
+   const home=await context.newPage();await home.goto(origin+'/');
+   const layer=home.locator('.hb-public.hb-'+theme);
+   const prior=await layer.evaluate(el=>getComputedStyle(el).backgroundImage);
+   const opposite=home.locator('.hb-public.hb-'+(theme==='dark'?'light':'dark'));
+   const oppositeRevision=await opposite.getAttribute('data-hb-revision');
+   await form.locator('[name=type]').selectOption('preset');
+   const chosen=theme==='light'?'jade':'rose';
+   await form.locator('[name=preset]').selectOption(chosen);
+   await form.locator('[name=animate][type=checkbox]').check();
+   const previewBackground=await preview.evaluate(el=>getComputedStyle(el).backgroundImage);
+   await page.getByRole('button',{name:'Save Live',exact:true}).click();
+   await page.waitForURL('**/appearance/hero-background?theme='+theme);
+   await home.reload();
+   assert.equal(await layer.getAttribute('data-hb-preset'),chosen);
+   assert.equal(await layer.getAttribute('data-hb-animate'),'1');
+   assert.equal(await opposite.getAttribute('data-hb-revision'),oppositeRevision);
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el).backgroundImage),previewBackground);
+   assert.notEqual(await layer.evaluate(el=>getComputedStyle(el).backgroundImage),prior);
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el,'::after').opacity),'0');
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el).animationName),'none');
+   await home.emulateMedia({reducedMotion:'no-preference'});
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el).animationName),'hb-gradient');
+   const position=await layer.evaluate(el=>getComputedStyle(el).backgroundPosition);
+   await home.waitForTimeout(900);
+   assert.notEqual(await layer.evaluate(el=>getComputedStyle(el).backgroundPosition),position);
+   await home.screenshot({path:dir+'/'+name+'-'+theme+'-animated-preset.png',fullPage:true});
+   await home.emulateMedia({reducedMotion:'reduce'});
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el).animationName),'none');
    await form.locator('[name=type]').selectOption('image');
    await form.locator('[name=desktop_id]').selectOption({label:await form.locator('[name=desktop_id] option').nth(1).textContent()});
    assert.match(await preview.evaluate(el=>el.style.getPropertyValue('--hb-desktop')),/\/media\/[0-9]{9}\/preview/);
    await form.locator('[name=mobile_position]').selectOption('top');
    await form.locator('[name=animate][type=checkbox]').check();
-   await page.getByRole('button',{name:'Save draft',exact:true}).click();
-   await page.waitForURL('**/appearance/hero-background?theme='+theme);
-   const home=await context.newPage();await home.goto(origin+'/');
-   const layer=home.locator('.hb-public.hb-'+theme);
-   const prior=await layer.getAttribute('data-hb-type');
-   // First viewport starts from defaults; second starts after the first reset.
-   assert.equal(prior,'preset');
-   await page.locator('[data-hb-publish] [name=confirm]').check();
-   await page.getByRole('button',{name:'Go Live',exact:true}).click();
+   await form.locator('[name=confirm]').check();
+   await page.getByRole('button',{name:'Save Live',exact:true}).click();
    await page.waitForURL('**/appearance/hero-background?theme='+theme);
    await home.reload();
    assert.equal(await layer.getAttribute('data-hb-type'),'image');
@@ -84,15 +107,14 @@ try{
    assert.equal(await home.locator('.hero-search').isVisible(),true);
    assert.ok(await home.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await home.screenshot({path:dir+'/'+name+'-'+theme+'-live.png',fullPage:true});
-   await page.getByRole('button',{name:'Reset draft to default',exact:true}).click();
+   await page.getByRole('button',{name:'Restore defaults',exact:true}).click();
    await page.waitForURL('**/appearance/hero-background?theme='+theme);
    await home.reload();assert.equal(await layer.getAttribute('data-hb-type'),'image');
-   await page.locator('[data-hb-publish] [name=confirm]').check();
-   await page.getByRole('button',{name:'Go Live',exact:true}).click();
+   await page.getByRole('button',{name:'Save Live',exact:true}).click();
    await page.waitForURL('**/appearance/hero-background?theme='+theme);
    await home.reload();assert.equal(await layer.getAttribute('data-hb-preset'),theme==='light'?'champagne':'royal');
    await home.screenshot({path:dir+'/'+name+'-'+theme+'-default.png',fullPage:true});await home.close();
-   console.log('PASS: '+name+' '+theme+' eight presets, live preview, draft isolation, WebP image, reduced motion, reset and homepage search');
+   console.log('PASS: '+name+' '+theme+' eight presets, single Save Live, computed frontend palette, actual animation, WebP image, reduced motion, reset and homepage search');
   }
   await context.close();
  }

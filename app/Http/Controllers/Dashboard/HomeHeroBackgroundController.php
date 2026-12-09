@@ -29,7 +29,21 @@ final class HomeHeroBackgroundController extends Controller
     public function save(Request $request,HomeHeroBackground $hero,string $theme)
     {
         $settings=$hero->clean($request->all(),$theme);
+        $request->validate(['intent'=>'nullable|in:save_live']);
         $hero->validateSources($settings);
+        if($request->input('intent')==='save_live'){
+            // One explicit action: optimize first, then update both records
+            // atomically. Legacy draft and publish routes remain compatible.
+            if($settings['type']==='image')$request->validate(['confirm'=>'accepted']);
+            $live=$hero->publishable($settings);
+            DB::transaction(function()use($hero,$theme,$settings,$live,$request){
+                foreach(['draft'=>$settings,'live'=>$live] as $stage=>$value){
+                    SiteSetting::query()->updateOrCreate(['key'=>$hero->key($theme,$stage)],['value'=>json_encode($value,JSON_THROW_ON_ERROR),'updated_by'=>$request->user()->id]);
+                }
+                AuditEvent::record('site.setting.changed',$request->user(),$request);
+            });
+            return redirect()->route('dashboard.hero-background.index',['theme'=>$theme])->with('status',ucfirst($theme).' hero background saved live.');
+        }
         DB::transaction(function()use($hero,$theme,$settings,$request){
             SiteSetting::query()->updateOrCreate(['key'=>$hero->key($theme,'draft')],['value'=>json_encode($settings,JSON_THROW_ON_ERROR),'updated_by'=>$request->user()->id]);
             AuditEvent::record('site.setting.changed',$request->user(),$request);
@@ -43,7 +57,7 @@ final class HomeHeroBackgroundController extends Controller
             SiteSetting::query()->updateOrCreate(['key'=>$hero->key($theme,'draft')],['value'=>json_encode($hero->defaults($theme),JSON_THROW_ON_ERROR),'updated_by'=>$request->user()->id]);
             AuditEvent::record('site.setting.changed',$request->user(),$request);
         });
-        return redirect()->route('dashboard.hero-background.index',['theme'=>$theme])->with('status','Draft reset to recommended default. Save and Go Live to change the homepage.');
+        return redirect()->route('dashboard.hero-background.index',['theme'=>$theme])->with('status','Defaults restored in editor. Select Save Live to apply.');
     }
 
     public function publish(Request $request,HomeHeroBackground $hero,string $theme)

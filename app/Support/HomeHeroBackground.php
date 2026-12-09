@@ -12,14 +12,14 @@ final class HomeHeroBackground
 {
     public const THEMES=['light','dark'];
     public const PRESETS=[
-        'champagne'=>['Champagne Gold',['#fff1d8','#fffdf8','#e7edf9'],['#291f20','#28252a','#10243e']],
-        'royal'=>['Royal Blue & Gold',['#dbe6ff','#f8faff','#fff0cf'],['#091530','#102b66','#173c83']],
-        'aurora'=>['Aurora Glass',['#dbe5ff','#f8faff','#d5f0ed'],['#161e40','#0d2437','#123b3b']],
-        'platinum'=>['Platinum Minimal',['#dce2eb','#ffffff','#e9edf4'],['#202936','#151d29','#303b4c']],
-        'jade'=>['Jade Mist',['#d8efe7','#f6fcfa','#dcebec'],['#102e2b','#11282e','#1b4840']],
-        'rose'=>['Rose Quartz',['#f7dfe6','#fffaf7','#e7e3f5'],['#372333','#211e35','#43283c']],
-        'sky'=>['Blue Horizon',['#d7eaff','#f6fbff','#e5ecfa'],['#0c2347','#112b4d','#1b4265']],
-        'sand'=>['Sandstone',['#efdfc8','#fffaf0','#e5e4da'],['#30271f','#24272b','#3e382d']],
+        'champagne'=>['Champagne Gold',['#f1d5a3','#fff6e4','#e9c88f'],['#3b281c','#251b24','#4b3620']],
+        'royal'=>['Royal Blue & Gold',['#b8cfff','#f4f7ff','#f4d48e'],['#091530','#133773','#3c3024']],
+        'aurora'=>['Aurora Glass',['#c6b9f4','#e4f4ff','#a5e4d5'],['#30265d','#102b49','#13574c']],
+        'platinum'=>['Platinum Minimal',['#cbd3e0','#fafcff','#bbc7d7'],['#303a49','#171f2d','#39495e']],
+        'jade'=>['Jade Mist',['#a6dbc8','#eefaf0','#a9d9ce'],['#12463a','#132e32','#215446']],
+        'rose'=>['Rose Quartz',['#edb4c9','#fff0ee','#cfc1ef'],['#50263c','#2c203b','#523151']],
+        'sky'=>['Blue Horizon',['#a9d2fc','#edf7ff','#b4c6f0'],['#113461','#122a4a','#1d5073']],
+        'sand'=>['Sandstone',['#dbc19b','#fff0d6','#cfc6a8'],['#493725','#2d2722','#4b432e']],
     ];
     public const POSITIONS=['center','left','right','top','bottom','top left','top right','bottom left','bottom right'];
 

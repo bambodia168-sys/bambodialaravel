@@ -1,20 +1,22 @@
-/* UI.01: only the homepage backdrop and isolated admin preview. */
-.hb-surface{position:relative;isolation:isolate;overflow:hidden;background:var(--hb-base);--hb-scrim:#fff;--hb-ink:#15243a}
-.hb-surface.hb-dark{--hb-scrim:#091530;--hb-ink:#f6f8ff}
+/* UI.01.13 — distinct preset palettes and observable background-only motion. */
+.hb-surface{position:relative;isolation:isolate;overflow:hidden;background-image:var(--hb-base);background-size:100% 100%;background-position:50% 50%;--hb-scrim:#fff;--hb-ink:#15243a;--hb-glow:rgba(255,255,255,.36)}
+.hb-surface.hb-dark{--hb-scrim:#091530;--hb-ink:#f6f8ff;--hb-glow:rgba(123,163,255,.15)}
 .hb-surface::before,.hb-surface::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0}
 .hb-surface::before{background-image:var(--hb-desktop,none);background-size:cover;background-position:var(--hb-position,center);background-repeat:no-repeat}
-.hb-surface::after{background:linear-gradient(var(--hb-overlay,#fff),var(--hb-overlay,#fff));opacity:var(--hb-opacity,0)}
-.hb-surface[data-hb-type=solid]::after,.hb-surface[data-hb-type=gradient]::after,.hb-surface[data-hb-type=image]::after,.hb-surface[data-hb-type=preset]::after{opacity:1;background:radial-gradient(ellipse 75% 100% at 50% 48%,var(--hb-scrim) 0%,color-mix(in srgb,var(--hb-scrim) 91%,transparent) 52%,transparent 100%),linear-gradient(color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent),color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent))}
-.hb-surface[data-hb-type=preset]::after{background:radial-gradient(ellipse 75% 100% at 50% 48%,color-mix(in srgb,var(--hb-scrim) 85%,transparent),transparent 100%),linear-gradient(color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent),color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent))}
+.hb-surface::after{background:var(--hb-overlay,#fff);opacity:var(--hb-opacity,0)}
+/* Presets already use theme-appropriate colors: do not wash them out. */
+.hb-surface:not([data-hb-type=preset])::after{opacity:1;background:radial-gradient(ellipse 80% 110% at 50% 48%,var(--hb-scrim) 0%,color-mix(in srgb,var(--hb-scrim) 90%,transparent) 52%,transparent 100%),linear-gradient(color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent),color-mix(in srgb,var(--hb-overlay) calc(var(--hb-opacity)*100%),transparent))}
 :root .site-body .marketplace-hero-scene:has(>.hb-public)::before,:root .site-body .marketplace-hero-scene:has(>.hb-public)::after{display:none}
 .marketplace-hero-scene>.hb-public{position:absolute;inset:0;z-index:0;pointer-events:none}
 :root:not([data-theme=dark]) .hb-public.hb-dark,:root[data-theme=dark] .hb-public.hb-light{display:none}
-.hb-public[data-hb-animate="1"]::before,.hb-preview[data-hb-animate="1"]::before{animation:hb-drift 24s ease-in-out infinite alternate}
-.hb-surface[data-hb-animate="1"]:not([data-hb-type=image]){background-size:130% 130%;animation:hb-gradient 24s ease-in-out infinite alternate}
-@keyframes hb-drift{from{transform:scale(1)}to{transform:scale(1.045)}}
-@keyframes hb-gradient{from{background-position:0% 50%}to{background-position:100% 50%}}
-@media(max-width:719px){.hb-public::before{background-image:var(--hb-mobile,var(--hb-desktop,none));background-position:var(--hb-mobile-position,center)}.hb-public::after{background-color:color-mix(in srgb,var(--hb-scrim) 30%,transparent)}}
-@media(prefers-reduced-motion:reduce){.hb-surface,.hb-surface::before{animation:none!important;transform:none!important}}
+.hb-surface[data-hb-animate="1"][data-hb-type=image]::before{animation:hb-drift 14s ease-in-out infinite alternate}
+.hb-surface[data-hb-animate="1"][data-hb-type=preset],.hb-surface[data-hb-animate="1"][data-hb-type=gradient]{background-size:190% 190%;animation:hb-gradient 12s ease-in-out infinite alternate}
+.hb-surface[data-hb-animate="1"][data-hb-type=solid]::before{background-image:radial-gradient(ellipse at center,var(--hb-glow),transparent 70%);background-size:140% 140%;animation:hb-gradient 12s ease-in-out infinite alternate}
+@keyframes hb-drift{from{transform:scale(1)}to{transform:scale(1.10)}}
+@keyframes hb-gradient{from{background-position:0% 25%}to{background-position:100% 75%}}
+@media(max-width:719px){.hb-public[data-hb-type=image]::before{background-image:var(--hb-mobile,var(--hb-desktop,none));background-position:var(--hb-mobile-position,center)}}
+@media(prefers-reduced-motion:reduce){.hb-surface,.hb-surface::before{animation:none!important;transform:none!important;background-position:50% 50%}.hb-surface[data-hb-type=image]::before{background-position:var(--hb-position,center)}.hb-preview.hb-mobile-preview[data-hb-type=image]::before{background-position:var(--hb-mobile-position,center)}.hb-surface[data-hb-type=preset],.hb-surface[data-hb-type=gradient]{background-size:100% 100%}}
+@media(max-width:719px) and (prefers-reduced-motion:reduce){.hb-public[data-hb-type=image]::before{background-position:var(--hb-mobile-position,center)}}
 .hb-manager{display:grid;gap:18px}.hb-theme-nav,.hb-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hb-manager-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .hb-fields{display:grid;gap:13px;min-width:0}.hb-fields label{display:grid;gap:5px;font-weight:650}.hb-fields select,.hb-fields input:not([type=checkbox]):not([type=color]){width:100%;min-width:0}
@@ -29,7 +31,7 @@
 .hb-preview-search{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;color:#33445d;padding:9px;border-radius:9px;font-size:11px;text-align:left}
 .hb-preview-search b{background:#bc3d08;color:white;padding:8px;border-radius:6px;white-space:nowrap}
 .hb-preview.hb-mobile-preview{max-width:340px;margin-inline:auto;min-height:340px}
-.hb-preview.hb-mobile-preview::before{background-image:var(--hb-mobile,var(--hb-desktop,none));background-position:var(--hb-mobile-position,center)}
+.hb-preview.hb-mobile-preview[data-hb-type=image]::before{background-image:var(--hb-mobile,var(--hb-desktop,none));background-position:var(--hb-mobile-position,center)}
 .hb-manager-note{font-size:.83rem;color:var(--muted);line-height:1.55}
 @media(max-width:900px){.hb-manager-grid{grid-template-columns:1fr}}
 @media(max-width:460px){.hb-pair{grid-template-columns:1fr}}
