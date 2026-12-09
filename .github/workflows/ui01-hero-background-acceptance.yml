@@ -36,6 +36,8 @@ jobs:
           php -l tests/Feature/HomeHeroBackgroundTest.php
           node --check public/js/home-hero-background.js
           php artisan view:cache
-          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l >/dev/null
+          find storage/framework/views -type f -name '*.php' -print0 | while IFS= read -r -d '' file; do
+            if ! php -l "$file" >/dev/null; then tail -n 4 "$file"; exit 1; fi
+          done
           php artisan view:clear
           php artisan test tests/Feature/HomeHeroBackgroundTest.php tests/Feature/SiteSettingsTest.php tests/Feature/PublicHomeHeroAuroraTest.php tests/Feature/HomepageConversionSectionsTest.php

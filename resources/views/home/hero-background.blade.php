@@ -1,4 +1,6 @@
-@php($heroBackground=app(\App\Support\HomeHeroBackground::class))
+@php
+    $heroBackground=app(\App\Support\HomeHeroBackground::class);
+@endphp
 @foreach(\App\Support\HomeHeroBackground::THEMES as $heroTheme)
   @php
     $heroSettings=$heroBackground->read($heroTheme,'live');
