@@ -35,7 +35,7 @@ class SocialMediaController extends Controller
             abort_unless(isset($data['listing_type'],$data['listing_id']),422);
             $listing=$catalog->find($data['listing_type'],$data['listing_id']);
         }
-        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['body']??'']);
+        return view('dashboard.social-media.compose',['post'=>null,'pages'=>$this->connected(),'listing'=>$listing,'initialBody'=>$listing['composer_body']??'']);
     }
     public function index(Request $request)
     {
@@ -83,8 +83,11 @@ class SocialMediaController extends Controller
     {
         $this->enabled();
         $intent=$request->validate(['intent'=>'nullable|in:save,review,media,shorten,original'])['intent']??'save';
-        $post=DB::transaction(function() use($request,$intent){
+        $media=app(\App\Support\SocialMedia\ListingDraftAttachment::class);
+        $key=$media->key($request);
+        $post=$media->transaction(function() use($request,$intent,$media,$key){
             $post=SocialMediaPost::create($this->data($request,$intent)+['created_by'=>$request->user()->id,'status'=>'draft','version'=>1]);
+            $media->attach($post,$key,$request);
             AuditEvent::record('social_media.draft.created',$request->user(),$request);
             return $post;
         });
@@ -96,10 +99,13 @@ class SocialMediaController extends Controller
         $this->enabled();
         $intent=$request->validate(['intent'=>'nullable|in:save,review,media,shorten,original'])['intent']??'save';
         $version=$request->validate(['version'=>'required|integer|min:1'])['version'];
-        DB::transaction(function() use($request,$post,$version,$intent){
+        $media=app(\App\Support\SocialMedia\ListingDraftAttachment::class);
+        $key=$media->key($request);
+        $media->transaction(function() use($request,$post,$version,$intent,$media,$key){
             $locked=SocialMediaPost::query()->lockForUpdate()->findOrFail($post->id);
             abort_unless($locked->status==='draft' && !$locked->publications()->exists() && $locked->version===(int)$version,409,'Draft changed. Reopen it before editing.');
             $locked->update($this->data($request,$intent,$locked)+['version'=>$locked->version+1]);
+            $media->attach($locked,$key,$request);
             AuditEvent::record('social_media.draft.updated',$request->user(),$request);
         });
         if(in_array($intent,['review','media'],true))return redirect()->route($intent==='review'?'dashboard.social-media.preview':'dashboard.social-media.media.index',$post)->with('status','Draft updated.');

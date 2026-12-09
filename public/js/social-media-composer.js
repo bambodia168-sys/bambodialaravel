@@ -13,7 +13,45 @@ const destinationCount=root.querySelector('[data-smm-destination-count]');
 const destinationInputs=Array.from(root.querySelectorAll('[data-smm-destination] input[type=checkbox]'));
 const initialBody=editor.value, initialDestinations=destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',');
 const shortener=form.querySelector('input[type=checkbox][name=shorten_urls]'), initialShortener=shortener?.checked;
-function dirty(){return shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
+const listingMedia=form.querySelector('[data-smm-listing-media]'), pending=root.querySelector('[data-smm-pending-media]');
+const pendingImage=pending?.querySelector('[data-smm-pending-image]'), pendingLive=root.querySelector('[data-smm-pending-live-image]'), pendingTitle=pending?.querySelector('[data-smm-pending-title]');
+const attachmentCount=root.querySelector('[data-smm-attachment-count]'), noMedia=root.querySelector('[data-smm-no-media]');
+const mediaNotice=root.querySelector('[data-smm-listing-media-notice]');
+function mediaReason(item){return item?.media_status==='restricted'?'Featured photo unavailable for promotion. Check the listing media.':'';}
+const liveMedia=root.querySelector('[data-smm-live-media]'), liveMediaStatus=root.querySelector('[data-smm-live-media-status]'), liveMediaEmpty=root.querySelector('[data-smm-live-media-empty]'), liveMediaPending=root.querySelector('[data-smm-live-media-pending]'), liveMediaError=root.querySelector('[data-smm-live-media-error]');
+const savedCount=Number(liveMedia?.dataset.savedCount||pending?.dataset.savedCount||0);
+const liveItems=Array.from(liveMedia?.querySelectorAll('img,video')||[]);
+function refreshMediaError(){
+ if(liveMediaError)liveMediaError.hidden=!liveItems.some(el=>!el.hidden&&el.dataset.previewFailed==='1');
+}
+for(const el of liveItems){
+ el.addEventListener('error',()=>{el.dataset.previewFailed='1';refreshMediaError();});
+ for(const event of ['load','loadedmetadata'])el.addEventListener(event,()=>{delete el.dataset.previewFailed;refreshMediaError();});
+ if(el instanceof HTMLImageElement&&el.getAttribute('src')&&el.complete&&!el.naturalWidth)el.dataset.previewFailed='1';
+}
+refreshMediaError();
+function approvedImage(url){try{const u=new URL(url,location.origin);return u.origin===location.origin&&['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+function renderPending(){
+ const has=Boolean(listingMedia?.value);
+ if(pending)pending.hidden=!has;
+ if(attachmentCount)attachmentCount.textContent=savedCount+' attached'+(has?' · 1 pending':'');
+ if(noMedia)noMedia.hidden=has;
+ if(liveMediaStatus)liveMediaStatus.textContent=(savedCount?savedCount+' saved attachment'+(savedCount===1?'':'s'):'No saved attachments')+(has?' · 1 pending':'');
+ if(liveMediaEmpty)liveMediaEmpty.hidden=savedCount>0||has;
+ if(liveMediaPending)liveMediaPending.hidden=!has;
+ refreshMediaError();
+}
+function setPending(item){
+ if(!listingMedia||!pending)return;
+ listingMedia.value=item?.composer_media_key||'';
+ const src=item?.image?approvedImage(item.image):null;
+ for(const img of [pendingImage,pendingLive])if(img){delete img.dataset.previewFailed;if(src){img.src=src;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}}
+ if(pendingTitle)pendingTitle.textContent=item?.title||'Selected listing photo';
+ renderPending();
+}
+pending?.querySelector('[data-smm-remove-pending]')?.addEventListener('click',()=>setPending(null));
+renderPending();
+function dirty(){return Boolean(listingMedia?.value)||shortener?.checked!==initialShortener||editor.value!==initialBody||destinationInputs.filter(input=>input.checked).map(input=>input.value).join(',')!==initialDestinations;}
 function checkSaved(event){if(dirty()){event.preventDefault();window.alert('Save your draft before changing attachments or using another draft action.');}}
 document.querySelectorAll('[data-smm-saved-action]').forEach(el=>el.addEventListener(el.tagName==='FORM'?'submit':'click',checkSaved));
 const uploadToggle=root.querySelector('[data-smm-upload-toggle]'), uploadPanel=root.querySelector('#smm-upload-panel');
@@ -87,7 +125,7 @@ const results=panel.querySelector('[data-smm-results]'), prev=panel.querySelecto
 async function search(wanted=1){
  const id=++request;prev.disabled=true;next.disabled=true;results.textContent='Searching listings…';
  const url=new URL(panel.dataset.searchUrl,location.origin);if(url.origin!==location.origin)return;
- url.searchParams.set('q',panel.querySelector('input').value);url.searchParams.set('type',panel.querySelector('select').value);url.searchParams.set('page',wanted);
+ url.searchParams.set('q',panel.querySelector('#smm-picker-q').value);url.searchParams.set('type',panel.querySelector('select').value);url.searchParams.set('page',wanted);
  try{
   const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store'});
   if(!response.ok)throw Error();const data=await response.json();if(id!==request)return;
@@ -96,12 +134,22 @@ async function search(wanted=1){
   for(const item of data.items){
    const row=document.createElement('div');row.className='smm-picker-row';
    const text=document.createElement('div'), title=document.createElement('strong'), detail=document.createElement('small');title.textContent=item.title;detail.textContent=item.type_label+' · '+item.public_id;detail.className='text-muted';text.append(title,document.createElement('br'),detail);
+   const image=item.image?approvedImage(item.image):null;
+   if(image){const thumb=document.createElement('img');thumb.className='smm-picker-thumb';thumb.alt='Listing photo';thumb.loading='lazy';thumb.src=image;row.append(thumb);}
+   else{detail.textContent+=' · '+(mediaReason(item)||'No eligible listing photo');}
    const btn=document.createElement('button');btn.type='button';btn.className='btn subtle';btn.textContent='Insert';
    btn.addEventListener('click',()=>{
     const before=editor.value.slice(0,range[0]), after=editor.value.slice(range[1]);
     const prefix=before&&!before.endsWith('\n\n')?(before.endsWith('\n')?'\n':'\n\n'):'';
     const suffix=after&&!after.startsWith('\n\n')?(after.startsWith('\n')?'\n':'\n\n'):'';
-    if(insert(prefix+item.body+suffix)){panel.hidden=true;toggle.setAttribute('aria-expanded','false');}
+    if(item.composer_media_key&&listingMedia?.value&&listingMedia.value!==item.composer_media_key&&!window.confirm('Replace the pending listing photo? Saved attachments will not be removed.'))return;
+    const full=panel.querySelector('[data-smm-full-listing-text]')?.checked;
+    const content=item.composer_media_key&&!full?(item.composer_body||item.body):item.body;
+    if(insert(prefix+content+suffix)){
+     if(item.composer_media_key)setPending(item);
+     if(mediaNotice){mediaNotice.textContent=mediaReason(item);mediaNotice.hidden=!mediaNotice.textContent;}
+     panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+    }
    });
    row.append(text,btn);results.append(row);
   }
@@ -112,7 +160,7 @@ toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.setAttrib
 panel.querySelector('[data-smm-picker-close]')?.addEventListener('click',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');editor.focus();editor.setSelectionRange(...range);});
 panel.querySelector('[data-smm-search]').addEventListener('click',()=>search());
 panel.querySelector('select').addEventListener('change',()=>search());
-panel.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
+panel.querySelector('#smm-picker-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
 prev.addEventListener('click',()=>search(page-1));next.addEventListener('click',()=>search(page+1));
 refresh();
 })();

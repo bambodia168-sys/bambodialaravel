@@ -1,5 +1,5 @@
 <section class="smm-sidebar-card" aria-labelledby="smm-attachments-title" data-smm-attachment-panel>
- <div class="smm-editor-heading"><h2 id="smm-attachments-title">Attachments</h2><span class="text-muted">{{ isset($attachments) ? $attachments->count() : 0 }} attached</span></div>
+ <div class="smm-editor-heading"><h2 id="smm-attachments-title">Attachments</h2><span class="text-muted" data-smm-attachment-count>{{ isset($attachments) ? $attachments->count() : 0 }} attached</span></div>
  @if(isset($attachments) && $attachments->isNotEmpty())
  <div class="smm-sidebar-attachments">
  @foreach($attachments as $item)
@@ -11,7 +11,16 @@
  </figure>
  @endforeach
  </div>
- @else<p class="text-muted smm-sidebar-hint">No media attached. Text-only posts are supported.</p>@endif
+ @else<p class="text-muted smm-sidebar-hint" data-smm-no-media @if(!empty($smmPendingKey)) hidden @endif>No media attached. Text-only posts are supported.</p>@endif
+ @if(!$post || $post->status==='draft')
+ <div data-smm-pending-media data-saved-count="{{ isset($attachments) ? $attachments->count() : 0 }}" @if(empty($smmPendingKey)) hidden @endif class="smm-pending-media">
+ <img data-smm-pending-image alt="Selected listing photo" @if(!empty($smmPendingImage)) src="{{ $smmPendingImage }}" @else hidden @endif>
+ <strong data-smm-pending-title>{{ $listing['title'] ?? 'Selected listing photo' }}</strong>
+ <small class="text-muted">Pending attachment · saved when you save or review the draft.</small>
+ <button type="button" class="btn subtle" data-smm-remove-pending>Remove pending photo</button>
+ </div>
+ @endif
+ <p class="text-muted smm-sidebar-hint" role="status" data-smm-listing-media-notice @unless(($listing['media_status']??null)==='restricted') hidden @endunless>{{ ($listing['media_status']??null)==='restricted'?'Featured photo unavailable for promotion. Check the listing media.':'' }}</p>
  @if(!$post || $post->status==='draft')
  <p class="text-muted smm-sidebar-hint">Up to four JPEG or PNG photos (5 MB each), or one MP4 video.</p>
  @unless(config('social_media.video_enabled'))<p class="text-muted smm-sidebar-hint">Video publishing is currently disabled.</p>@endunless
