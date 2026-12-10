@@ -98,9 +98,27 @@ final class EmailTemplates
             $entries[$event] = [$label, $category, $enabled, $activity, $activity, $body, 'View details'];
         }
 
-        return $catalog = array_map(fn (array $entry) => array_combine(
+        $catalog = array_map(fn (array $entry) => array_combine(
             ['label', 'category', 'enabled', ...self::EDITABLE], $entry
         ), $entries);
+
+        foreach (EmailTemplateLibrary::legacyGuidance() as $event => [$button, $guidance]) {
+            // Preserve dynamic subject/heading and every legacy personalization token.
+            $catalog[$event]['body'] .= "\n\n".$guidance."\n\nBest regards,\nThe {{site_name}} team";
+            $catalog[$event]['button'] = $button;
+        }
+
+        foreach ($catalog as $event => &$template) {
+            $template['connection'] = match (true) {
+                $event === self::VERIFY => 'required',
+                $template['category'] === 'Workflow required' => 'workflow_required',
+                $event === 'commerce.delivery.delayed' => 'unverified',
+                default => 'connected',
+            };
+        }
+        unset($template);
+
+        return $catalog += EmailTemplateLibrary::planned();
     }
 
     public static function isReminder(string $event): bool
@@ -110,6 +128,10 @@ final class EmailTemplates
 
     public static function variables(string $event): array
     {
+        if (isset(EmailTemplateLibrary::planned()[$event])) {
+            return EmailTemplateLibrary::planned()[$event]['variables'];
+        }
+
         $extra = match ($event) {
             'commerce.receipt' => ['title', 'order_number', 'receipt_number', 'amount', 'payment_method'],
             'commerce.seller_purchase', 'commerce.unpaid_order' => ['title', 'order_number', 'amount', 'payment_method'],
@@ -135,9 +157,16 @@ final class EmailTemplates
             return null;
         }
 
-        return array_replace($defaults, array_filter(
+        $resolved = array_replace($defaults, array_filter(
             $override?->only(['enabled', ...self::EDITABLE, 'body_html']) ?? [], fn ($value) => $value !== null
         ));
+
+        // A saved override cannot activate an unconnected planned template.
+        if ($defaults['connection'] === 'not_connected') {
+            $resolved['enabled'] = false;
+        }
+
+        return $resolved;
     }
 
     public static function render(array $template, array $context): array
