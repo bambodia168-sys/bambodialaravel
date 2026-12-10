@@ -30,6 +30,21 @@ final class EmailTemplateLibraryTest extends TestCase
             'name' => 'Library fixture', 'email' => Str::uuid().'@example.test',
             'password' => 'EmailFixtureOnly123!', 'role' => 'super_admin',
         ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        foreach ($catalog as $template) {
+            $context = array_fill_keys(EmailTemplates::VARIABLES, 'Sample value');
+            $mail = EmailOutbox::message($template, $user, $context + ['target_path' => '/account']);
+            $data = ['copy' => $mail->copy, 'actionUrl' => $mail->actionUrl, 'unsubscribeUrl' => null];
+            $html = view('mail.platform-email', $data)->render();
+            $text = view('mail.platform-email-text', $data)->render();
+            $this->assertStringContainsString(e($mail->copy['heading']), $html);
+            $this->assertStringContainsString($mail->copy['heading'], $text);
+            $this->assertStringNotContainsString('{{', $mail->copy['body']);
+            $this->assertStringContainsString('/account', $html);
+            $this->assertStringContainsString('/account', $text);
+        }
+
         foreach ($audit['proposed'] as $row) {
             $key = $row['key'];
             $this->assertSame('not_connected', $catalog[$key]['connection']);
