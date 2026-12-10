@@ -28,15 +28,15 @@
         </div>
       </div>
       <div class="hc-media" data-hc-media>
-        <div class="hc-player configured-player configured-player--midnight" data-hc-player @if(!$hcPreview) data-configured-player="{{ $hc['player'] }}" data-configured-controls="progress time volume speed pip fullscreen" @endif>
-          <div class="hc-screen">
+        <div class="hc-player">
+          <div class="hc-screen configured-player configured-player--midnight" data-hc-player @if(!$hcPreview) data-configured-player="{{ $hc['player'] }}" data-configured-controls="progress time volume speed pip fullscreen" @endif>
             <video controls playsinline preload="none" @if($hc['muted']) muted @endif data-hc-video aria-label="Bambodia campaign video"></video>
             <div class="hc-start-screen" data-hc-start-screen>
               <img src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="Bambodia" width="550" height="144" loading="lazy" decoding="async">
               <button class="hc-start" type="button" data-hc-start><x-icon name="play" size="24"/> Play campaign</button>
             </div>
+            <div class="configured-player-recovery hc-recovery" data-player-recovery hidden><p>Video temporarily unavailable.</p><button type="button" class="btn subtle compact" data-player-retry>Retry video</button></div>
           </div>
-          <div class="configured-player-recovery" data-player-recovery hidden><p>Video temporarily unavailable.</p><button type="button" class="btn subtle compact" data-player-retry>Retry video</button></div>
           <div class="hc-toolbar" aria-label="Campaign playback controls">
             <button type="button" data-hc-prev aria-label="Previous video" title="Previous video"><x-icon name="skip-back" size="19"/></button>
             <button type="button" data-hc-next aria-label="Next video" title="Next video"><x-icon name="skip-forward" size="19"/></button>

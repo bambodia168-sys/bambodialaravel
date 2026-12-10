@@ -53,7 +53,7 @@
       <div class="hc-admin-actions"><button type="submit" class="btn primary">Save Live</button><a class="btn subtle" href="{{ route('home') }}" target="_blank" rel="noopener">View homepage</a></div>
     </form>
     <div class="hc-preview-column">
-      <div class="hc-preview-head"><h2>Live preview</h2><button type="button" class="btn subtle compact" data-hc-preview-theme>Dark preview</button><button type="button" class="btn subtle compact" data-hc-mobile>Mobile preview</button></div>
+      <div class="hc-preview-head"><h2>Live preview</h2><button type="button" class="btn subtle compact" data-hc-preview-theme>Dark preview</button><button type="button" class="btn subtle compact" data-hc-mobile>Mobile preview</button><button type="button" class="btn subtle compact" data-hc-preview-account>Member preview</button></div>
       <div data-hc-preview-frame data-hc-force-theme="light">
         @include('home.campaign',['campaignSettings'=>$draft,'campaignAssets'=>$campaign->orderedAssets($draft['video_ids']),'campaignPreview'=>true])
       </div>
