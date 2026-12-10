@@ -10,15 +10,11 @@
     const media = form.querySelector('[data-media-select]');
     let objectUrl = '';
     let controller;
-    let timer;
 
     function logoState() {
         if (!source) return;
         const selected = source.value;
         const custom = selected === 'custom';
-        const panel = form.querySelector('[data-custom-logo]');
-        panel.hidden = !custom;
-        for (const input of panel.querySelectorAll('input,select')) input.disabled = !custom;
         const option = Array.from(form.querySelectorAll('[data-logo-option]')).find(el => el.dataset.logoOption === selected);
         let url = option?.dataset.logoUrl || '';
         if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -83,8 +79,18 @@
         status.textContent = 'Unsaved changes · select Preview unsaved changes';
     });
     form.addEventListener('change', event => {
-        if (event.target === upload && upload.files.length) media.value = '';
-        if (event.target === media && media.value) upload.value = '';
+        if (event.target === upload && upload.files.length) {
+            source.value = 'custom';
+            media.value = '';
+        }
+        if (event.target === media && media.value) {
+            source.value = 'custom';
+            upload.value = '';
+        }
+        if (source && event.target === source && source.value !== 'custom') {
+            media.value = '';
+            upload.value = '';
+        }
         if ([source, upload, media].includes(event.target)) logoState();
         colors();
     });
@@ -106,6 +112,14 @@
         button.addEventListener('click', () => {
             stage.classList.toggle('is-mobile', button.dataset.previewWidth === 'mobile');
             for (const item of root.querySelectorAll('[data-preview-width]')) item.setAttribute('aria-pressed', String(item === button));
+        });
+    }
+    if (source) {
+        const image = form.querySelector('[data-logo-thumbnail]');
+        image.addEventListener('error', () => {
+            image.hidden = true;
+            form.querySelector('[data-logo-placeholder]').hidden = false;
+            form.querySelector('[data-logo-status]').textContent = 'Logo could not load — check the file or public URL';
         });
     }
     logoState();

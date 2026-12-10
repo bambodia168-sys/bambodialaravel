@@ -32,24 +32,24 @@ final class EmailLayoutController extends Controller
     {
         $settings = $this->validated($request, $section);
         $newPath = null;
-        if ($section === 'header') {
-            $image = EmailLogo::image($request, $settings);
-            if ($image) {
-                $settings['logo_path'] = $newPath = EmailLogo::store($image);
-            }
-            if ($settings['logo'] === 'custom' && ! EmailLayout::logoUrl($settings)) {
-                throw ValidationException::withMessages(['logo' => 'Upload a logo or select a library image first.']);
-            }
-        }
-
         try {
-        DB::transaction(function () use ($section, $settings, $request): void {
-            SiteSetting::query()->updateOrCreate(['key' => EmailLayout::key($section)], [
-                'value' => json_encode($settings, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'updated_by' => $request->user()->id,
-            ]);
-            AuditEvent::record('site.setting.changed', $request->user(), $request);
-        }, 3);
+            if ($section === 'header') {
+                $image = EmailLogo::image($request, $settings);
+                if ($image) {
+                    $settings['logo_path'] = $newPath = EmailLogo::store($image);
+                }
+                if ($settings['logo'] === 'custom' && ! EmailLayout::logoUrl($settings)) {
+                    throw ValidationException::withMessages(['logo' => 'Upload a logo or select a library image first.']);
+                }
+            }
+
+            DB::transaction(function () use ($section, $settings, $request): void {
+                SiteSetting::query()->updateOrCreate(['key' => EmailLayout::key($section)], [
+                    'value' => json_encode($settings, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'updated_by' => $request->user()->id,
+                ]);
+                AuditEvent::record('site.setting.changed', $request->user(), $request);
+            }, 3);
         } catch (\Throwable $error) {
             if ($newPath) {
                 Storage::disk('public')->delete($newPath);

@@ -2,7 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\EmailDelivery;
+use App\Models\MediaAsset;
+use Illuminate\Http\UploadedFile;
 use App\Models\SiteBrandAsset;
 use App\Models\User;
 use App\Notifications\CheckoutVerification;
@@ -77,6 +78,57 @@ final class EmailLayoutBuilderTest extends TestCase
         $asset->update(['mime_type' => 'image/svg+xml']);
         $this->assertNull(EmailLayout::logoUrl($header));
         $this->assertSame('none', EmailLayout::normalize('header', ['logo' => 'https://example.test/logo.png'])['logo']);
+    }
+
+    public function test_upload_and_media_copy_are_public_only_after_explicit_save(): void
+    {
+        Mail::fake();
+        Storage::fake('public');
+        Storage::fake('local');
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        $save = route('dashboard.email-templates.layout.save', 'header');
+        $preview = route('dashboard.email-templates.layout.preview', 'header');
+        $header = ['name' => 'Bambodia Freelance', 'tagline' => 'Marketplace', 'background' => '#111f36',
+            'color' => '#ffffff', 'align' => 'center', 'logo' => 'custom', 'logo_width' => 80,
+            'arrangement' => 'inline', 'padding' => 28, 'accent' => '#ff9b51', 'accent_enabled' => '1'];
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=');
+        $file = fn () => UploadedFile::fake()->createWithContent('logo.png', $png);
+        $this->get(route('dashboard.email-templates.layout.edit', 'header'))->assertOk()
+            ->assertSee('Upload email logo')->assertSee('Choose from Media Library')->assertSee('Email preview');
+        $this->post($save, [...$header, 'logo_upload' => $file()])->assertSessionHasErrors('publish_logo');
+        $this->post($preview, [...$header, 'logo_upload' => $file(), 'publish_logo' => '1'])->assertOk()
+            ->assertSee('data:image/png;base64,', false);
+        $this->assertSame([], Storage::disk('public')->allFiles('email-branding'));
+        $this->assertDatabaseMissing('site_settings', ['key' => EmailLayout::key('header')]);
+        $this->post($save, [...$header, 'logo_upload' => $file(), 'publish_logo' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $first = EmailLayout::read()['header'];
+        Storage::disk('public')->assertExists($first['logo_path']);
+        $this->assertStringContainsString('/email-branding/', EmailLayout::logoUrl($first));
+        $this->assertSame('inline', $first['arrangement']);
+        $this->assertTrue($first['accent_enabled']);
+        $this->get($preview)->assertOk()->assertSee(EmailLayout::logoUrl($first), false)->assertDontSee('data:image/png;base64,', false);
+
+        Storage::disk('local')->put('marketplace/previews/fixture.png', $png);
+        $asset = MediaAsset::query()->create([
+            'user_id' => $admin->id, 'original_name' => 'Library logo.png',
+            'storage_path' => 'marketplace/previews/fixture.png', 'storage_disk' => 'local',
+            'mime_type' => 'image/png', 'bytes' => strlen($png), 'width' => 1, 'height' => 1,
+            'alt_text' => 'Library logo', 'rights_basis' => 'owned', 'rights_holder' => 'Fixture',
+            'review_status' => 'pending',
+        ]);
+        $this->post($save, [...$header, 'media_id' => $asset->public_id, 'publish_logo' => '1'])->assertSessionHasErrors('media_id');
+        $asset->update(['review_status' => 'approved']);
+        $this->post($save, [...$header, 'media_id' => $asset->public_id, 'publish_logo' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $second = EmailLayout::read()['header'];
+        $this->assertNotSame($first['logo_path'], $second['logo_path']);
+        Storage::disk('public')->assertExists([$first['logo_path'], $second['logo_path']]);
+        Storage::disk('local')->assertExists($asset->storage_path);
+        $this->assertSame($png, Storage::disk('public')->get($second['logo_path']));
+        $this->assertSame($png, Storage::disk('local')->get($asset->storage_path));
+        $this->actingAs($this->user('super_admin'))->post($save, [...$header, 'media_id' => $asset->public_id, 'publish_logo' => '1'])->assertSessionHasErrors('media_id');
+        $this->actingAs($this->user('admin'))->post($save, $header)->assertForbidden();
+        Mail::assertNothingSent();
     }
 
     private function user(string $role): User

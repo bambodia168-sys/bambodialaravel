@@ -45,8 +45,8 @@
             </label>
             <div class="layout-logo-tile">
               <div class="layout-logo-thumb">
-                <img data-logo-thumbnail src="{{ $logoUrls[old('logo', $settings['logo'])] ?? '' }}" alt="Selected email logo" @if(empty($logoUrls[old('logo', $settings['logo'])])) hidden @endif>
-                <span data-logo-placeholder @if(!empty($logoUrls[old('logo', $settings['logo'])])) hidden @endif><x-icon name="image" size="24"/></span>
+                <img data-logo-thumbnail src="{{ $logoUrls[$settings['logo']] ?? '' }}" alt="Selected email logo" @if(empty($logoUrls[$settings['logo']])) hidden @endif>
+                <span data-logo-placeholder @if(!empty($logoUrls[$settings['logo']])) hidden @endif><x-icon name="image" size="24"/></span>
               </div>
               <div><strong data-logo-status>Logo preview</strong><p class="email-field-help" data-logo-help>PNG, JPEG or GIF. SVG and WebP site logos may not display in email clients.</p></div>
             </div>
@@ -54,7 +54,7 @@
               <label class="layout-upload-label">Upload email logo
                 <input type="file" name="logo_upload" accept="image/png,image/jpeg,image/gif" data-logo-upload>
               </label>
-              <p class="email-field-help">Maximum 2 MB, 2000 × 2000 px. A transparent PNG is recommended.</p>
+              <p class="email-field-help">Maximum 2 MB, 2000 × 2000 px. A transparent PNG is recommended. Selecting a file automatically switches to the dedicated email logo.</p>
               <label>Choose from Media Library
                 <select name="media_id" data-media-select>
                   <option value="">No library image selected</option>
