@@ -94,7 +94,9 @@
     <a class="btn subtle" href="{{ route('creators.index') }}">Browse creator profiles</a>
   </div>
   @if($freelancers->isNotEmpty())
-    @php($freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]))
+    @php
+      $freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]);
+    @endphp
     <div class="public-creator-grid" aria-label="Public freelancer profiles">
       @foreach($freelancers as $freelancer)
         <x-public-creator-card :creator="$freelancer" :badges="\App\Support\CreatorBadgeAwards::earned($freelancer, $badgeCatalog)" :style="$freelancerStyles[$loop->index] ?? null"/>
@@ -181,6 +183,12 @@
   @endif
 </section>
 
+@php
+  $publishedCampaign = app(\App\Support\HomepageCampaign::class)->published();
+@endphp
+@if($publishedCampaign)
+  @include('home.campaign',['campaignSettings'=>$publishedCampaign['settings'],'campaignAssets'=>$publishedCampaign['assets'],'campaignPreview'=>false])
+@else
 <section id="bambodia-advantage" class="bambodia-advantage-section" aria-labelledby="bambodia-advantage-title">
   <div class="container bambodia-advantage-inner">
     <header class="bambodia-advantage-header">
@@ -235,4 +243,5 @@
     </div>
   </div>
 </section>
+@endif
 @endsection

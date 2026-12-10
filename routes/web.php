@@ -145,6 +145,8 @@ Route::get('/hero-background/{theme}/{device}/{hash}.webp', [\App\Http\Controlle
     ->where(['theme'=>'light|dark','device'=>'desktop|mobile','hash'=>'[a-f0-9]{64}'])->name('home.hero.background');
 Route::get('/footer-background/{theme}/{device}/{hash}.webp', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'image'])
     ->where(['theme'=>'light|dark','device'=>'desktop|mobile','hash'=>'[a-f0-9]{64}'])->name('site.footer.background');
+Route::get('/homepage-campaign/video/{publicId}', [\App\Http\Controllers\Dashboard\HomepageCampaignController::class,'video'])
+    ->where('publicId','[0-9]{9}')->name('home.campaign.video');
 Route::get('/support-center', [KnowledgeBaseController::class, 'index'])->name('support');
 Route::get('/support-center/articles/{reference}-{slug}', [KnowledgeBaseController::class, 'show'])
     ->where(['reference'=>'[0-9]{8}','slug'=>'[a-z0-9-]+'])->name('support.article.show');
@@ -720,6 +722,9 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/appearance/footer-background', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'index'])->name('dashboard.footer-background.index');
             Route::post('/appearance/footer-background/{theme}/save', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'save'])->where('theme','light|dark')->middleware('throttle:15,1')->name('dashboard.footer-background.save');
             Route::post('/appearance/footer-background/{theme}/reset', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'reset'])->where('theme','light|dark')->middleware('throttle:10,1')->name('dashboard.footer-background.reset');
+            Route::get('/appearance/homepage-campaign', [\App\Http\Controllers\Dashboard\HomepageCampaignController::class,'index'])->name('dashboard.homepage-campaign.index');
+            Route::post('/appearance/homepage-campaign/save', [\App\Http\Controllers\Dashboard\HomepageCampaignController::class,'save'])->middleware('throttle:15,1')->name('dashboard.homepage-campaign.save');
+            Route::post('/appearance/homepage-campaign/reset', [\App\Http\Controllers\Dashboard\HomepageCampaignController::class,'reset'])->middleware('throttle:10,1')->name('dashboard.homepage-campaign.reset');
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');
