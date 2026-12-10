@@ -1,0 +1,120 @@
+name: UI.03 Homepage Campaign Browser Acceptance
+on:
+  push:
+    branches: [feature/ui03-homepage-campaign-20261210]
+permissions:
+  contents: read
+
+jobs:
+  campaign-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root
+          MYSQL_DATABASE: bambodia_campaign_qa
+          MYSQL_USER: bambodia_campaign_qa
+          MYSQL_PASSWORD: fixture-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8098
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: bambodia_campaign_qa
+      DB_USERNAME: bambodia_campaign_qa
+      DB_PASSWORD: fixture-only
+      CACHE_STORE: array
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      CAMPAIGN_UI03_ISOLATED: '1'
+      SOCIAL_MEDIA_MANAGER_ENABLED: 'true'
+      SOCIAL_MEDIA_OAUTH_ENABLED: 'false'
+      SOCIAL_MEDIA_LIVE_PUBLISHING_ENABLED: 'false'
+      SOCIAL_MEDIA_SCHEDULED_PUBLISHING_ENABLED: 'false'
+      SHORT_LINK_CREATION_ENABLED: 'true'
+      SHORT_LINK_REDIRECT_ENABLED: 'true'
+      SHORT_LINK_EXTERNAL_HOSTS: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          npm install --ignore-scripts
+          npm run build
+          npm install --no-save --ignore-scripts playwright
+          npx playwright install chromium
+          cp .env.example .env
+          php artisan key:generate
+      - name: Targeted syntax and compiled Blade checks
+        run: |
+          set -Eeuo pipefail
+          for file in tests/Feature/HomepageCampaignTest.php tests/browser/ui03-campaign-seed.php; do
+            php -l "$file"
+          done
+          node --check public/js/homepage-campaign.js
+          node --check tests/browser/ui03-campaign.mjs
+          php artisan view:cache
+          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l >/dev/null
+          php artisan view:clear
+      - name: Disposable MySQL browser fixture
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$CAMPAIGN_UI03_ISOLATED" = 1
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_campaign_qa
+          test "$(docker inspect --format '{{.Config.Image}}' "$FIXTURE_CONTAINER")" = mysql:8.0
+          docker exec "$FIXTURE_CONTAINER" mysql -uroot -pfixture-root -e 'SET GLOBAL log_bin_trust_function_creators = 1'
+          php artisan migrate --force --no-interaction
+          mkdir -p "$RUNNER_TEMP/campaign-fixtures"
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=navy:s=320x180:r=20 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 8 -c:v libvpx -b:v 180k -c:a libvorbis "$RUNNER_TEMP/campaign-fixtures/one.webm"
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=teal:s=320x180:r=20 -f lavfi -i sine=frequency=660:sample_rate=48000 -t 8 -c:v libvpx -b:v 180k -c:a libvorbis "$RUNNER_TEMP/campaign-fixtures/two.webm"
+          php tests/browser/ui03-campaign-seed.php "$RUNNER_TEMP/campaign-fixtures"
+          mkdir -p storage/app
+          touch storage/app/installed.lock
+      - name: Actual Chromium desktop and mobile acceptance
+        run: |
+          set -Eeuo pipefail
+          php artisan serve --host=127.0.0.1 --port=8098 > "$RUNNER_TEMP/ui03-campaign-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 25); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8098/login; then break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:8098/login
+          node tests/browser/ui03-campaign.mjs
+      - name: Retain browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui03-campaign-browser
+          path: ui03-campaign-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
