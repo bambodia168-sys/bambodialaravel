@@ -1,15 +1,15 @@
 {
   "audit": "BAMBODIA EMAIL.1",
   "baseline": "c1db97f9798cdd0e9291fb943d5a1a697c2b9f48",
-  "scope": "Repository main source only; no production database or delivery history access; producer mapping is partial where marked unverified; no activation",
+  "scope": "Pinned main source only; no production database or delivery history access. Existing key inventory complete; one delivery-delayed producer remains unverified; no activation.",
   "existing_count": 73,
   "existing_coverage": {
-    "producer_verified": 42,
-    "producer_unverified": 21,
+    "producer_verified": 62,
     "required_direct": 1,
     "scheduled": 5,
     "workflow_required": 2,
-    "campaign": 2
+    "campaign": 2,
+    "producer_unverified": 1
   },
   "proposal_count": 76,
   "proposal_coverage": {
@@ -80,8 +80,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "explicit",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Support/MarketplaceManagement::changeStatus (emailTemplate override on published)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -90,8 +90,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "explicit",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Support/MarketplaceManagement::changeStatus (emailTemplate override on published)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -150,8 +150,8 @@
       "category": "Account",
       "default_enabled": true,
       "origin": "explicit",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "CreatorProfileItemController::linkChanged",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -160,8 +160,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "explicit",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Dashboard/CreatorBadgeController::notifyBadge",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -300,8 +300,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Support/MarketplaceManagement::changeStatus; Support/PreviewVisibilityService::change",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -400,8 +400,8 @@
       "category": "Commerce",
       "default_enabled": true,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "StripeRefundController::store (Stripe confirmed full refund)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -420,8 +420,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ServiceDeliveryController::notify (requirements at line 35)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -430,8 +430,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ServiceDeliveryController::notify (delivered at line 60)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -440,8 +440,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ServiceDeliveryController::notify (decision at line 96–99)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -450,8 +450,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ServiceDeliveryController::notify (decision at line 96–99)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -460,8 +460,8 @@
       "category": "Marketplace",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ProjectTrackingController::notify (line 187)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -470,8 +470,8 @@
       "category": "Marketplace",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ProjectTrackingController::notify (line 208)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -480,8 +480,8 @@
       "category": "Marketplace",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ProjectTrackingController::notify (line 233)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -490,8 +490,8 @@
       "category": "Marketplace",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ProjectTrackingController::notify (validated decision at line 242–256)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -500,8 +500,8 @@
       "category": "Marketplace",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "ProjectTrackingController::notify (validated decision at line 242–256)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -510,8 +510,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Dashboard/ProductEntitlementController (line 99–100)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -520,8 +520,8 @@
       "category": "Commerce",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Dashboard/ProductEntitlementController (line 130–131)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -580,8 +580,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Support/MarketplaceManagement::changeStatus; Support/PreviewVisibilityService::change",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -600,8 +600,8 @@
       "category": "Marketplace",
       "default_enabled": true,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "DetailDiscussionController (line 95)",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
@@ -740,8 +740,8 @@
       "category": "Account",
       "default_enabled": false,
       "origin": "notification-generated",
-      "source": null,
-      "coverage": "producer_unverified",
+      "source": "Dashboard/PrivacyRequestManagerController::update",
+      "coverage": "producer_verified",
       "preserve_key": true
     },
     {
