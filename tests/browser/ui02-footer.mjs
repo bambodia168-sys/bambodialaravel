@@ -22,7 +22,14 @@ try{
    const legacy=await footer.evaluate(el=>getComputedStyle(el).backgroundImage);
    if(name==='desktop')assert.equal(await layer.count(),0);
    assert.equal(await footer.locator('.footer-columns > div').count(),4);
-   assert.equal(await footer.locator('.footer-social a svg').count(),3);
+   // The site identity migration seeds website and GitHub; the isolated
+   // footer fixture adds Facebook, LinkedIn and Telegram.
+   const social=footer.locator('.footer-social a');
+   assert.equal(await social.count(),5);
+   assert.equal(await social.locator('svg').count(),5);
+   assert.deepEqual(await social.locator('svg').evaluateAll(nodes=>nodes.map(x=>x.dataset.socialBrand)),['facebook','linkedin','telegram','website','github']);
+   const socialBefore=await social.evaluateAll(nodes=>nodes.map(x=>({href:x.href,label:x.getAttribute('aria-label'),svg:x.querySelector('svg')?.outerHTML})));
+   for(const link of await social.all())assert.equal(await link.locator('svg').count(),1);
    const content=await footer.locator('.footer-columns').innerText();
    const links=await footer.locator('a').evaluateAll(nodes=>nodes.map(x=>[x.href,x.getAttribute('aria-label')]));
    const hero=await home.locator('.hb-public.hb-'+theme).getAttribute('data-hb-revision');
@@ -83,8 +90,14 @@ try{
    assert.equal(response.status(),200);assert.equal(response.headers()['content-type'],'image/webp');
    assert.equal(await footer.locator('.footer-columns').innerText(),content);
    assert.deepEqual(await footer.locator('a').evaluateAll(nodes=>nodes.map(x=>[x.href,x.getAttribute('aria-label')])),links);
-   assert.equal(await footer.locator('.footer-social a svg').count(),3);
-   assert.match(await footer.locator('.footer-social a').first().evaluate(el=>getComputedStyle(el).transitionProperty),/transform/);
+   assert.equal(await social.count(),5);
+   assert.equal(await social.locator('svg').count(),5);
+   assert.deepEqual(await social.evaluateAll(nodes=>nodes.map(x=>({href:x.href,label:x.getAttribute('aria-label'),svg:x.querySelector('svg')?.outerHTML}))),socialBefore);
+   for(const link of await social.all())assert.equal(await link.locator('svg').count(),1);
+   for(const link of await social.all()){
+    assert.match(await link.evaluate(el=>getComputedStyle(el).transitionProperty),/transform/);
+    assert.equal(await link.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+   }
    assert.equal(await home.locator('.hb-public.hb-'+theme).getAttribute('data-hb-revision'),hero);
    assert.equal(await opposite.count()?await opposite.getAttribute('data-fb-revision'):null,oppositeBefore);
    await page.getByRole('button',{name:'Restore defaults',exact:true}).click();await page.waitForURL('**/footer-background?theme='+theme);
