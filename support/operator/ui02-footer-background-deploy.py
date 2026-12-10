@@ -140,13 +140,26 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
         old=set(before["routes"]);new=set(after["routes"])
         need(old<=new,"LEGACY_ROUTES_CHANGED")
         additions=[json.loads(x) for x in new-old]
-        expected={"site.footer.background":"home.hero.background","dashboard.footer-background.index":"dashboard.hero-background.index","dashboard.footer-background.save":"dashboard.hero-background.save","dashboard.footer-background.reset":"dashboard.hero-background.reset"}
+        base_expected={"site.footer.background":"home.hero.background","dashboard.footer-background.index":"dashboard.hero-background.index","dashboard.footer-background.save":"dashboard.hero-background.save","dashboard.footer-background.reset":"dashboard.hero-background.reset"}
+        code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$routes=[];foreach($a['router']->getRoutes() as $r){$n=$r->getName();if($n!==null&&(str_contains($n,'footer-background')||str_contains($n,'hero-background')||str_ends_with($n,'site.footer.background')||str_ends_with($n,'home.hero.background'))){$w=$r->wheres;ksort($w);$routes[$n]=[$w,$r->locksFor(),$r->waitsFor()];}}echo json_encode(['languages'=>\App\Http\Middleware\SetLocale::SUPPORTED,'guards'=>$routes],JSON_THROW_ON_ERROR);"""
+        runtime=json.loads(php(["-r",code],"FOOTER_ROUTE_CONSTRAINTS"))
+        languages=runtime["languages"]
+        need(isinstance(languages,list) and len(languages)==len(set(languages)) and all(isinstance(x,str) and re.fullmatch(r"[a-z]{2}(?:-[A-Za-z0-9]+)?",x) for x in languages),"LOCALIZATION_CONFIG")
+        expected=dict(base_expected)
+        for language in languages:
+            for name,hero in base_expected.items():
+                expected["localized."+language+"."+name]="localized."+language+"."+hero
         original={json.loads(x)[2]:json.loads(x) for x in old}
-        need(len(additions)==4 and {x[2] for x in additions}==set(expected),"FOOTER_ROUTE_COUNT")
+        names=[x[2] for x in additions]
+        need(len(additions)==len(expected) and set(names)==set(expected),"FOOTER_ROUTE_COUNT expected="+str(len(expected))+" actual="+str(len(additions))+" missing="+",".join(sorted(set(expected)-set(names)))+" unexpected="+",".join(sorted(str(n) for n in set(names)-set(expected))))
         for methods,uri,name,action,middleware in additions:
-            previous=original[expected[name]]
-            need(methods==previous[0] and uri==previous[1].replace("hero-background","footer-background") and action==previous[3].replace("HomeHeroBackgroundController","FooterBackgroundController") and middleware==previous[4],"FOOTER_ROUTE_GUARD="+name)
+            prior=expected[name]
+            need(prior in original and prior in runtime["guards"] and name in runtime["guards"],"FOOTER_ROUTE_COUNTERPART="+name)
+            previous=original[prior]
+            need(methods==previous[0] and uri==previous[1].replace("hero-background","footer-background") and action==previous[3].replace("HomeHeroBackgroundController","FooterBackgroundController") and middleware==previous[4] and runtime["guards"][name]==runtime["guards"][prior],"FOOTER_ROUTE_GUARD="+name)
         out("LEGACY_ROUTES_PRESERVED=PASS; FOOTER_ROUTE_NAMES=4/4_PASS")
+        out("LOCALIZED_FOOTER_ROUTES="+str(len(expected)-4)+"/"+str(len(expected)-4)+"_PASS; LANGUAGES="+str(len(languages)))
+        out("FOOTER_ROUTE_METHODS_ACTIONS_MIDDLEWARE_CONSTRAINTS=PASS")
     def render_expected():
         code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$h=app(\App\Support\HomeHeroBackground::class);$result=[];foreach(['light','dark'] as $t){$s=$h->read($t,'live');$result[$t]=['type'=>$s['type'],'preset'=>$s['preset'],'animate'=>$s['animate']?'1':'0','revision'=>$h->revision($s),'gradient'=>$h->gradient($s,$t),'effects'=>!empty($s['effects_enabled'])?'1':'0','effect-style'=>$s['effect_style']??'ambient','background'=>array_diff_key($s,array_flip(['effects_enabled','effect_style']))];}echo json_encode($result,JSON_THROW_ON_ERROR);"""
         return json.loads(php(["-r",code],"READ_ONLY_LIVE_HERO"))
