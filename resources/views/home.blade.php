@@ -181,6 +181,12 @@
   @endif
 </section>
 
+@php
+  $publishedCampaign = app(\App\Support\HomepageCampaign::class)->published();
+@endphp
+@if($publishedCampaign)
+  @include('home.campaign',['campaignSettings'=>$publishedCampaign['settings'],'campaignAssets'=>$publishedCampaign['assets'],'campaignPreview'=>false])
+@else
 <section id="bambodia-advantage" class="bambodia-advantage-section" aria-labelledby="bambodia-advantage-title">
   <div class="container bambodia-advantage-inner">
     <header class="bambodia-advantage-header">
@@ -235,4 +241,5 @@
     </div>
   </div>
 </section>
+@endif
 @endsection

@@ -24,7 +24,7 @@ try{
    const row=page.locator('.data-table tbody tr[data-hb-appearance-row]');
    assert.equal(await row.count(),1);
    assert.equal(await row.locator('td').count(),4);
-   assert.equal(await page.locator('.data-table tbody tr').count(),7); // UI.02 adds one footer setting.
+   assert.equal(await page.locator('.data-table tbody tr').count(),8); // UI.02 adds one footer setting.
    await row.getByRole('button',{name:'Actions for Homepage Hero Background'}).click();
    const action=row.getByRole('menuitem',{name:'Configure hero background'});
    await action.waitFor({state:'visible'});
