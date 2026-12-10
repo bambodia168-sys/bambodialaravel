@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""UI.02: install eleven accepted footer files; no footer publication or settings writes."""
+import fcntl, hashlib, json, os, pathlib, re, runpy, stat, subprocess, sys, tempfile, time
+from html.parser import HTMLParser
+CANDIDATE="83ac7212f6fae8dba5db92e255b6da30a388369e"
+BASE="f2e63fbd5edb5b79a442f2400f2540692cb794f6"
+HERO_BASE="c2737c68f05bb8d41667733f50b7263aaf1479ff"
+HERO_FINAL="d6623fcbd027b90fc6bf3ee6ae9c74736769f611"
+HERO_RECOVERY=pathlib.Path("/var/backups/bambodia-ui0115-1lz37s14")
+LAYOUT="a76887447dfe8e6158ab733033da0d84c013ebfb"
+INITIAL="58cce4fdc57b53792b034cdf974739aebc284066"
+HELPER="efc88b15353170cf5322c20a40ac5606e5408742"
+LAYOUT_RECOVERY=pathlib.Path("/var/backups/bambodia-ui0111a-e7qhuon4")
+RECOVERY=pathlib.Path("/var/backups/bambodia-ui0113-e9bxtuph")
+INITIAL_RECOVERY=pathlib.Path("/var/backups/bambodia-ui01-54cbndr9")
+ROWS=[
+("app/Support/FooterBackground.php",None,"6557460a0d099549d161e34896df79eb6afb3f07"),
+("app/Http/Controllers/Dashboard/FooterBackgroundController.php",None,"29885a4faf319a04c5877127198b5e4322113297"),
+("public/css/footer-background.css",None,"261fd03329027a6ed829b26e7f2abb7f56bb60df"),
+("public/css/footer-background-admin.css",None,"95e1b3746709a9544c1ea5d78c7ac0c841fcb85d"),
+("public/js/footer-background.js",None,"0e8c158bbcecccf4ea84dabe88e8a7c9097758f3"),
+("resources/views/layouts/partials/footer-effects.blade.php",None,"0f267e243f7fba344c6edda11eae4ef3696d905a"),
+("resources/views/layouts/partials/footer-background.blade.php",None,"492352b00697fcfc66b1482e680266b8cb9d9b9a"),
+("resources/views/dashboard/footer-background.blade.php",None,"dec55c464c2b310e5beb3bb7b679461186adde2c"),
+("resources/views/dashboard/site-settings.blade.php","5871fef0e987f558e2b41f2c8954f9225aa4f7d3","d8c71834abd1fd09218e44273d17081d49f375b1"),
+("resources/views/layouts/main.blade.php","69b163958275d891a497093fc43fc9316481ea91","58c1e26c5f74d4bd2e4dacc496c4bce3b11cf487"),
+("routes/web.php","75adff83b57b353a789c478a47cc7afbeafd9c05","066748512c64b0409e91e8db5d5c354f32b4b4a2"),
+]
+class Block(Exception):pass
+def need(ok,msg):
+    if not ok:raise Block(msg)
+def out(s):print(s,flush=True)
+def blob(b):return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()
+def sha(b):return hashlib.sha256(b).hexdigest()
+def main():
+    os.umask(0o077)
+    need(os.geteuid()==0 and len(sys.argv)==4 and sys.argv[3]=="--deploy-only","AUTHORIZATION")
+    helper=pathlib.Path(sys.argv[1]);staged=pathlib.Path(sys.argv[2])
+    need(blob(helper.read_bytes())==HELPER,"HELPER_PIN")
+    m=runpy.run_path(str(helper));site=m["SITE"];read=m["read"];write=m["write"];meta=m["meta"];php=m["php"]
+    lock=os.open("/var/lock/bambodia-phase5c4c3.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    m["runtime"].__globals__["KEYS"]=m["KEYS"]+("TELEGRAM_COMPOSER_ENABLED",)
+    m["runtime"]()
+    previous={}
+    for directory,commit,count in [(INITIAL_RECOVERY,INITIAL,9),(LAYOUT_RECOVERY,LAYOUT,3),(RECOVERY,HERO_BASE,7),(HERO_RECOVERY,HERO_FINAL,7)]:
+        m["safe_dir"](directory)
+        need(stat.S_IMODE(directory.stat().st_mode)==0o700,"RECOVERY_PERMISSIONS")
+        accepted=json.loads(read(directory/"accepted.json"));manifest=json.loads(read(directory/"manifest.json"))
+        need(accepted["status"]=="PASS" and accepted["candidate"]==commit and manifest["candidate"]==commit,"PREVIOUS_ACCEPTANCE")
+        need(len(manifest["files"])==count,"PREVIOUS_MANIFEST")
+        previous.update({r["path"]:r for r in manifest["files"]})
+    out("PRIOR_DEPLOYMENT_MANIFESTS=4/4_PASS")
+    before=m["state"]()
+    need(before["url"].rstrip("/")=="https://bambodia.com" and before["debug"] is False and before["mcp"] is True,"PRODUCTION_STATE")
+    check=r"""
+require 'vendor/autoload.php';
+$a=require 'bootstrap/app.php';
+$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$db=\Illuminate\Support\Facades\DB::class;
+$settings=$db::table('site_settings')->orderBy('key')->get();
+echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_ERROR)),'footer_keys'=>$db::table('site_settings')->where('key','like','appearance.footer_background.%')->count(),'social'=>hash('sha256',json_encode($db::table('site_social_links')->orderBy('id')->get(),JSON_THROW_ON_ERROR)),'brand'=>hash('sha256',json_encode($db::table('site_brand_assets')->orderBy('slot')->get(),JSON_THROW_ON_ERROR)),'webp'=>function_exists('imagewebp')&&is_writable(\Illuminate\Support\Facades\Storage::disk('local')->path('')),'composer'=>config('telegram_listings.composer_enabled',false),'busy'=>$db::table('social_media_publications')->where(function($q){$q->whereIn('status',['publishing','processing'])->orWhere(function($q){$q->where('status','scheduled')->where('scheduled_at','<=',now()->addMinutes(3));});})->count(),'direct'=>$db::table('telegram_listing_publications')->where('status','sending')->count()],JSON_THROW_ON_ERROR);
+"""
+    def state():return json.loads(php(["-r",check],"READ_ONLY_SETTINGS"))
+    first=state();need(first["busy"]==0 and first["direct"]==0 and first["composer"],"PUBLICATION_OR_COMPOSER_BASELINE")
+    need(first["footer_keys"]==0 and first["webp"],"FOOTER_ALREADY_CONFIGURED_OR_WEBP_STORAGE_UNAVAILABLE")
+    env=read(site/".env")
+    changed={p for p,_,_ in ROWS}
+    protected_paths=(set(m["PROTECTED"])|set(previous)|{"routes/social-media.php","public/css/footer-two-tone-themes.css","public/js/social-media-composer.js","resources/views/dashboard/social-media/form.blade.php","resources/views/dashboard/social-media/styles.blade.php"})-changed
+    protected={p:read(site/p) for p in sorted(protected_paths)}
+    def load(pin):
+        p=staged/pin
+        need(p.is_file() and not p.is_symlink(),"MISSING_BLOB")
+        b=p.read_bytes();need(len(b)<=4*1024*1024 and blob(b)==pin,"BLOB_PIN")
+        return b
+    def merge(base,new,live,path):
+        # Three-way merge only the accepted delta, then reverse it to prove
+        # every local customization remains intact.
+        with tempfile.TemporaryDirectory(prefix="ui0111-merge-") as d:
+            q=pathlib.Path(d)
+            def apply(local,ancestor,other):
+                for name,data in (("local",local),("ancestor",ancestor),("other",other)):(q/name).write_bytes(data)
+                r=subprocess.run(["git","merge-file","-p",str(q/"local"),str(q/"ancestor"),str(q/"other")],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20)
+                need(r.returncode==0,"LOCAL_MERGE_CONFLICT="+path)
+                return r.stdout
+            result=apply(live,base,new)
+            need(apply(result,new,base)==live,"LOCAL_ROUNDTRIP="+path)
+            return result
+    stage={};old={};metadata={};custom=[]
+    for p,base,pin in ROWS:
+        dest=site/p;m["safe_dir"](dest.parent)
+        new=load(pin)
+        if base:
+            old[p]=read(dest);metadata[p]=meta(dest)
+            base_data=load(base)
+            if blob(old[p])==base:stage[p]=new
+            else:stage[p]=merge(base_data,new,old[p],p);custom.append(p)
+        else:
+            need(not os.path.lexists(dest),"NEW_PATH_EXISTS="+p)
+            old[p]=None;metadata[p]=None;stage[p]=new
+    need(b'Save Live' in stage[ROWS[7][0]] and b'effects_enabled' in stage[ROWS[7][0]],"MANAGER_MARKERS")
+    need(b"footer-two-tone-themes.css" in stage[ROWS[9][0]] and b"layouts.partials.footer-background" in stage[ROWS[9][0]],"LAYOUT_MARKERS")
+    out("BASELINE_AND_CANDIDATE=11/11_PASS; LOCAL_CUSTOMIZATIONS_PRESERVED="+str(len(custom)))
+    work=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-ui02-",dir="/var/backups"));out("RECOVERY="+str(work))
+    for p,_,_ in ROWS:
+        f=work/"candidate"/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(stage[p])
+        if old[p] is not None:
+            f=work/"original"/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(old[p])
+    (work/"manifest.json").write_text(json.dumps({"candidate":CANDIDATE,"baseline":BASE,"settings_fingerprint":first["settings"],"files":[{"path":p,"before":sha(old[p]) if old[p] is not None else None,"after":sha(stage[p]),"accepted_blob":pin,"uid":metadata[p].st_uid if metadata[p] else 0,"gid":metadata[p].st_gid if metadata[p] else 0,"mode":stat.S_IMODE(metadata[p].st_mode) if metadata[p] else 0o644} for p,_,pin in ROWS],"incremental":custom},indent=2)+"\n")
+    def preserve():
+        need(read(site/".env")==env and all(read(site/p)==v for p,v in protected.items()),"PROTECTED_SOURCE_DRIFT")
+        after=m["state"]()
+        need(all(after[k]==v for k,v in before.items() if k not in ("rows","routes")),"RUNTIME_OR_ROUTE_DRIFT")
+        current=state()
+        need(all(current[k]==first[k] for k in ("settings","composer","footer_keys","social","brand")),"SETTINGS_OR_FOOTER_RECORD_DRIFT")
+    def get(path,local):
+        args=["/usr/bin/curl","--silent","--show-error","--max-time","15","--noproxy","*","--proto","=https","-H","Cache-Control: no-cache","--write-out","\n%{http_code}"]
+        if local:args+=["--resolve","bambodia.com:443:127.0.0.1"]
+        args+=["https://bambodia.com"+path+"?ui02="+str(time.time_ns())]
+        r=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20)
+        body,_,status=r.stdout.rpartition(b"\n")
+        return r.returncode==0 and status==b"200",body
+    def home_smoke(label):
+        for local in (True,False):
+            ok,body=get("/",local)
+            need(ok and all(x in body for x in (b"home-hero-background.css",b"marketplace-hero-scene",b"hero-search")) ,label+"_HOME_HTTP")
+        out(label+"_HOME_ORIGIN_AND_PUBLIC=PASS")
+    def asset_smoke():
+        for p in (ROWS[2][0],ROWS[3][0],ROWS[4][0]):
+            for local in (True,False):
+                ok=False
+                for i in range(5):
+                    valid,body=get("/"+p.removeprefix("public/"),local)
+                    if valid and body==stage[p]:ok=True;break
+                    if i<4:time.sleep(2)
+                need(ok,"ASSET_HTTP="+p)
+        out("CSS_JS_ORIGIN_AND_PUBLIC=PASS")
+    def route_check():
+        after=m["state"]()
+        old=set(before["routes"]);new=set(after["routes"])
+        need(old<=new,"LEGACY_ROUTES_CHANGED")
+        additions=[json.loads(x) for x in new-old]
+        expected={"site.footer.background":"home.hero.background","dashboard.footer-background.index":"dashboard.hero-background.index","dashboard.footer-background.save":"dashboard.hero-background.save","dashboard.footer-background.reset":"dashboard.hero-background.reset"}
+        original={json.loads(x)[2]:json.loads(x) for x in old}
+        need(len(additions)==4 and {x[2] for x in additions}==set(expected),"FOOTER_ROUTE_COUNT")
+        for methods,uri,name,action,middleware in additions:
+            previous=original[expected[name]]
+            need(methods==previous[0] and uri==previous[1].replace("hero-background","footer-background") and action==previous[3].replace("HomeHeroBackgroundController","FooterBackgroundController") and middleware==previous[4],"FOOTER_ROUTE_GUARD="+name)
+        out("LEGACY_ROUTES_PRESERVED=PASS; FOOTER_ROUTE_NAMES=4/4_PASS")
+    def render_expected():
+        code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$h=app(\App\Support\HomeHeroBackground::class);$result=[];foreach(['light','dark'] as $t){$s=$h->read($t,'live');$result[$t]=['type'=>$s['type'],'preset'=>$s['preset'],'animate'=>$s['animate']?'1':'0','revision'=>$h->revision($s),'gradient'=>$h->gradient($s,$t),'effects'=>!empty($s['effects_enabled'])?'1':'0','effect-style'=>$s['effect_style']??'ambient','background'=>array_diff_key($s,array_flip(['effects_enabled','effect_style']))];}echo json_encode($result,JSON_THROW_ON_ERROR);"""
+        return json.loads(php(["-r",code],"READ_ONLY_LIVE_HERO"))
+    class FooterParser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True);self.footer=[];self.inside=False;self.layers={};self.styles=[]
+        def handle_starttag(self,tag,attrs):
+            a=dict(attrs);classes=(a.get("class") or "").split()
+            if tag=="link":self.styles.append(a.get("href",""))
+            if tag=="div" and "hb-public" in classes:
+                for t in ("light","dark"):
+                    if "hb-"+t in classes:self.layers.setdefault(t,[]).append(a)
+            if tag=="footer" and "site-footer" in classes:self.inside=True
+            if self.inside:self.footer.append(("start",tag,sorted(attrs)))
+        def handle_endtag(self,tag):
+            if self.inside:self.footer.append(("end",tag))
+            if tag=="footer":self.inside=False
+        def handle_data(self,data):
+            if self.inside and data.strip():self.footer.append(("text"," ".join(data.split())))
+    def capture(local):
+        ok,body=get("/",local);parser=FooterParser()
+        if ok:parser.feed(body.decode("utf-8",errors="replace"))
+        return ok,parser,body
+    def verify_render():
+        need(render_expected()==baseline_render,"HERO_SETTINGS_DRIFT")
+        code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$f=app(\App\Support\FooterBackground::class);echo json_encode([$f->live('light'),$f->live('dark'),count(\App\Support\FooterBackground::PRESETS),$f->label('royal','light'),$f->label('royal','dark'),$f->defaults('light')['animate'],$f->defaults('dark')['animate']],JSON_THROW_ON_ERROR);"""
+        need(json.loads(php(["-r",code],"READ_ONLY_FOOTER_DEFAULTS"))==[None,None,6,"Royal Blue & Gold","Deep Midnight & Gold",False,False],"FOOTER_DEFAULTS_OR_PUBLICATION_DRIFT")
+        out("LEGACY_FOOTER_DEFAULTS=2/2_PASS; SIX_PRESETS_AND_ANIMATION_DEFAULT=PASS")
+        for local in (True,False):
+            passed=False
+            for i in range(6):
+                ok,p,body=capture(local)
+                good=ok and p.footer==baseline_footer[local] and p.layers==baseline_layers[local] and any("footer-background.css?v=1" in h for h in p.styles) and b'data-fb-revision=' not in body
+                if good:passed=True;break
+                if i<5:time.sleep(2)
+            need(passed,"LEGACY_FOOTER_OR_HERO_RENDER_DRIFT="+("ORIGIN" if local else "PUBLIC"))
+            out(("ORIGIN" if local else "PUBLIC")+"_LEGACY_FOOTER_AND_HERO=PASS")
+        out("PUBLISHED_FOOTER_UNCHANGED=PASS")
+    home_smoke("BASELINE");preserve()
+    baseline_render=render_expected()
+    baseline_footer={};baseline_layers={}
+    for local in (True,False):
+        ok,p,body=capture(local)
+        need(ok and p.footer and len(p.layers)==2 and any("footer-two-tone-themes.css" in x for x in p.styles) and b'data-fb-revision=' not in body,"LEGACY_FOOTER_BASELINE")
+        baseline_footer[local]=p.footer;baseline_layers[local]=p.layers
+    out("LEGACY_FOOTER_BASELINE=ORIGIN_AND_PUBLIC_PASS")
+    installed=[]
+    try:
+        for p,_,_ in ROWS:
+            dest=site/p;need(read(dest)==old[p] if old[p] is not None else not os.path.lexists(dest),"SOURCE_DRIFT="+p)
+        for p,_,_ in ROWS:
+            installed.append(p);write(site/p,stage[p],metadata[p])
+            m["command"](["runuser","-u",m["ACTOR"],"--","test","-r",str(site/p)],"RUNTIME_READ="+p)
+        for p,_,_ in ROWS:
+            if p.endswith(".php") and not p.endswith(".blade.php"):
+                m["command"]([m["PHP"],"-n","-l",str(site/p)],"TARGETED_PHP_LINT="+p)
+        out("TARGETED_PHP_VALIDATION=3/3_PASS")
+        # Validate the four changed Blade templates through the runtime compiler.
+        for p,_,_ in ROWS:
+            if not p.endswith(".blade.php"):continue
+            code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo app('blade.compiler')->compileString(file_get_contents($argv[1]));"""
+            compiled=php(["-r",code,str(site/p)],"TARGETED_BLADE_COMPILE="+p)
+            lint=subprocess.run([m["PHP"],"-n","-l"],input=compiled,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+            need(lint.returncode==0,"TARGETED_BLADE_LINT="+p)
+        out("TARGETED_BLADE_VALIDATION=5/5_PASS")
+        php(["artisan","view:clear","--no-interaction"],"VIEW_CLEAR")
+        route_check();asset_smoke();verify_render();home_smoke("UPGRADED");preserve()
+        need(all(read(site/p)==stage[p] for p,_,_ in ROWS),"FINAL_FINGERPRINT")
+        (work/"accepted.json").write_text(json.dumps({"status":"PASS","candidate":CANDIDATE,"files":11,"migrations":0,"provider_requests":0},indent=2)+"\n")
+        out("PRODUCTION_FILES=11/11_PASS")
+        out("HERO_SETTINGS_FOOTER_RECORDS_AND_EXISTING_ROUTES_PRESERVED=PASS")
+        out("ENV_CHANGES=NONE; DATABASE_MIGRATIONS=NONE; PROVIDER_REQUESTS=NONE")
+        out("UI02_DEPLOYMENT=PASS")
+    except BaseException:
+        for p in reversed(installed):
+            try:
+                dest=site/p
+                if not os.path.lexists(dest):
+                    if old[p] is not None:out("SOURCE_RECOVERY_FAILED="+p)
+                    continue
+                if read(dest)!=stage[p]:
+                    if read(dest)!=old[p]:out("SOURCE_DRIFT_MANUAL_REVIEW="+p)
+                    continue
+                if old[p] is None:dest.unlink();m["syncdir"](dest.parent)
+                else:write(dest,old[p],metadata[p])
+            except BaseException:out("SOURCE_RECOVERY_FAILED="+p)
+        try:php(["artisan","view:clear","--no-interaction"],"RECOVERY_VIEW_CLEAR")
+        except BaseException:out("RECOVERY_VIEW_CLEAR_FAILED")
+        restored=sum((not os.path.lexists(site/p)) if old[p] is None else (os.path.lexists(site/p) and read(site/p)==old[p]) for p,_,_ in ROWS)
+        out("RECOVERY_FILES="+str(restored)+"/11"+("_PASS" if restored==11 else "_REVIEW_REQUIRED"))
+        out("SOURCE_RECOVERY_ATTEMPTED")
+        raise
+if __name__=="__main__":
+    try:main()
+    except Block as e:out("UI02_BLOCKED="+str(e));sys.exit(1)
+    except FileNotFoundError as e:out("UI02_BLOCKED=FileNotFoundError; MISSING_PATH="+str(e.filename));sys.exit(1)
+    except Exception as e:out("UI02_BLOCKED="+type(e).__name__);sys.exit(1)
