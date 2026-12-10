@@ -39,7 +39,7 @@
         @for($i=0;$i<6;$i++)
           <div class="hc-slot">
             <label>Video {{ $i+1 }}<select name="video_ids[]" data-hc-slot><option value="">None</option>@foreach($assets as $asset)<option value="{{ $asset->public_id }}" data-preview="{{ $asset->previewUrl() }}" data-title="{{ $asset->original_name }}" @selected((string)old('video_ids.'.$i,$draft['video_ids'][$i]??'')===(string)$asset->public_id)>{{ $asset->original_name }} · {{ $asset->public_id }}</option>@endforeach</select></label>
-            <div class="hc-order"><button class="btn subtle compact" type="button" data-hc-order="-1" aria-label="Move video {{ $i+1 }} up" @disabled($i===0)><x-icon name="arrow-up" size="16"/></button><button class="btn subtle compact" type="button" data-hc-order="1" aria-label="Move video {{ $i+1 }} down" @disabled($i===5)><x-icon name="arrow-down" size="16"/></button></div>
+            <div class="hc-order"><button class="btn subtle compact" type="button" data-hc-order="-1" aria-label="Move video {{ $i+1 }} up" @disabled($i===0)><x-icon name="arrow-up" size="16"/></button><button class="btn subtle compact" type="button" data-hc-order="1" aria-label="Move video {{ $i+1 }} down" @disabled($i===5)><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg></button></div>
           </div>
         @endfor
       </fieldset>

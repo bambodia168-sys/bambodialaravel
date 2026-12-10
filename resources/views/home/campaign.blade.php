@@ -38,8 +38,8 @@
             <div class="configured-player-recovery hc-recovery" data-player-recovery hidden><p>Video temporarily unavailable.</p><button type="button" class="btn subtle compact" data-player-retry>Retry video</button></div>
           </div>
           <div class="hc-toolbar" aria-label="Campaign playback controls">
-            <button type="button" data-hc-prev aria-label="Previous video" title="Previous video"><x-icon name="skip-back" size="19"/></button>
-            <button type="button" data-hc-next aria-label="Next video" title="Next video"><x-icon name="skip-forward" size="19"/></button>
+            <button type="button" data-hc-prev aria-label="Previous video" title="Previous video"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button>
+            <button type="button" data-hc-next aria-label="Next video" title="Next video"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7z"/></svg></button>
             <span class="hc-part" data-hc-part aria-live="polite"></span>
             <label class="hc-speed"><span class="sr-only">Playback speed</span><select data-hc-speed aria-label="Playback speed">@foreach([0.5,0.75,1,1.25,1.5,2] as $speed)<option value="{{ $speed }}" @selected($speed===1)>{{ $speed }}×</option>@endforeach</select></label>
             <button type="button" data-hc-pip aria-label="Picture in picture" title="Picture in picture" hidden><x-icon name="picture-in-picture" size="19"/></button>

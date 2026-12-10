@@ -94,7 +94,9 @@
     <a class="btn subtle" href="{{ route('creators.index') }}">Browse creator profiles</a>
   </div>
   @if($freelancers->isNotEmpty())
-    @php($freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]))
+    @php
+      $freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]);
+    @endphp
     <div class="public-creator-grid" aria-label="Public freelancer profiles">
       @foreach($freelancers as $freelancer)
         <x-public-creator-card :creator="$freelancer" :badges="\App\Support\CreatorBadgeAwards::earned($freelancer, $badgeCatalog)" :style="$freelancerStyles[$loop->index] ?? null"/>
