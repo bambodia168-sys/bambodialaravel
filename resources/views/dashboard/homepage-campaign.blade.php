@@ -1,8 +1,8 @@
 @extends('layouts.dashboard')
 @section('title','Homepage Campaign')
 @push('head')
-<link rel="stylesheet" href="{{ asset('css/homepage-campaign.css') }}?v=1">
-<script defer src="{{ asset('js/homepage-campaign.js') }}?v=1"></script>
+<link rel="stylesheet" href="{{ asset('css/homepage-campaign.css') }}?v=2">
+<script defer src="{{ asset('js/homepage-campaign.js') }}?v=2"></script>
 @endpush
 @section('content')
 <div class="page-intro hc-intro">
@@ -57,7 +57,7 @@
       <div data-hc-preview-frame data-hc-force-theme="light">
         @include('home.campaign',['campaignSettings'=>$draft,'campaignAssets'=>$campaign->orderedAssets($draft['video_ids']),'campaignPreview'=>true])
       </div>
-      <p class="hc-note">Preview uses manual native playback of your private selected videos. The selected Bambo or Plyr engine applies to the published campaign.</p>
+      <p class="hc-note">Preview uses the unified Bambo controls for your private selected videos. The selected Bambo or Plyr engine applies to the published campaign. The playlist stays internal.</p>
       <p class="hc-note" data-hc-dirty hidden>Unsaved changes. Save Live to publish.</p>
       <form method="get" action="{{ route('dashboard.homepage-campaign.index') }}" class="settings-form hc-fields"><label>Find Media Library videos<input name="media_q" maxlength="100" value="{{ $search }}" placeholder="Filename or public ID"></label><button type="submit" class="btn subtle">Find videos</button><p class="hc-note">Search before editing to avoid discarding unsaved changes. Selected and default videos remain available alongside up to 100 results.</p></form>
       <form method="post" action="{{ route('dashboard.homepage-campaign.reset') }}" class="hc-admin-actions">@csrf<button type="submit" class="btn subtle">Restore defaults</button><span class="hc-note">Restores editor only; does not publish.</span></form>

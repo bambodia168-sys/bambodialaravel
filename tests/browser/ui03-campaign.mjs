@@ -60,26 +60,48 @@ try{
     const root=home.locator('#bambodia-campaign'),video=root.locator('video'),shell=root.locator('[data-hc-player]'),tracks=root.locator('[data-hc-track]');
     assert.equal(await root.count(),1);assert.equal(await legacy.count(),0);assert.equal(await home.locator('#bambodia-join').count(),0);
     assert.equal(await root.getAttribute('data-hc-light'),'pearl');assert.equal(await root.getAttribute('data-hc-dark'),'midnight');
-    assert.equal(await shell.getAttribute('data-configured-player'),engine);
+    assert.equal(await shell.getAttribute('data-hc-engine'),engine);
+    assert.equal(await shell.getAttribute('data-configured-player'),engine==='plyr'?'plyr':null);
+    assert.equal(await root.locator('[data-hc-playlist]').isVisible(),false);
+    assert.equal(await root.locator('.hc-track').count(),0);
     assert.equal(await tracks.count(),2);assert.equal(await root.locator('[data-player-ad]').count(),0);
     assert.equal(await video.getAttribute('src'),null);assert.equal(mediaRequests.length,0);
     assert.equal(await video.evaluate(v=>v.muted),true);
     const waitPlaying=async(id)=>home.waitForFunction(id=>{const v=document.querySelector('#bambodia-campaign video');return v&&v.currentSrc.includes(id)&&!v.paused&&v.readyState>=2},id,{timeout:15000});
     await shell.scrollIntoViewIfNeeded();await waitPlaying('135677558');
-    assert.equal(await tracks.first().getAttribute('aria-pressed'),'true');
-    if(engine==='plyr')await shell.locator('.plyr').waitFor({state:'visible'});
+    assert.equal(await tracks.first().getAttribute('data-selected'),'true');
+    if(engine==='plyr'){
+      await shell.locator('.plyr__controls').waitFor({state:'visible'});
+      assert.equal(await root.locator('.hc-toolbar').isVisible(),false);
+    }else{
+      assert.equal(await video.evaluate(v=>v.controls),false);
+      assert.equal(await root.locator('.hc-toolbar').isVisible(),true);
+      assert.equal(await root.locator('[data-hc-toggle]').count(),1);
+      await root.getByRole('button',{name:'Pause',exact:true}).click();
+      assert.equal(await video.evaluate(v=>v.paused),true);
+      await root.getByRole('button',{name:'Play',exact:true}).click();await waitPlaying('135677558');
+      assert.equal(await root.locator('[data-hc-seek]').isEnabled(),true);
+      await root.locator('[data-hc-seek]').evaluate(el=>{el.value='300';el.dispatchEvent(new Event('input',{bubbles:true}));});
+      assert.ok(await video.evaluate(v=>v.currentTime>=v.duration*.25));
+      await root.getByRole('button',{name:'Unmute',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),false);
+      await root.getByRole('button',{name:'Mute',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),true);
+    }
     const response=await guest.request.get(privateUrl,{headers:{Range:'bytes=0-1023'}});
     assert.equal(response.status(),206);assert.match(response.headers()['content-range'],/^bytes 0-1023\//);
     assert.match(response.headers()['cache-control'],/no-store/);
     await video.evaluate(v=>{v.currentTime=Math.max(0,v.duration-.3)});await waitPlaying('229852800');
-    assert.equal(await tracks.nth(1).getAttribute('aria-pressed'),'true');
+    assert.equal(await tracks.nth(1).getAttribute('data-selected'),'true');
     assert.equal(await video.evaluate(v=>v.muted),true);
     await video.evaluate(v=>{v.currentTime=Math.max(0,v.duration-.3)});await waitPlaying('135677558');
-    await root.getByRole('button',{name:'Next video',exact:true}).click();await waitPlaying('229852800');
-    await root.getByRole('button',{name:'Previous video',exact:true}).click();await waitPlaying('135677558');
-    if(engine==='bambo'){await root.locator('[data-hc-speed]').selectOption('1.5');assert.equal(await video.evaluate(v=>v.playbackRate),1.5);}
+    if(engine==='bambo'){
+      await root.getByRole('button',{name:'Next video',exact:true}).click();await waitPlaying('229852800');
+      await root.getByRole('button',{name:'Previous video',exact:true}).click();await waitPlaying('135677558');
+      await root.locator('[data-hc-speed]').selectOption('1.5');assert.equal(await video.evaluate(v=>v.playbackRate),1.5);
+    }
     await video.evaluate(v=>{v.muted=false;v.volume=.4});
-    await tracks.nth(1).click();await waitPlaying('229852800');
+    if(engine==='bambo')await root.getByRole('button',{name:'Next video',exact:true}).click();
+    else await video.evaluate(v=>{v.currentTime=Math.max(0,v.duration-.3)});
+    await waitPlaying('229852800');
     assert.equal(await video.evaluate(v=>v.muted),false);
     assert.ok(Math.abs(await video.evaluate(v=>v.volume)-.4)<.05);
     if(engine==='bambo')assert.equal(await video.evaluate(v=>v.playbackRate),1.5);
