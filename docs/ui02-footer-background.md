@@ -1,0 +1,3 @@
+# UI.02 Premium Footer Background Manager
+
+Separate appearance.footer_background settings and site-footer-backgrounds WebP snapshots. Missing or invalid live records preserve the existing footer independently per theme. Recommended editor defaults: Royal Blue & Gold (light), Deep Midnight & Gold (dark). Restore defaults changes only the editor. One Save Live action applies the selection globally. Image rights confirmation required. Overlay and protective scrim apply to images/gradients; presets and solids retain their colors. Optional decorative-only animation is off by default. No migrations. Existing hero, CTA, footer links, logo assets, SVG social icons and SMM/MCP are untouched.

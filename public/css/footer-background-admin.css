@@ -1,0 +1,38 @@
+/* UI.01.11: local dashboard layout only; public hero CSS is unchanged. */
+.fb-page-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.fb-manager .fb-panel-body{padding:24px;min-width:0}
+.fb-manager .fb-manager-grid{gap:24px;align-items:start}
+.fb-manager .settings-form.fb-fields{padding:0;border:0;margin:0;gap:16px}
+.fb-manager .settings-form.fb-fields label{margin:0;font-size:13px;font-weight:750;display:grid;gap:7px;min-width:0}
+.fb-manager .settings-form.fb-fields select,
+.fb-manager .settings-form.fb-fields input:not([type=checkbox]):not([type=hidden]):not([type=color]){
+  min-height:44px;min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--text);padding:10px 12px;outline:0;font:inherit
+}
+.fb-manager .settings-form.fb-fields select{padding-right:28px;text-overflow:ellipsis}
+.fb-manager .settings-form.fb-fields input[type=color]{min-height:44px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);cursor:pointer}
+.fb-manager .settings-form.fb-fields input[type=hidden]{display:none}
+.fb-manager .settings-form.fb-fields select:focus-visible,
+.fb-manager .settings-form.fb-fields input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fb-manager .settings-form.fb-fields label.fb-check{display:flex;align-items:flex-start;gap:10px;line-height:1.5}
+.fb-manager .settings-form.fb-fields .fb-check input[type=checkbox]{display:block;flex:0 0 18px;width:18px;height:18px;min-width:18px;margin:1px 0 0;padding:0;accent-color:var(--accent)}
+.fb-manager .settings-form.fb-fields .btn{margin-top:0}
+.fb-manager .fb-pair{gap:16px}
+.fb-manager .fb-fields [hidden],.fb-manager [data-fb-dirty][hidden]{display:none!important}
+.fb-manager .fb-preview-column{min-width:0;display:grid;gap:12px;align-content:start}
+.fb-manager .fb-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:44px}
+.fb-manager .fb-preview-head h2{font-size:17px;font-weight:800;margin:0}
+.fb-manager .fb-preview{width:100%;box-sizing:border-box;min-width:0}
+.fb-manager .fb-preview-inner{min-width:0;overflow-wrap:anywhere}
+.fb-manager .fb-preview-search{flex-wrap:wrap}
+.fb-manager .fb-preview-search b{margin-left:auto;white-space:normal;max-width:100%}
+.fb-manager .fb-media-search{padding-top:12px!important;border-top:1px solid var(--line)!important}
+.fb-manager .fb-manager-note{margin:0;overflow-wrap:anywhere}
+.fb-manager .fb-publication-body{display:grid;gap:16px}
+.fb-manager .fb-reset-form{margin:0}
+.fb-manager .notice{margin:0}
+@media(max-width:1100px){.fb-manager .fb-manager-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fb-manager .fb-panel-body{padding:16px}.fb-manager .fb-pair{grid-template-columns:minmax(0,1fr)}.fb-manager .fb-manager-grid{gap:20px}.fb-page-intro{align-items:flex-start}}
+
+.fb-manager{display:grid;gap:22px}.fb-theme-nav,.fb-actions{display:flex;flex-wrap:wrap;gap:10px}.fb-manager-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.fb-fields{display:grid;gap:12px;min-width:0}.fb-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fb-manager-note{font-size:13px;color:var(--muted);line-height:1.6}.fb-preview{border:1px solid var(--line);border-radius:13px}.fb-preview.fb-mobile-preview{max-width:360px;margin-inline:auto}
+.fb-preview-columns{position:relative;z-index:1;display:grid;grid-template-columns:1.15fr repeat(3,minmax(0,1fr));gap:10px;padding:24px 14px;color:var(--fb-ink);font-size:11px;overflow-wrap:anywhere}.fb-preview-columns>div{display:grid;align-content:start;gap:10px;min-width:0}.fb-preview-columns strong{font-size:12px}.fb-preview-logo img{max-width:100%;height:auto;display:block}.fb-preview[data-fb-tone=light] .fb-logo-light,.fb-preview[data-fb-tone=dark] .fb-logo-dark{display:none}.fb-preview-bottom{position:relative;z-index:1;display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--fb-band);color:var(--fb-ink);padding:12px 14px;font-size:10px;flex-wrap:wrap}.fb-preview-social{display:flex;gap:6px;flex-wrap:wrap}.fb-preview.fb-mobile-preview .fb-preview-columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1100px){.fb-manager .fb-manager-grid{grid-template-columns:minmax(0,1fr)}}@media(max-width:600px){.fb-preview-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.fb-manager .fb-pair{grid-template-columns:minmax(0,1fr)}}
