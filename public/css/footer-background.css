@@ -1,6 +1,6 @@
 /* UI.02: opt-in footer surface; existing footer CSS is untouched. */
-.fb-surface{position:relative;isolation:isolate;overflow:hidden;background-image:var(--fb-base);background-size:100% 100%;--fb-ink:#111827;--fb-band:#e6edf7;--fb-art:#8a642e;--fb-scrim:rgba(255,255,255,.82)}
-.fb-surface[data-fb-tone=light]{--fb-ink:#fff;--fb-band:#091325;--fb-art:#f0ce85;--fb-scrim:rgba(9,19,37,.82)}
+.fb-surface{position:relative;isolation:isolate;overflow:hidden;background-image:var(--fb-base);background-size:100% 100%;--fb-ink:#111827;--fb-band:#e6edf7;--fb-art:#8a642e;--fb-scrim:rgba(255,255,255,.72)}
+.fb-surface[data-fb-tone=light]{--fb-ink:#fff;--fb-band:#091325;--fb-art:#f0ce85;--fb-scrim:rgba(9,19,37,.72)}
 .fb-surface::before,.fb-surface::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0}
 .fb-surface::before{background-image:var(--fb-desktop,none);background-size:cover;background-position:var(--fb-position,center);background-repeat:no-repeat}
 .fb-surface:is([data-fb-type=gradient],[data-fb-type=image])::after{background:linear-gradient(var(--fb-scrim),var(--fb-scrim)),linear-gradient(color-mix(in srgb,var(--fb-overlay,#0a1426) calc(var(--fb-opacity,0)*100%),transparent),color-mix(in srgb,var(--fb-overlay,#0a1426) calc(var(--fb-opacity,0)*100%),transparent))}

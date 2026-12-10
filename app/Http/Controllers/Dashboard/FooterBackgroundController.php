@@ -23,7 +23,7 @@ final class FooterBackgroundController extends Controller
             ->latest()->limit(50)->get();
         $selected=$footer->library()->whereIn('id',array_filter([$draft['desktop_id'],$draft['mobile_id']]))->get();
         $assets=$selected->concat($assets)->unique('id')->values();
-        return view('dashboard.footer-background',compact('hero','theme','draft','live','assets','search'));
+        return view('dashboard.footer-background',compact('footer','theme','draft','live','assets','search'));
     }
 
     public function save(Request $request,FooterBackground $footer,string $theme)
