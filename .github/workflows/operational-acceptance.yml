@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install test dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
+        run: composer --no-cache install --prefer-dist --no-interaction --no-progress
       - name: Configure isolated Laravel test application
         run: |
           cp .env.example .env

@@ -12,7 +12,7 @@
     "require": {
         "bacon/bacon-qr-code": "3.1.1",
         "ext-xmlwriter": "*",
-        "laravel/framework": "^13.17",
+        "laravel/framework": "^13.46.0",
         "laravel/socialite": "5.33.0",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.0",
