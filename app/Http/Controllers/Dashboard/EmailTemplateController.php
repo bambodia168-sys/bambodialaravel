@@ -27,25 +27,30 @@ final class EmailTemplateController extends Controller
         $filters = $request->validate([
             'category' => ['nullable', Rule::in($categories)],
             'q' => ['nullable', 'string', 'max:100'],
+            'connection' => ['nullable', Rule::in(['connected', 'required', 'not_connected', 'workflow_required', 'unverified'])],
+            'per_page' => ['nullable', 'integer', Rule::in([10, 25, 50, 100])],
         ]);
         $category = $filters['category'] ?? '';
         $search = $filters['q'] ?? '';
+        $connection = $filters['connection'] ?? '';
+        $perPage = (int) ($filters['per_page'] ?? 10);
         $rows = $catalog->when($category, fn ($rows) => $rows->where('category', $category))
+            ->when($connection !== '', fn ($rows) => $rows->where('connection', $connection))
             ->when($search !== '', fn ($rows) => $rows->filter(
                 fn ($row, $event) => str_contains(mb_strtolower($row['label'].' '.$event), mb_strtolower($search))
             ));
         $page = max(1, LengthAwarePaginator::resolveCurrentPage());
-        $rowsOnPage = $rows->forPage($page, 10);
+        $rowsOnPage = $rows->forPage($page, $perPage);
         $overrides = EmailTemplate::query()->whereIn('event', $rowsOnPage->keys())->get()->keyBy('event');
         $templates = new LengthAwarePaginator(
             $rowsOnPage->map(fn ($row, $event) => EmailTemplates::resolve($event, $overrides->get($event))),
-            $rows->count(), 10, $page, ['path' => $request->url(), 'query' => $request->query()],
+            $rows->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->query()],
         );
         $counts = EmailDelivery::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $deliveries = EmailDelivery::query()->select(['id', 'event', 'status', 'created_at', 'sent_at'])
             ->latest('id')->limit(15)->get();
 
-        return view('dashboard.email-templates', compact('templates', 'categories', 'category', 'search', 'counts', 'deliveries'))
+        return view('dashboard.email-templates', compact('templates', 'categories', 'category', 'search', 'connection', 'perPage', 'counts', 'deliveries'))
             ->with('deliveryReady', EmailOutbox::deliveryReady());
     }
 
@@ -102,7 +107,7 @@ final class EmailTemplateController extends Controller
     public function status(Request $request, string $event): RedirectResponse
     {
         $template = $this->template($event);
-        abort_if($event === EmailTemplates::VERIFY || $template['category'] === 'Workflow required', 409);
+        abort_if(in_array($template['connection'], ['required', 'workflow_required', 'not_connected'], true), 409);
         $request->validate(['enabled' => ['required', 'boolean']]);
         EmailTemplate::query()->updateOrCreate(['event' => $event], ['enabled' => $request->boolean('enabled')]);
         AuditEvent::record('mail.template.updated', $request->user(), $request);
@@ -142,6 +147,7 @@ final class EmailTemplateController extends Controller
     public function test(Request $request, string $event): RedirectResponse
     {
         $template = $this->template($event);
+        abort_if($template['connection'] === 'not_connected', 409);
         if (! EmailOutbox::deliveryReady()) {
             return back()->with('error', 'Activate a mail transport in SMTP Setup before sending a test.');
         }

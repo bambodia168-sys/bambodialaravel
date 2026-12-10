@@ -13,6 +13,10 @@
       <h1>{{ $template['label'] }}</h1>
       @if($event === \App\Support\EmailTemplates::VERIFY)
         <p>Sent with a signed link when a member requests email verification.</p>
+      @elseif($template['connection'] === 'not_connected')
+        <p>Not connected · Edit and preview this planned template. Automatic delivery and test sending are unavailable until its workflow is integrated.</p>
+      @elseif($template['connection'] === 'unverified')
+        <p>Unverified event producer · Existing settings are preserved; automatic delivery has not been confirmed.</p>
       @elseif($template['category'] === 'Workflow required')
         <p>Draft only. This template needs a workflow before it can send automatically.</p>
       @elseif($template['category'] === 'Reminders')
@@ -107,7 +111,7 @@
         <h2>Template actions</h2>
         <form method="post" action="{{ route('dashboard.email-templates.test', $event) }}">
           @csrf
-          <button class="btn subtle compact" @disabled(!$deliveryReady)>Send test to me</button>
+          <button class="btn subtle compact" @disabled(!$deliveryReady || $template['connection'] === 'not_connected')>Send test to me</button>
         </form>
         @if($customized)
           <details class="email-delete">

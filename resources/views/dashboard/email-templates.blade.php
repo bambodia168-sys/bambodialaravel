@@ -33,21 +33,33 @@
           <option value="">All categories</option>
           @foreach($categories as $option)<option @selected($category === $option)>{{ $option }}</option>@endforeach
         </select>
+        <label class="email-filter-label" for="email-template-connection">Connection</label>
+        <select id="email-template-connection" name="connection" class="table-select">
+          <option value="">All connections</option>
+          @foreach(['connected' => 'Connected', 'required' => 'Required', 'not_connected' => 'Not connected', 'workflow_required' => 'Workflow required', 'unverified' => 'Unverified'] as $key => $label)
+            <option value="{{ $key }}" @selected($connection === $key)>{{ $label }}</option>
+          @endforeach
+        </select>
+        <label class="email-filter-label" for="email-template-per-page">Per page</label>
+        <select id="email-template-per-page" name="per_page" class="table-select">
+          @foreach([10, 25, 50, 100] as $size)<option value="{{ $size }}" @selected($perPage === $size)>{{ $size }}</option>@endforeach
+        </select>
         <button class="btn subtle compact">Filter</button>
       </form>
     </div>
     <div class="table-scroll">
       <table class="data-table email-table">
-        <thead><tr><th scope="col">Template</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Configure</th></tr></thead>
+        <thead><tr><th scope="col">Template</th><th scope="col">Category</th><th scope="col">Connection</th><th scope="col">Status</th><th scope="col">Configure</th></tr></thead>
         <tbody>
           @forelse($templates as $event => $template)
             <tr>
               <td><strong>{{ $template['label'] }}</strong><p>{{ $template['subject'] }}</p></td>
               <td>{{ $template['category'] }}</td>
+              <td><span class="role-pill">{{ match($template['connection']) { 'connected' => 'Connected', 'required' => 'Required', 'not_connected' => 'Not connected', 'workflow_required' => 'Workflow required', default => 'Unverified' } }}</span></td>
               <td>
                 @if($event === \App\Support\EmailTemplates::VERIFY)
                   <span class="role-pill">Required</span>
-                @elseif($template['category'] === 'Workflow required')
+                @elseif(in_array($template['connection'], ['workflow_required', 'not_connected'], true))
                   <span class="role-pill">Draft only</span>
                 @else
                   @include('dashboard.system-toggle', ['action' => route('dashboard.email-templates.status', $event), 'enabled' => $template['enabled'], 'label' => $template['label']])
@@ -60,7 +72,7 @@
               </td>
             </tr>
           @empty
-            <tr><td colspan="4" class="empty-cell">No templates match your search.</td></tr>
+            <tr><td colspan="5" class="empty-cell">No templates match your search.</td></tr>
           @endforelse
         </tbody>
       </table>

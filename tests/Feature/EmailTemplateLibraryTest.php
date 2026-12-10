@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EmailTemplate;
+use App\Models\User;
+use App\Support\EmailOutbox;
+use App\Support\EmailTemplateLibrary;
+use App\Support\EmailTemplates;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class EmailTemplateLibraryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_catalog_preserves_legacy_keys_and_planned_templates_are_inert(): void
+    {
+        $audit = json_decode(file_get_contents(base_path('docs/email/email-template-coverage.json')), true, 512, JSON_THROW_ON_ERROR);
+        $catalog = EmailTemplates::catalog();
+        $this->assertCount(149, $catalog);
+        $this->assertCount(76, EmailTemplateLibrary::planned());
+        foreach ($audit['existing'] as $row) {
+            $this->assertArrayHasKey($row['key'], $catalog);
+            $this->assertSame($row['default_enabled'], $catalog[$row['key']]['enabled']);
+        }
+
+        $user = User::query()->create([
+            'name' => 'Library fixture', 'email' => Str::uuid().'@example.test',
+            'password' => 'EmailFixtureOnly123!', 'role' => 'super_admin',
+        ]);
+        foreach ($audit['proposed'] as $row) {
+            $key = $row['key'];
+            $this->assertSame('not_connected', $catalog[$key]['connection']);
+            $this->assertFalse($catalog[$key]['enabled']);
+            foreach (EmailTemplates::EDITABLE as $field) {
+                $this->assertNotSame('', trim($catalog[$key][$field]));
+            }
+            preg_match_all('/\{\{([a-z_]+)\}\}/', implode(' ', array_intersect_key($catalog[$key], array_flip(EmailTemplates::EDITABLE))), $tokens);
+            foreach ($tokens[1] as $token) {
+                $this->assertContains($token, EmailTemplates::variables($key));
+                $this->assertContains($token, EmailTemplates::VARIABLES);
+            }
+            EmailTemplate::query()->create(['event' => $key, 'enabled' => true]);
+            $this->assertFalse(EmailOutbox::template($key)['enabled']);
+            $this->assertNull(EmailOutbox::queue($key, $user->id, 'fixture', [], '/account'));
+        }
+        $this->assertDatabaseCount('email_deliveries', 0);
+
+        $key = 'commerce.payment.pending';
+        $this->actingAs($user)->get(route('dashboard.email-templates.index', ['connection' => 'not_connected', 'per_page' => 100]))
+            ->assertOk()->assertSee('Payment proof received / pending review')->assertSee('Not connected');
+        $this->get(route('dashboard.email-templates.edit', $key))->assertOk()->assertSee('Not connected');
+        $this->get(route('dashboard.email-templates.preview', $key))->assertOk()->assertSee('SAMPLE-ORDER');
+        $this->patch(route('dashboard.email-templates.status', $key), ['enabled' => 1])->assertConflict();
+        $this->post(route('dashboard.email-templates.test', $key))->assertConflict();
+        $this->put(route('dashboard.email-templates.update', $key), [
+            'subject' => 'Custom pending notice', 'heading' => 'Payment review', 'body' => 'Please check your order.', 'button' => 'View order',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('Custom pending notice', EmailOutbox::template($key)['subject']);
+        $this->assertFalse(EmailOutbox::template($key)['enabled']);
+    }
+}
