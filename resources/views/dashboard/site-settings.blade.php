@@ -15,7 +15,7 @@
   </div>
 </section>
 @endif
-<section class="panel"><div class="panel-head"><h2>Configuration <span class="count">{{ count($definitions) + ($group === 'appearance' ? 1 : 0) }}</span></h2></div>
+<section class="panel"><div class="panel-head"><h2>Configuration <span class="count">{{ count($definitions) + ($group === 'appearance' ? 2 : 0) }}</span></h2></div>
 <div class="table-scroll"><table class="data-table">
 <thead><tr><th>Setting</th><th>Purpose</th><th>Current value</th><th>Action</th></tr></thead><tbody>
 @if($group === 'appearance')
@@ -36,6 +36,12 @@
   <td><x-row-action-menu id="setting-hero-background" label="Homepage Hero Background">
     <a href="{{ route('dashboard.hero-background.index') }}"><x-icon name="settings" size="16"/> Configure hero background</a>
   </x-row-action-menu></td>
+</tr>
+@php($footerBackground = app(\App\Support\FooterBackground::class))
+<tr data-fb-appearance-row>
+<td><strong>Footer Background</strong></td><td>Manage the global footer surface and decorative effects for each theme.</td>
+<td><div class="settings-preview">Light: {{ $footerBackground->liveLabel('light') }}</div><div class="settings-preview">Dark: {{ $footerBackground->liveLabel('dark') }}</div></td>
+<td><x-row-action-menu id="setting-footer-background" label="Footer Background"><a href="{{ route('dashboard.footer-background.index') }}"><x-icon name="settings" size="16"/> Configure footer background</a></x-row-action-menu></td>
 </tr>
 @endif
 @foreach($definitions as $key=>$definition)

@@ -143,6 +143,8 @@ Route::get('/media/{publicId}/preview', [MediaLibraryController::class, 'preview
     ->where('publicId', '[0-9]{9}')->name('media.preview');
 Route::get('/hero-background/{theme}/{device}/{hash}.webp', [\App\Http\Controllers\Dashboard\HomeHeroBackgroundController::class,'image'])
     ->where(['theme'=>'light|dark','device'=>'desktop|mobile','hash'=>'[a-f0-9]{64}'])->name('home.hero.background');
+Route::get('/footer-background/{theme}/{device}/{hash}.webp', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'image'])
+    ->where(['theme'=>'light|dark','device'=>'desktop|mobile','hash'=>'[a-f0-9]{64}'])->name('site.footer.background');
 Route::get('/support-center', [KnowledgeBaseController::class, 'index'])->name('support');
 Route::get('/support-center/articles/{reference}-{slug}', [KnowledgeBaseController::class, 'show'])
     ->where(['reference'=>'[0-9]{8}','slug'=>'[a-z0-9-]+'])->name('support.article.show');
@@ -715,6 +717,9 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/appearance/hero-background/{theme}/save', [\App\Http\Controllers\Dashboard\HomeHeroBackgroundController::class,'save'])->where('theme','light|dark')->middleware('throttle:15,1')->name('dashboard.hero-background.save');
             Route::post('/appearance/hero-background/{theme}/publish', [\App\Http\Controllers\Dashboard\HomeHeroBackgroundController::class,'publish'])->where('theme','light|dark')->middleware('throttle:6,1')->name('dashboard.hero-background.publish');
             Route::post('/appearance/hero-background/{theme}/reset', [\App\Http\Controllers\Dashboard\HomeHeroBackgroundController::class,'reset'])->where('theme','light|dark')->middleware('throttle:10,1')->name('dashboard.hero-background.reset');
+            Route::get('/appearance/footer-background', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'index'])->name('dashboard.footer-background.index');
+            Route::post('/appearance/footer-background/{theme}/save', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'save'])->where('theme','light|dark')->middleware('throttle:15,1')->name('dashboard.footer-background.save');
+            Route::post('/appearance/footer-background/{theme}/reset', [\App\Http\Controllers\Dashboard\FooterBackgroundController::class,'reset'])->where('theme','light|dark')->middleware('throttle:10,1')->name('dashboard.footer-background.reset');
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');

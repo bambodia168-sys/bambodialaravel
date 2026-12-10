@@ -20,6 +20,7 @@
   @endif
   <link rel="stylesheet" href="{{ asset('css/header-flag-scroll-top.css') }}?v=2">
   <link rel="stylesheet" href="{{ asset('css/footer-two-tone-themes.css') }}?v=5">
+  <link rel="stylesheet" href="{{ asset('css/footer-background.css') }}?v=1">
   <link rel="stylesheet" href="{{ asset('css/home-hero-aurora.css') }}?v=1">
   {{-- Badge tips are portalled to a viewport-safe layer without changing their artwork or layout. --}}
   <link rel="stylesheet" href="{{ asset('css/creator-badge-tooltip-viewport.css') }}?v=1">
@@ -190,6 +191,7 @@
       ->where('type', 'page')->where('slug', 'about')->latest()->first();
 @endphp
 <footer class="site-footer">
+  @include('layouts.partials.footer-background')
   <div class="container footer-columns">
     <div>
       <a class="brand footer-brand" href="{{ route('home') }}" aria-label="Bambodia home">
