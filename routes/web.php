@@ -693,7 +693,7 @@ Route::middleware('auth')->group(function (): void {
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');
-                    Route::prefix('layout/{section}')->whereIn('section', ['header', 'footer'])->name('layout.')->group(function (): void {
+                    Route::prefix('layout/{section}')->where(['section' => 'header|footer'])->name('layout.')->group(function (): void {
                         Route::get('/', [EmailLayoutController::class, 'edit'])->name('edit');
                         Route::post('/', [EmailLayoutController::class, 'save'])->middleware('throttle:15,1,email-layout-save:')->name('save');
                         Route::match(['get', 'post'], '/preview', [EmailLayoutController::class, 'preview'])->middleware('throttle:30,1,email-layout-preview:')->name('preview');

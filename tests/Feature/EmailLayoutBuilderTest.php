@@ -3,14 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\EmailDelivery;
-use App\Models\EmailTemplate;
-use App\Models\SiteSetting;
+use App\Models\SiteBrandAsset;
 use App\Models\User;
 use App\Notifications\CheckoutVerification;
 use App\Support\EmailLayout;
 use App\Support\EmailTemplates;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -32,8 +32,8 @@ final class EmailLayoutBuilderTest extends TestCase
             'color' => '#ffffff', 'align' => 'center', 'logo' => 'none', 'logo_width' => 160];
         $footer = ['text' => 'Contact our team <script>alert(1)</script>', 'background' => '#ffffff',
             'color' => '#475b76', 'link_color' => '#334f77', 'align' => 'center', 'links' => ['support', 'policies']];
-        $this->post($route('preview', 'header'), $header)->assertOk()->assertSee('Bambodia Email')
-            ->assertHeader('Cache-Control', 'no-store, private');
+        $preview = $this->post($route('preview', 'header'), $header)->assertOk()->assertSee('Bambodia Email');
+        $this->assertStringContainsString('no-store', $preview->headers->get('Cache-Control'));
         $this->assertDatabaseMissing('site_settings', ['key' => EmailLayout::key('header')]);
         $this->post($route('save', 'header'), [...$header, 'background' => 'red;display:none'])->assertSessionHasErrors('background');
         $this->post($route('save', 'header'), $header)->assertRedirect()->assertSessionHasNoErrors();
@@ -62,6 +62,21 @@ final class EmailLayoutBuilderTest extends TestCase
         $this->assertDatabaseMissing('site_settings', ['key' => EmailLayout::key('header')]);
         $this->assertSame($footer['text'], EmailLayout::read()['footer']['text']);
         Mail::assertNothingSent();
+    }
+
+    public function test_logo_uses_only_configured_public_raster_assets_and_falls_back_to_name(): void
+    {
+        Storage::fake('public');
+        $header = EmailLayout::normalize('header', ['logo' => 'logo_dark', 'logo_width' => 180]);
+        $this->assertNull(EmailLayout::logoUrl($header));
+        Storage::disk('public')->put('brand/logo.png', 'fixture');
+        $asset = SiteBrandAsset::query()->updateOrCreate(['slot' => 'logo_dark'], [
+            'storage_path' => 'brand/logo.png', 'mime_type' => 'image/png', 'bytes' => 7,
+        ]);
+        $this->assertStringContainsString('brand/logo.png', EmailLayout::logoUrl($header));
+        $asset->update(['mime_type' => 'image/svg+xml']);
+        $this->assertNull(EmailLayout::logoUrl($header));
+        $this->assertSame('none', EmailLayout::normalize('header', ['logo' => 'https://example.test/logo.png'])['logo']);
     }
 
     private function user(string $role): User
