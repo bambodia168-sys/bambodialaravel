@@ -2,6 +2,7 @@
 """UI.02: install eleven accepted footer files; no footer publication or settings writes."""
 import fcntl, hashlib, json, os, pathlib, re, runpy, stat, subprocess, sys, tempfile, time
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 CANDIDATE="83ac7212f6fae8dba5db92e255b6da30a388369e"
 BASE="f2e63fbd5edb5b79a442f2400f2540692cb794f6"
 HERO_BASE="c2737c68f05bb8d41667733f50b7263aaf1479ff"
@@ -163,9 +164,48 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
     def render_expected():
         code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$h=app(\App\Support\HomeHeroBackground::class);$result=[];foreach(['light','dark'] as $t){$s=$h->read($t,'live');$result[$t]=['type'=>$s['type'],'preset'=>$s['preset'],'animate'=>$s['animate']?'1':'0','revision'=>$h->revision($s),'gradient'=>$h->gradient($s,$t),'effects'=>!empty($s['effects_enabled'])?'1':'0','effect-style'=>$s['effect_style']??'ambient','background'=>array_diff_key($s,array_flip(['effects_enabled','effect_style']))];}echo json_encode($result,JSON_THROW_ON_ERROR);"""
         return json.loads(php(["-r",code],"READ_ONLY_LIVE_HERO"))
+    def decode_cf_email(value):
+        # Cloudflare chooses a fresh XOR key. Compare the decoded address,
+        # never the randomized ciphertext, and never print the address.
+        if not isinstance(value,str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){4,512}",value):
+            return None
+        try:
+            b=bytes.fromhex(value)
+            address=bytes(x^b[0] for x in b[1:]).decode("utf-8")
+        except (ValueError,UnicodeError):
+            return None
+        if not re.fullmatch(r"[^@\s<>\x00-\x1f]+@[^@\s<>\x00-\x1f]+",address):return None
+        return address
+    def normalize_public_attrs(tag,attrs):
+        d=dict(attrs)
+        if tag=="a" and d.get("href"):
+            url=urlsplit(d["href"])
+            if url.path=="/cdn-cgi/l/email-protection" and not url.query and (not url.netloc or (url.scheme=="https" and url.netloc=="bambodia.com")):
+                decoded=decode_cf_email(url.fragment)
+                if decoded is not None:d["href"]="mailto:"+decoded
+        if tag=="span" and "__cf_email__" in (d.get("class") or "").split() and "data-cfemail" in d:
+            decoded=decode_cf_email(d["data-cfemail"])
+            if decoded is not None:d["data-cfemail"]="decoded:"+decoded
+        return sorted(d.items())
+    def check_normalization():
+        def encode(address,key):
+            return (bytes([key])+bytes(x^key for x in address.encode())).hex()
+        address="fixture@example.test"
+        first="/cdn-cgi/l/email-protection#"+encode(address,13)
+        second="/cdn-cgi/l/email-protection#"+encode(address,137)
+        wrong="/cdn-cgi/l/email-protection#"+encode("different@example.test",137)
+        def norm(href):return normalize_public_attrs("a",[("href",href),("class","support")])
+        need(norm(first)==norm(second)==norm("mailto:"+address),"CF_NORMALIZATION_EQUIVALENCE")
+        need(norm(wrong)!=norm(first) and norm(first)!=norm("/unrelated"),"CF_NORMALIZATION_NEGATIVE")
+        need(norm("https://other.example"+first)!=norm(first),"CF_NORMALIZATION_HOST")
+        need(norm("/cdn-cgi/l/email-protection#invalid")!=norm(first),"CF_NORMALIZATION_INVALID")
+        need(normalize_public_attrs("a",[("href",first),("class","different")])!=norm(first),"CF_NORMALIZATION_ATTRIBUTES")
+        need(normalize_public_attrs("span",[("class","__cf_email__"),("data-cfemail",encode(address,13))])==normalize_public_attrs("span",[("class","__cf_email__"),("data-cfemail",encode(address,137))]),"CF_NORMALIZATION_SPAN")
+        out("PUBLIC_EMAIL_NORMALIZATION_SELF_TEST=PASS")
+    check_normalization()
     class FooterParser(HTMLParser):
-        def __init__(self):
-            super().__init__(convert_charrefs=True);self.footer=[];self.inside=False;self.layers={};self.styles=[]
+        def __init__(self,local):
+            super().__init__(convert_charrefs=True);self.local=local;self.footer=[];self.inside=False;self.layers={};self.styles=[];self.raw_footer=[]
         def handle_starttag(self,tag,attrs):
             a=dict(attrs);classes=(a.get("class") or "").split()
             if tag=="link":self.styles.append(a.get("href",""))
@@ -173,16 +213,50 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
                 for t in ("light","dark"):
                     if "hb-"+t in classes:self.layers.setdefault(t,[]).append(a)
             if tag=="footer" and "site-footer" in classes:self.inside=True
-            if self.inside:self.footer.append(("start",tag,sorted(attrs)))
+            if self.inside:
+                self.raw_footer.append(("start",tag,sorted(attrs)))
+                self.footer.append(("start",tag,sorted(attrs) if self.local else normalize_public_attrs(tag,attrs)))
         def handle_endtag(self,tag):
-            if self.inside:self.footer.append(("end",tag))
+            if self.inside:
+                self.footer.append(("end",tag));self.raw_footer.append(("end",tag))
             if tag=="footer":self.inside=False
         def handle_data(self,data):
-            if self.inside and data.strip():self.footer.append(("text"," ".join(data.split())))
+            if self.inside and data.strip():
+                token=("text"," ".join(data.split()));self.footer.append(token);self.raw_footer.append(token)
     def capture(local):
-        ok,body=get("/",local);parser=FooterParser()
+        ok,body=get("/",local);parser=FooterParser(local)
         if ok:parser.feed(body.decode("utf-8",errors="replace"))
         return ok,parser,body
+    def render_checks(ok,p,body,local,upgraded):
+        return {
+            "HTTP":ok,
+            "FOOTER":p.footer==baseline_footer[local],
+            "HERO":p.layers==baseline_layers[local],
+            "STYLESHEET":any("footer-background.css?v=1" in h for h in p.styles)==upgraded,
+            "NO_PUBLISHED_LAYER":b'data-fb-revision=' not in body,
+        }
+    def diagnostic(p,local,checks):
+        out("RENDER_CHECKS="+("ORIGIN" if local else "PUBLIC")+"; "+",".join(k+"="+("PASS" if v else "FAIL") for k,v in checks.items()))
+        if not checks["FOOTER"]:
+            old=baseline_footer[local];new=p.footer
+            out("FOOTER_TOKEN_COUNTS="+str(len(old))+"/"+str(len(new)))
+            for idx,(a,b) in enumerate(zip(old,new)):
+                if a==b:continue
+                # Attribute names and token categories only; no URL, text,
+                # email, cookies, credentials or raw response are disclosed.
+                detail="index="+str(idx)+" before="+a[0]+" after="+b[0]
+                if a[0]==b[0]=="start":
+                    detail+=" tags="+a[1]+"/"+b[1]
+                    aa=dict(a[2]);bb=dict(b[2]);detail+=" attributes="+",".join(sorted(k for k in set(aa)|set(bb) if aa.get(k)!=bb.get(k)))
+                out("FIRST_FOOTER_DIFFERENCE="+detail);break
+        if not checks["HERO"]:
+            out("HERO_LAYER_COUNTS="+str(len(baseline_layers[local]))+"/"+str(len(p.layers)))
+            for theme in sorted(set(baseline_layers[local])|set(p.layers)):
+                a=baseline_layers[local].get(theme,[]);b=p.layers.get(theme,[])
+                if len(a)!=len(b):out("HERO_LAYER_COUNT_DIFFERENCE="+theme);continue
+                for aa,bb in zip(a,b):
+                    keys=sorted(k for k in set(aa)|set(bb) if aa.get(k)!=bb.get(k))
+                    if keys:out("HERO_ATTRIBUTE_DIFFERENCE="+theme+":"+",".join(keys))
     def verify_render():
         need(render_expected()==baseline_render,"HERO_SETTINGS_DRIFT")
         code=r"""require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();$f=app(\App\Support\FooterBackground::class);echo json_encode([$f->live('light'),$f->live('dark'),count(\App\Support\FooterBackground::PRESETS),$f->label('royal','light'),$f->label('royal','dark'),$f->defaults('light')['animate'],$f->defaults('dark')['animate']],JSON_THROW_ON_ERROR);"""
@@ -192,9 +266,10 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
             passed=False
             for i in range(6):
                 ok,p,body=capture(local)
-                good=ok and p.footer==baseline_footer[local] and p.layers==baseline_layers[local] and any("footer-background.css?v=1" in h for h in p.styles) and b'data-fb-revision=' not in body
-                if good:passed=True;break
+                checks=render_checks(ok,p,body,local,True)
+                if all(checks.values()):passed=True;break
                 if i<5:time.sleep(2)
+            if not passed:diagnostic(p,local,checks)
             need(passed,"LEGACY_FOOTER_OR_HERO_RENDER_DRIFT="+("ORIGIN" if local else "PUBLIC"))
             out(("ORIGIN" if local else "PUBLIC")+"_LEGACY_FOOTER_AND_HERO=PASS")
         out("PUBLISHED_FOOTER_UNCHANGED=PASS")
@@ -205,6 +280,14 @@ echo json_encode(['settings'=>hash('sha256',json_encode($settings,JSON_THROW_ON_
         ok,p,body=capture(local)
         need(ok and p.footer and len(p.layers)==2 and any("footer-two-tone-themes.css" in x for x in p.styles) and b'data-fb-revision=' not in body,"LEGACY_FOOTER_BASELINE")
         baseline_footer[local]=p.footer;baseline_layers[local]=p.layers
+        raw=p.raw_footer
+        for sample in range(2):
+            ok,p,body=capture(local)
+            checks=render_checks(ok,p,body,local,False)
+            if not all(checks.values()):diagnostic(p,local,checks)
+            need(all(checks.values()),"UNSTABLE_PREINSTALL_RENDER="+("ORIGIN" if local else "PUBLIC"))
+            if not local and raw!=p.raw_footer:out("PUBLIC_RAW_FOOTER_VARIATION_CANONICAL_MATCH=PASS")
+        out(("ORIGIN" if local else "PUBLIC")+"_BASELINE_STABILITY=3/3_PASS")
     out("LEGACY_FOOTER_BASELINE=ORIGIN_AND_PUBLIC_PASS")
     installed=[]
     try:
