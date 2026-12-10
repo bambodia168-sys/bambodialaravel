@@ -1,4 +1,6 @@
-@php($footerBackground = app(\App\Support\FooterBackground::class))
+@php
+  $footerBackground = app(\App\Support\FooterBackground::class);
+@endphp
 @foreach(['light','dark'] as $footerTheme)
 @if($footerSettings = $footerBackground->live($footerTheme))
 @php

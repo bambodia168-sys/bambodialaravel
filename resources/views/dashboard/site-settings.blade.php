@@ -37,7 +37,9 @@
     <a href="{{ route('dashboard.hero-background.index') }}"><x-icon name="settings" size="16"/> Configure hero background</a>
   </x-row-action-menu></td>
 </tr>
-@php($footerBackground = app(\App\Support\FooterBackground::class))
+@php
+  $footerBackground = app(\App\Support\FooterBackground::class);
+@endphp
 <tr data-fb-appearance-row>
 <td><strong>Footer Background</strong></td><td>Manage the global footer surface and decorative effects for each theme.</td>
 <td><div class="settings-preview">Light: {{ $footerBackground->liveLabel('light') }}</div><div class="settings-preview">Dark: {{ $footerBackground->liveLabel('dark') }}</div></td>
