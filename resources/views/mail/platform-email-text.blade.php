@@ -13,6 +13,9 @@
 {!! $actionUrl !!}
 @endif
 
+@if($emailLayout['footer']['title'] !== '')
+{!! $emailLayout['footer']['title'] !!}
+@endif
 @if($emailLayout['footer']['text'] !== '')
 {!! $emailLayout['footer']['text'] !!}
 

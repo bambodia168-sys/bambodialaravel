@@ -2,7 +2,7 @@
     $emailLayout = $emailLayout ?? \App\Support\EmailLayout::read();
     $header = $emailLayout['header'];
     $footer = $emailLayout['footer'];
-    $logoUrl = \App\Support\EmailLayout::logoUrl($header);
+    $logoUrl = $emailLogoPreview ?? \App\Support\EmailLayout::logoUrl($header);
     $footerLinks = \App\Support\EmailLayout::links($footer);
 @endphp
 <!doctype html>
@@ -16,13 +16,26 @@
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef3f9">
   <tr><td align="center" style="padding:28px 12px">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #d5e0ef;border-radius:16px">
-      <tr><td align="{{ $header['align'] }}" style="padding:25px 28px;background:{{ $header['background'] }};color:{{ $header['color'] }};border-radius:15px 15px 0 0;font-size:22px;font-weight:bold;text-align:{{ $header['align'] }}">
-        @if($logoUrl)
-          <div style="margin:0 0 10px"><img src="{{ $logoUrl }}" width="{{ $header['logo_width'] }}" alt="{{ $header['name'] }}" style="max-width:100%;height:auto;border:0;display:inline-block"></div>
-        @endif
-        <div>{{ $header['name'] }}</div>
-        @if($header['tagline'] !== '')
-          <div style="margin-top:6px;font-size:14px;font-weight:normal;line-height:1.4">{{ $header['tagline'] }}</div>
+      <tr><td align="{{ $header['align'] }}" style="padding:{{ $header['padding'] }}px 28px;background:{{ $header['background'] }};{{ $header['accent_enabled'] ? 'border-top:4px solid '.$header['accent'].';' : '' }};color:{{ $header['color'] }};border-radius:15px 15px 0 0;font-size:22px;font-weight:bold;text-align:{{ $header['align'] }}">
+        @if($logoUrl && $header['arrangement'] === 'inline')
+          <table role="presentation" cellspacing="0" cellpadding="0" align="{{ $header['align'] }}" style="max-width:100%;color:{{ $header['color'] }}">
+            <tr>
+              <td style="padding-right:14px;vertical-align:middle"><img src="{{ $logoUrl }}" width="{{ $header['logo_width'] }}" alt="{{ $header['name'] }}" style="max-width:100%;height:auto;border:0;display:block"></td>
+              <td style="vertical-align:middle;text-align:left;font-size:22px;font-weight:bold;overflow-wrap:anywhere">{{ $header['name'] }}
+                @if($header['tagline'] !== '')<div style="margin-top:6px;font-size:14px;font-weight:normal;line-height:1.4">{{ $header['tagline'] }}</div>@endif
+              </td>
+            </tr>
+          </table>
+        @else
+          @if($logoUrl)
+            <div style="margin:0 0 10px"><img src="{{ $logoUrl }}" width="{{ $header['logo_width'] }}" alt="{{ $header['name'] }}" style="max-width:100%;height:auto;border:0;display:inline-block"></div>
+          @endif
+          @if(! $logoUrl || $header['arrangement'] !== 'logo_only')
+            <div>{{ $header['name'] }}</div>
+            @if($header['tagline'] !== '')
+              <div style="margin-top:6px;font-size:14px;font-weight:normal;line-height:1.4">{{ $header['tagline'] }}</div>
+            @endif
+          @endif
         @endif
       </td></tr>
       <tr><td style="padding:30px 28px">
@@ -38,7 +51,10 @@
           <p style="margin:24px 0 0"><a href="{{ $actionUrl }}" style="display:inline-block;padding:13px 20px;border-radius:9px;background:#b63908;color:#fff;font-size:16px;font-weight:bold;text-decoration:none">{{ $copy['button'] }}</a></p>
         @endif
       </td></tr>
-      <tr><td align="{{ $footer['align'] }}" style="border-top:1px solid #d5e0ef;padding:18px 28px;font-size:13px;line-height:1.6;background:{{ $footer['background'] }};color:{{ $footer['color'] }};text-align:{{ $footer['align'] }};border-radius:0 0 15px 15px">
+      <tr><td align="{{ $footer['align'] }}" style="border-top:1px solid #d5e0ef;padding:{{ $footer['padding'] }}px 28px;font-size:13px;line-height:1.6;background:{{ $footer['background'] }};color:{{ $footer['color'] }};text-align:{{ $footer['align'] }};border-radius:0 0 15px 15px">
+        @if($footer['title'] !== '')
+          <div style="font-weight:bold;font-size:15px;margin-bottom:8px">{{ $footer['title'] }}</div>
+        @endif
         @if($footer['text'] !== '')
           <p style="margin:0 0 12px">{!! nl2br(e($footer['text'])) !!}</p>
         @endif
