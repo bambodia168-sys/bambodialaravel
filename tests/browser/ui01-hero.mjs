@@ -7,15 +7,17 @@ const dir='ui01-hero-evidence';await fs.mkdir(dir,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
+  for(const theme of ['light','dark']){
+   // Separate isolated administrators avoid exceeding real production-equivalent
+   // per-user rate limits while exercising repeated Save Live operations.
   const context=await browser.newContext({viewport,reducedMotion:'reduce'});
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const page=await context.newPage();
   await page.goto(origin+'/login');
-  await page.locator('input[name=email]').fill('hero-ui-qa@example.test');
+  await page.locator('input[name=email]').fill('hero-ui-'+name+'-'+theme+'@example.test');
   await page.locator('input[name=password]').fill('HeroUiIsolated123!');
   await page.locator('form.auth-form button[type=submit]').click();
   await page.waitForURL('**/dashboard**');
-  for(const theme of ['light','dark']){
    await page.evaluate(t=>localStorage.setItem('bambodia-theme',t),theme);
    const manager=origin+'/dashboard/appearance/hero-background?theme='+theme;
    await page.goto(origin+'/dashboard/appearance');
@@ -154,7 +156,7 @@ try{
    await home.reload();assert.equal(await layer.getAttribute('data-hb-preset'),theme==='light'?'champagne':'royal');
    await home.screenshot({path:dir+'/'+name+'-'+theme+'-default.png',fullPage:true});await home.close();
    console.log('PASS: '+name+' '+theme+' eight presets, single Save Live, computed frontend palette, actual animation, optional decorative effects, WebP image, reduced motion, reset and homepage search');
-  }
   await context.close();
+  }
  }
 }finally{await browser.close();}
