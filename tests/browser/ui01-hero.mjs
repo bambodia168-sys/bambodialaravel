@@ -85,6 +85,45 @@ try{
    await home.screenshot({path:dir+'/'+name+'-'+theme+'-animated-preset.png',fullPage:true});
    await home.emulateMedia({reducedMotion:'reduce'});
    assert.equal(await layer.evaluate(el=>getComputedStyle(el).animationName),'none');
+   // Effects are independent of the accepted palette and never intercept input.
+   const gradientBefore=await layer.evaluate(el=>getComputedStyle(el).backgroundImage);
+   const effectControl=form.locator('[name=effects_enabled]');
+   assert.equal(await effectControl.inputValue(),'0');
+   assert.equal(await layer.locator('[data-hb-effects-layer]').count(),0);
+   await effectControl.selectOption('1');
+   for(const style of ['ambient','digital','heritage']){
+    await form.locator('[name=effect_style]').selectOption(style);
+    assert.equal(await preview.locator('.hb-effect-'+style).isVisible(),true);
+    await page.getByRole('button',{name:'Save Live',exact:true}).click();
+    await page.waitForURL('**/appearance/hero-background?theme='+theme);
+    await home.reload();
+    const effect=layer.locator('.hb-effect-'+style);
+    assert.equal(await effect.isVisible(),true);
+    assert.equal(await layer.getAttribute('data-hb-effect-style'),style);
+    assert.equal(await layer.evaluate(el=>getComputedStyle(el).backgroundImage),gradientBefore);
+    assert.equal(await opposite.getAttribute('data-hb-revision'),oppositeRevision);
+    const accent=effect.locator(style==='ambient'?'.hb-orb-left':'.hb-edge-left');
+    assert.equal(await accent.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await home.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(await accent.evaluate(el=>getComputedStyle(el).animationName),style==='ambient'?'hb-accent-float':'hb-accent-breathe');
+    assert.equal(await effect.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    await home.locator('.hero-search input').click();
+    await home.screenshot({path:dir+'/'+name+'-'+theme+'-'+style+'.png',fullPage:true});
+    await home.emulateMedia({reducedMotion:'reduce'});
+   }
+   await form.locator('[name=animate][type=checkbox]').uncheck();
+   await page.getByRole('button',{name:'Save Live',exact:true}).click();
+   await page.waitForURL('**/appearance/hero-background?theme='+theme);
+   await home.reload();await home.emulateMedia({reducedMotion:'no-preference'});
+   assert.equal(await layer.locator('.hb-effect-heritage .hb-edge-left').evaluate(el=>getComputedStyle(el).animationName),'none');
+   await home.emulateMedia({reducedMotion:'reduce'});
+   await effectControl.selectOption('0');
+   assert.equal(await preview.locator('[data-hb-effects-layer]').isVisible(),false);
+   await page.getByRole('button',{name:'Save Live',exact:true}).click();
+   await page.waitForURL('**/appearance/hero-background?theme='+theme);
+   await home.reload();
+   assert.equal(await layer.locator('[data-hb-effects-layer]').count(),0);
+   assert.equal(await layer.evaluate(el=>getComputedStyle(el).backgroundImage),gradientBefore);
    await form.locator('[name=type]').selectOption('image');
    await form.locator('[name=desktop_id]').selectOption({label:await form.locator('[name=desktop_id] option').nth(1).textContent()});
    assert.match(await preview.evaluate(el=>el.style.getPropertyValue('--hb-desktop')),/\/media\/[0-9]{9}\/preview/);
@@ -114,7 +153,7 @@ try{
    await page.waitForURL('**/appearance/hero-background?theme='+theme);
    await home.reload();assert.equal(await layer.getAttribute('data-hb-preset'),theme==='light'?'champagne':'royal');
    await home.screenshot({path:dir+'/'+name+'-'+theme+'-default.png',fullPage:true});await home.close();
-   console.log('PASS: '+name+' '+theme+' eight presets, single Save Live, computed frontend palette, actual animation, WebP image, reduced motion, reset and homepage search');
+   console.log('PASS: '+name+' '+theme+' eight presets, single Save Live, computed frontend palette, actual animation, optional decorative effects, WebP image, reduced motion, reset and homepage search');
   }
   await context.close();
  }

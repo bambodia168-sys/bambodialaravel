@@ -35,3 +35,26 @@
 .hb-manager-note{font-size:.83rem;color:var(--muted);line-height:1.55}
 @media(max-width:900px){.hb-manager-grid{grid-template-columns:1fr}}
 @media(max-width:460px){.hb-pair{grid-template-columns:1fr}}
+
+/* UI.01.15: independently switchable, decorative-only accents.
+   Existing backdrop, overlay, layout and base animation rules are unchanged. */
+.hb-effects{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;--hb-effect-ink:#254c76;--hb-effect-gold:#9b641a}
+.hb-dark .hb-effects{--hb-effect-ink:#a8c6ff;--hb-effect-gold:#f0c575}
+.hb-surface[data-hb-effects="1"]>.hb-effects{display:block}
+.hb-effect{display:none;position:absolute;inset:0;pointer-events:none}
+.hb-surface[data-hb-effect-style="ambient"] .hb-effect-ambient,.hb-surface[data-hb-effect-style="digital"] .hb-effect-digital,.hb-surface[data-hb-effect-style="heritage"] .hb-effect-heritage{display:block}
+.hb-orb{position:absolute;width:42%;height:85%;border-radius:50%;background:radial-gradient(ellipse,color-mix(in srgb,#fff 58%,transparent),transparent 70%);opacity:.48}
+.hb-orb-left{left:-20%;top:-30%}.hb-orb-right{right:-20%;bottom:-28%;background:radial-gradient(ellipse,color-mix(in srgb,var(--hb-effect-gold) 28%,transparent),transparent 70%)}
+.hb-dark .hb-orb-left{background:radial-gradient(ellipse,rgba(106,154,255,.45),transparent 70%)}
+.hb-dark .hb-orb{opacity:.40}
+.hb-edge{position:absolute;width:clamp(120px,23%,300px);height:auto;max-height:100%;color:var(--hb-effect-ink);opacity:.17}
+.hb-edge-left{left:-4%;bottom:0}.hb-edge-right{right:-4%;top:0;transform:rotate(180deg)}
+.hb-effect-heritage .hb-edge{color:var(--hb-effect-gold);opacity:.19}
+.hb-surface[data-hb-effects="1"][data-hb-animate="1"] .hb-orb-left{animation:hb-accent-float 18s ease-in-out infinite alternate}
+.hb-surface[data-hb-effects="1"][data-hb-animate="1"] .hb-orb-right{animation:hb-accent-float 22s ease-in-out infinite alternate-reverse}
+.hb-surface[data-hb-effects="1"][data-hb-animate="1"] .hb-edge{animation:hb-accent-breathe 16s ease-in-out infinite alternate}
+@keyframes hb-accent-float{from{translate:0 0}to{translate:22% 14%}}
+@keyframes hb-accent-breathe{from{opacity:.10}to{opacity:.21}}
+@media(max-width:719px){.hb-edge{width:32%;opacity:.12}.hb-edge-left{left:-10%}.hb-edge-right{right:-10%}.hb-orb{width:55%;opacity:.34}}
+.hb-preview.hb-mobile-preview .hb-edge{width:32%;opacity:.12}
+@media(prefers-reduced-motion:reduce){.hb-effects *, .hb-effects{animation:none!important;translate:none!important}}

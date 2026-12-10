@@ -2,7 +2,7 @@
 @section('title','Home')
 @push('page-styles')
   <link rel="stylesheet" href="{{ asset('css/home-type-directory.css') }}?v=2">
-  <link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=2">
+  <link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=3">
   <link rel="stylesheet" href="{{ asset('css/public-creator-cards.css') }}?v=5">
   <script defer src="{{ asset('js/public-creator-cards.js') }}?v=2"></script>
 @endpush

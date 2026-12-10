@@ -21,6 +21,7 @@ final class HomeHeroBackground
         'sky'=>['Blue Horizon',['#a9d2fc','#edf7ff','#b4c6f0'],['#113461','#122a4a','#1d5073']],
         'sand'=>['Sandstone',['#dbc19b','#fff0d6','#cfc6a8'],['#493725','#2d2722','#4b432e']],
     ];
+    public const EFFECTS=['ambient'=>'Ambient light','digital'=>'Digital waves','heritage'=>'Khmer-inspired ornament'];
     public const POSITIONS=['center','left','right','top','bottom','top left','top right','bottom left','bottom right'];
 
     public function defaults(string $theme): array
@@ -28,7 +29,7 @@ final class HomeHeroBackground
         return ['type'=>'preset','preset'=>$theme==='dark'?'royal':'champagne',
             'color1'=>$theme==='dark'?'#091530':'#fff1d8','color2'=>$theme==='dark'?'#173c83':'#e7edf9',
             'angle'=>135,'desktop_id'=>null,'mobile_id'=>null,'desktop_position'=>'center','mobile_position'=>'center',
-            'overlay_color'=>$theme==='dark'?'#091530':'#ffffff','overlay_opacity'=>0,'animate'=>false];
+            'overlay_color'=>$theme==='dark'?'#091530':'#ffffff','overlay_opacity'=>0,'animate'=>false,'effects_enabled'=>false,'effect_style'=>'ambient'];
     }
 
     public function key(string $theme,string $stage): string
@@ -52,11 +53,14 @@ final class HomeHeroBackground
             'overlay_color'=>['required','regex:/\A#[0-9a-fA-F]{6}\z/'],
             'overlay_opacity'=>'required|integer|min:0|max:85',
             'animate'=>'required|boolean',
+            'effects_enabled'=>'sometimes|boolean',
+            'effect_style'=>'sometimes|in:'.implode(',',array_keys(self::EFFECTS)),
         ])->validate();
         foreach(['color1','color2','overlay_color'] as $field)$v[$field]=strtolower($v[$field]);
         foreach(['angle','overlay_opacity'] as $field)$v[$field]=(int)$v[$field];
         foreach(['desktop_id','mobile_id'] as $field)$v[$field]=isset($v[$field])?(int)$v[$field]:null;
         $v['animate']=(bool)$v['animate'];
+        $v['effects_enabled']=(bool)($v['effects_enabled']??false);
         if($v['type']!=='image'){$v['desktop_id']=null;$v['mobile_id']=null;}
         elseif(!$v['desktop_id'])throw ValidationException::withMessages(['desktop_id'=>'Choose a desktop background from Media Library.']);
         return array_replace($this->defaults($theme),$v);

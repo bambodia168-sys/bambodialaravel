@@ -1,9 +1,9 @@
 @extends('layouts.dashboard')
 @section('title','Homepage Hero Background')
 @push('head')
-<link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=3">
 <link rel="stylesheet" href="{{ asset('css/home-hero-background-admin.css') }}?v=1">
-<script defer src="{{ asset('js/home-hero-background.js') }}?v=2"></script>
+<script defer src="{{ asset('js/home-hero-background.js') }}?v=3"></script>
 @endpush
 @section('content')
 <div class="page-intro hb-page-intro">
@@ -36,13 +36,18 @@
 </div>
 <div class="hb-pair"><label>Overlay color<input type="color" name="overlay_color" value="{{ old('overlay_color',$draft['overlay_color']) }}"></label><label>Overlay opacity (%)<input type="number" name="overlay_opacity" min="0" max="85" value="{{ old('overlay_opacity',$draft['overlay_opacity']) }}"></label></div>
 <input type="hidden" name="animate" value="0"><label class="hb-check"><input type="checkbox" name="animate" value="1" @checked(old('animate',$draft['animate']))> Subtle background animation</label>
-<p class="hb-manager-note">Presets have distinct theme-safe colors. Custom colors and images retain a readability layer. Motion respects reduced-motion preferences.</p>
+<div class="hb-pair">
+<label>Premium decorative effects<select name="effects_enabled"><option value="0" @selected((string)old('effects_enabled',(int)$draft['effects_enabled'])==='0')>Disable</option><option value="1" @selected((string)old('effects_enabled',(int)$draft['effects_enabled'])==='1')>Enable</option></select></label>
+<label data-hb-effect-style>Effect style<select name="effect_style">@foreach(\App\Support\HomeHeroBackground::EFFECTS as $key=>$label)<option value="{{ $key }}" @selected(old('effect_style',$draft['effect_style'])===$key)>{{ $label }}</option>@endforeach</select></label>
+</div>
+<p class="hb-manager-note">Optional decorative accents sit behind the content without replacing the selected background. The existing animation switch controls their motion as well. Reduced-motion preferences are respected.</p>
 <label class="hb-check" data-hb-group="image"><input type="checkbox" name="confirm" value="1"> I confirm the selected images may be used publicly.</label>
 <div class="hb-actions"><button class="btn primary" type="submit" data-hb-go-live>Save Live</button><a class="btn subtle" href="{{ url('/') }}" target="_blank" rel="noopener">View homepage</a></div>
 </form>
 <div class="hb-preview-column">
 <div class="hb-preview-head"><h2>Live preview</h2><button type="button" class="btn subtle compact" data-hb-mobile aria-pressed="false">Mobile preview</button></div>
-<div class="hb-preview hb-surface hb-{{ $theme }}" data-hb-preview data-hb-type="{{ $draft['type'] }}" data-hb-animate="{{ $draft['animate']?'1':'0' }}" style="--hb-base:{{ $hero->gradient($draft,$theme) }};--hb-overlay:{{ $draft['overlay_color'] }};--hb-opacity:{{ $draft['overlay_opacity']/100 }}">
+<div class="hb-preview hb-surface hb-{{ $theme }}" data-hb-preview data-hb-type="{{ $draft['type'] }}" data-hb-animate="{{ $draft['animate']?'1':'0' }}" data-hb-effects="{{ $draft['effects_enabled']?'1':'0' }}" data-hb-effect-style="{{ $draft['effect_style'] }}" style="--hb-base:{{ $hero->gradient($draft,$theme) }};--hb-overlay:{{ $draft['overlay_color'] }};--hb-opacity:{{ $draft['overlay_opacity']/100 }}">
+@include('home.hero-effects')
 <div class="hb-preview-inner"><strong>{{ \App\Models\SiteSetting::setting('appearance.hero_title_en') }}</strong><small>{{ \App\Models\SiteSetting::setting('appearance.hero_intro_en') }}</small><div class="hb-preview-search"><span>Search the marketplace</span><b>Explore marketplace</b></div><small>Digital products · Projects · Services · Freelance</small></div>
 </div>
 <p class="hb-manager-note" data-hb-dirty hidden>Unsaved changes. Select Save Live to apply.</p>
@@ -51,7 +56,7 @@
 </div>
 </div>
 </section>
-<section class="panel hb-publication"><div class="panel-head"><div><h2>Current live background</h2><p>Current live type: {{ ucfirst($live['type']) }} @if($live['type']==='preset') · {{ \App\Support\HomeHeroBackground::PRESETS[$live['preset']][0] }}@endif</p></div></div>
+<section class="panel hb-publication"><div class="panel-head"><div><h2>Current live background</h2><p>Current live type: {{ ucfirst($live['type']) }} @if($live['type']==='preset') · {{ \App\Support\HomeHeroBackground::PRESETS[$live['preset']][0] }}@endif</p><p>Decorative effects: {{ $live['effects_enabled'] ? \App\Support\HomeHeroBackground::EFFECTS[$live['effect_style']] : 'Disabled' }}</p></div></div>
 <div class="hb-panel-body hb-publication-body">
 <form method="post" class="hb-reset-form" action="{{ route('dashboard.hero-background.reset',$theme) }}">@csrf<button class="btn subtle" type="submit">Restore defaults</button></form>
 <p class="hb-manager-note">Restore defaults loads the recommended colors into the editor. Select Save Live to apply them.</p>

@@ -18,6 +18,9 @@ function render(){
  if(type==='solid')base='linear-gradient('+c1+','+c1+')';
  const desktop=type==='image'?image('desktop_id'):'none',mobile=type==='image'?image('mobile_id'):'none';
  preview.dataset.hbType=type;preview.dataset.hbAnimate=get('animate').checked?'1':'0';
+ preview.dataset.hbEffects=get('effects_enabled').value==='1'?'1':'0';
+ preview.dataset.hbEffectStyle=get('effect_style').value;
+ root.querySelector('[data-hb-effect-style]').hidden=preview.dataset.hbEffects!=='1';
  const confirm=get('confirm');confirm.required=type==='image';confirm.disabled=type!=='image';
  for(const [key,value] of Object.entries({'base':base,'desktop':desktop,'mobile':mobile==='none'?desktop:mobile,'position':positions.includes(get('desktop_position').value)?get('desktop_position').value:'center','mobile-position':positions.includes(get('mobile_position').value)?get('mobile_position').value:'center','overlay':hex(get('overlay_color').value,fallback),'opacity':number(get('overlay_opacity').value,85,0)/100}))preview.style.setProperty('--hb-'+key,value);
 }

@@ -113,6 +113,32 @@ final class HomeHeroBackgroundTest extends TestCase
         $this->assertSame('royal',$hero->read('dark','live')['preset']);
     }
 
+    public function test_optional_effects_preserve_background_and_theme_independence(): void
+    {
+        $hero=app(HomeHeroBackground::class);
+        $admin=$this->user('admin');
+        $legacy=array_replace($hero->defaults('light'),['preset'=>'aurora','animate'=>true]);
+        unset($legacy['effects_enabled'],$legacy['effect_style']);
+        \App\Models\SiteSetting::query()->updateOrCreate(['key'=>$hero->key('light','live')],['value'=>json_encode($legacy),'updated_by'=>$admin->id]);
+        $this->assertFalse($hero->read('light','live')['effects_enabled']);
+        $before=$hero->read('light','live');$dark=$hero->read('dark','live');
+        $this->get('/')->assertOk()->assertDontSee('data-hb-effects-layer',false);
+        $this->actingAs($admin)->get(route('dashboard.hero-background.index'))->assertOk()->assertSee('Premium decorative effects')->assertSee('Enable')->assertSee('Disable');
+        foreach(array_keys(HomeHeroBackground::EFFECTS) as $style){
+            $this->post(route('dashboard.hero-background.save','light'),array_replace($legacy,['intent'=>'save_live','effects_enabled'=>1,'effect_style'=>$style]))->assertRedirect();
+            $live=$hero->read('light','live');
+            $this->assertSame(array_replace($before,['effects_enabled'=>true,'effect_style'=>$style]),$live);
+            $this->assertSame($hero->gradient($before,'light'),$hero->gradient($live,'light'));
+            $this->assertSame($dark,$hero->read('dark','live'));
+            $this->get('/')->assertOk()->assertSee('data-hb-effects="1" data-hb-effect-style="'.$style.'"',false)->assertSee('data-hb-effects-layer',false);
+        }
+        $this->post(route('dashboard.hero-background.save','light'),array_replace($legacy,['intent'=>'save_live','effects_enabled'=>0,'effect_style'=>'heritage']))->assertRedirect();
+        $this->assertFalse($hero->read('light','live')['effects_enabled']);
+        $this->get('/')->assertOk()->assertDontSee('data-hb-effects-layer',false);
+        $this->post(route('dashboard.hero-background.save','light'),array_replace($legacy,['intent'=>'save_live','effects_enabled'=>1,'effect_style'=>'invalid']))->assertSessionHasErrors('effect_style');
+        $this->assertFalse($hero->read('light','live')['effects_enabled']);
+    }
+
     public function test_permissions_and_css_input_validation(): void
     {
         $this->actingAs($this->user('customer'))->get(route('dashboard.hero-background.index'))->assertForbidden();
