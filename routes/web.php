@@ -38,6 +38,7 @@ use App\Http\Controllers\Dashboard\SiteSettingsController;
 use App\Http\Controllers\Dashboard\VideoPlayerSettingsController;
 use App\Http\Controllers\Dashboard\SmtpSettingsController;
 use App\Http\Controllers\Dashboard\EmailTemplateController;
+use App\Http\Controllers\Dashboard\EmailLayoutController;
 use App\Http\Controllers\Dashboard\EmailCampaignController;
 use App\Http\Controllers\MarketingPreferenceController;
 use App\Http\Controllers\Dashboard\SiteBrandingController;
@@ -692,6 +693,12 @@ Route::middleware('auth')->group(function (): void {
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');
+                    Route::prefix('layout/{section}')->whereIn('section', ['header', 'footer'])->name('layout.')->group(function (): void {
+                        Route::get('/', [EmailLayoutController::class, 'edit'])->name('edit');
+                        Route::post('/', [EmailLayoutController::class, 'save'])->middleware('throttle:15,1,email-layout-save:')->name('save');
+                        Route::match(['get', 'post'], '/preview', [EmailLayoutController::class, 'preview'])->middleware('throttle:30,1,email-layout-preview:')->name('preview');
+                        Route::delete('/', [EmailLayoutController::class, 'reset'])->middleware('throttle:8,1,email-layout-reset:')->name('reset');
+                    });
                     Route::post('/delivery/{delivery}/retry', [EmailTemplateController::class, 'retry'])->whereNumber('delivery')
                         ->middleware('throttle:8,1,email-delivery-retry:')->name('retry');
                     Route::get('/{event}/edit', [EmailTemplateController::class, 'edit'])->name('edit');

@@ -22,6 +22,16 @@
       <a class="btn subtle compact" href="{{ route('dashboard.email-campaigns.index') }}">Email Campaigns</a>
     </div>
   </div>
+  <div class="email-transport panel">
+    <div>
+      <strong>Global email header and footer</strong>
+      <p>Customize the shared branding and footer once for all email templates.</p>
+    </div>
+    <div class="email-actions">
+      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'header') }}">Header Builder</a>
+      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'footer') }}">Footer Builder</a>
+    </div>
+  </div>
   <section class="panel">
     <div class="panel-head">
       <h2>Templates <span class="count">{{ $templates->total() }}</span></h2>
