@@ -8,6 +8,7 @@ use App\Models\EmailDelivery;
 use App\Models\EmailTemplate;
 use App\Support\BuilderContent;
 use App\Support\EmailOutbox;
+use App\Support\EmailActionLinks;
 use App\Support\EmailTemplates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -137,7 +138,7 @@ final class EmailTemplateController extends Controller
 
     private function renderPreview(Request $request, array $template): Response
     {
-        $message = EmailOutbox::message($template, $request->user(), $this->sample());
+        $message = EmailOutbox::message($template, $request->user(), $this->sample($template));
 
         return response()->view('mail.platform-email', [
             'copy' => $message->copy, 'actionUrl' => $message->actionUrl, 'unsubscribeUrl' => null,
@@ -153,7 +154,7 @@ final class EmailTemplateController extends Controller
         }
 
         try {
-            $sent = Mail::to($request->user()->email)->send(EmailOutbox::message($template, $request->user(), $this->sample()));
+            $sent = Mail::to($request->user()->email)->send(EmailOutbox::message($template, $request->user(), $this->sample($template)));
         } catch (\Throwable) {
             $sent = null;
         }
@@ -177,12 +178,12 @@ final class EmailTemplateController extends Controller
         return $template;
     }
 
-    private function sample(): array
+    private function sample(array $template): array
     {
         return [
             'title' => 'Sample marketplace listing', 'message' => 'This example shows how your email will look in an inbox.',
             'order_number' => 'SAMPLE-ORDER', 'receipt_number' => 'SAMPLE-RECEIPT', 'amount' => 'USD 10.00',
-            'payment_method' => 'Bakong', 'badge' => 'Rising Talent', 'years' => '3 years', 'target_path' => route('home', absolute: false),
+            'payment_method' => 'Bakong', 'badge' => 'Rising Talent', 'years' => '3 years', 'target_path' => EmailActionLinks::previewPath($template['event']), 'is_sample' => true,
         ];
     }
 }

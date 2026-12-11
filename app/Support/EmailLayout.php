@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 
 final class EmailLayout
 {
+    public const ICONS = ['home', 'marketplace', 'support', 'policies', 'link'];
     public const SECTIONS = ['header', 'footer'];
     public const LINKS = [
         'home' => ['Home', '/'],
@@ -35,7 +36,7 @@ final class EmailLayout
                 'color' => '#ff9b51', 'align' => 'left', 'logo' => 'none', 'logo_width' => 160, 'logo_path' => '', 'arrangement' => 'stacked',
                 'accent' => '#ff9b51', 'accent_enabled' => false, 'padding' => 25]
             : ['text' => '', 'background' => '#ffffff', 'color' => '#475b76', 'link_color' => '#334f77',
-                'align' => 'left', 'links' => ['home'], 'title' => '', 'padding' => 18];
+                'align' => 'left', 'links' => ['home'], 'title' => '', 'padding' => 18, 'custom_links' => []];
     }
 
     public static function read(): array
@@ -98,6 +99,15 @@ final class EmailLayout
             if (is_string($value['text'] ?? null)) {
                 $result['text'] = mb_substr(trim($value['text']), 0, 600);
             }
+            foreach (array_slice(is_array($value['custom_links'] ?? null) ? $value['custom_links'] : [], 0, 6) as $link) {
+                if (! is_array($link)) continue;
+                $label = $link['label'] ?? null;
+                $url = $link['url'] ?? null;
+                $icon = $link['icon'] ?? 'link';
+                if (! is_string($label) || trim($label) === '' || ! is_string($url) || ! self::validLink($url)) continue;
+                $result['custom_links'][] = ['label' => mb_substr(trim($label), 0, 40), 'url' => $url,
+                    'icon' => in_array($icon, self::ICONS, true) ? $icon : 'link'];
+            }
             if (is_array($value['links'] ?? null)) {
                 $result['links'] = array_values(array_filter(array_keys(self::LINKS),
                     fn (string $key) => $key === 'home' || in_array($key, $value['links'], true)));
@@ -112,10 +122,24 @@ final class EmailLayout
         $links = [];
         foreach ($footer['links'] as $key) {
             [$label, $path] = self::LINKS[$key];
-            $links[] = ['label' => $label, 'url' => rtrim(config('app.url'), '/').$path];
+            $links[] = ['label' => $label, 'url' => rtrim(config('app.url'), '/').$path, 'icon' => $key];
         }
 
+        foreach ($footer['custom_links'] ?? [] as $link) {
+            if (self::validLink($link['url'])) {
+                $links[] = [...$link, 'url' => str_starts_with($link['url'], '/') ? rtrim(config('app.url'), '/').$link['url'] : $link['url']];
+            }
+        }
         return $links;
+    }
+
+    public static function validLink(string $url): bool
+    {
+        if (strlen($url) > 500 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) return false;
+        if (\App\Models\AccountNotification::isLocalTarget($url)) return true;
+        return filter_var($url, FILTER_VALIDATE_URL) !== false
+            && parse_url($url, PHP_URL_SCHEME) === 'https'
+            && parse_url($url, PHP_URL_USER) === null && parse_url($url, PHP_URL_PASS) === null;
     }
 
     public static function logoUrl(array $header): ?string

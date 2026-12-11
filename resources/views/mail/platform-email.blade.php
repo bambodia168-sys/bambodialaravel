@@ -60,7 +60,7 @@
         @endif
         <div>
           @foreach($footerLinks as $link)
-            <a href="{{ $link['url'] }}" style="display:inline-block;margin:0 12px 5px 0;color:{{ $footer['link_color'] }}">{{ $link['label'] }}</a>
+            <a href="{{ $link['url'] }}" style="display:inline-block;margin:0 12px 8px 0;color:{{ $footer['link_color'] }};text-decoration:none;font-weight:600;white-space:nowrap"><img src="{{ rtrim(config('app.url'), '/') }}/images/email-icons/{{ $link['icon'] }}.png" width="16" height="16" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:5px">{{ $link['label'] }}</a>
           @endforeach
         </div>
         @if($unsubscribeUrl)

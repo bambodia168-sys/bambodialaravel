@@ -21,16 +21,10 @@
       <button type="submit" form="global-email-layout" class="btn primary compact">Save global {{ $section }}</button>
     </div>
   </div>
-  @if(session('status'))<p role="status" class="panel layout-notice">{{ session('status') }}</p>@endif
   <div class="layout-studio-grid">
     <div class="layout-controls">
       <form id="global-email-layout" class="panel email-edit-form layout-settings" method="post" enctype="multipart/form-data" action="{{ route('dashboard.email-templates.layout.save', $section) }}" data-preview-url="{{ route('dashboard.email-templates.layout.preview', $section) }}">
         @csrf
-        @if($errors->any())
-          <ul class="email-builder-errors" role="alert">
-            @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-          </ul>
-        @endif
         @if($section === 'header')
           <section class="layout-section">
             <div class="layout-section-title"><span>01</span><div><h2>Brand identity</h2><p>Make the sender instantly recognizable.</p></div></div>
@@ -95,6 +89,23 @@
                 <label class="email-opt-in"><input name="links[]" value="{{ $key }}" type="checkbox" @checked(in_array($key, (array) old('links', $settings['links']), true))> {{ $label }}</label>
               @endforeach
             </fieldset>
+            <div class="layout-custom-links">
+              <h3>Custom footer menu items</h3>
+              <p class="email-field-help">Add up to six links with a matching SVG-designed icon. Empty rows are ignored. Use a local path or HTTPS address.</p>
+              @for($i = 0; $i < 6; $i++)
+                @php($item = old('custom_links.'.$i, $settings['custom_links'][$i] ?? []))
+                <details @if(!empty($item['label']) || !empty($item['url'])) open @endif class="layout-links">
+                  <summary>Menu item {{ $i + 1 }} @if(!empty($item['label'])) — {{ $item['label'] }} @endif</summary>
+                  <label>Menu label <input name="custom_links[{{ $i }}][label]" maxlength="40" value="{{ $item['label'] ?? '' }}" placeholder="About us"></label>
+                  <label>Destination <input name="custom_links[{{ $i }}][url]" maxlength="500" value="{{ $item['url'] ?? '' }}" placeholder="/about"></label>
+                  <label>Icon <select name="custom_links[{{ $i }}][icon]">
+                    @foreach(\App\Support\EmailLayout::ICONS as $icon)
+                      <option value="{{ $icon }}" @selected(($item['icon'] ?? 'link') === $icon)>{{ ucfirst($icon) }}</option>
+                    @endforeach
+                  </select></label>
+                </details>
+              @endfor
+            </div>
             <p class="email-field-help">Required marketing unsubscribe links remain independent of these settings.</p>
           </section>
         @endif

@@ -72,7 +72,7 @@
         <input name="button" maxlength="90" value="{{ $fields['button'] }}"
           @required($event === \App\Support\EmailTemplates::VERIFY)>
       </label>
-      <p class="email-field-help">The button opens the page associated with this email.</p>
+      <p class="email-field-help">The button uses the event’s approved destination. Test messages use a safe section link when a real record is unavailable.</p>
     </form>
 
     <aside class="email-builder-sidebar">

@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\AccountNotification;
+
+final class EmailActionLinks
+{
+    // Static destinations are enforced for actual messages and test messages.
+    private const FIXED = [
+        'account.created_by_admin' => 'login',
+        'account.welcome' => 'account',
+        'account.social_sign_in' => 'account.security',
+        'account.sign_in' => 'account.security',
+        'account.two_factor_changed' => 'account.security',
+        'account.profile_verified' => 'account',
+        'account.details_changed' => 'account',
+        'account.profile_links_changed' => 'account.profile.edit',
+        'account.email.verified' => 'account',
+        'account.incomplete_profile' => 'account.profile.edit',
+        'account.birthday' => 'home',
+        'account.anniversary' => 'account',
+        'account.password_expiry' => 'account.security',
+        'commerce.abandoned_cart' => 'cart',
+        'creator.badge_awarded' => 'account',
+        'vault.access.granted' => 'account.downloads',
+        'vault.access.revoked' => 'account.downloads',
+        'license.issued' => 'account.licenses.index',
+        'license.status.changed' => 'account.licenses.index',
+        'license.support.reviewed' => 'account.licenses.index',
+    ];
+
+    // Samples have no real record identifiers. Link to an existing collection,
+    // never a fabricated receipt, ticket, signed verification or order.
+    private const SECTIONS = [
+        'commerce.receipt' => ['account.orders.index', 'View orders'],
+        'commerce.seller_purchase' => ['studio.orders.index', 'View sales orders'],
+        'commerce.unpaid_order' => ['account.orders.index', 'View orders'],
+        'marketplace.review.requested' => ['dashboard.reviews', 'Open review queue'],
+        'marketplace.submission.received' => ['studio.listings', 'View listings'],
+        'listing.published' => ['studio.listings', 'View listings'],
+        'listing.archived' => ['studio.listings', 'View listings'],
+        'listing.reviewed' => ['studio.listings', 'View listings'],
+        'job.published' => ['marketplace.job', 'Browse jobs'],
+        'job.reviewed' => ['marketplace.job', 'Browse jobs'],
+        'job.proposal.received' => ['jobs.applied', 'View proposals'],
+        'job.proposal.decision' => ['jobs.applied', 'View proposals'],
+        'campaign.listing' => ['marketplace.search', 'Explore marketplace'],
+        'campaign.announcement' => ['marketplace.search', 'Explore marketplace'],
+        'license.creator.review.requested' => ['dashboard.licenses.index', 'Open License Manager'],
+        'license.support.requested' => ['dashboard.licenses.index', 'Open License Manager'],
+        'vault.version.reviewed' => ['studio.products.index', 'View products'],
+        'privacy.request.responded' => ['privacy.index', 'View privacy requests'],
+        'security.alert.detected' => ['security.index', 'Open Security Dashboard'],
+        'commerce.bakong.token_alert' => ['dashboard.commerce-operations', 'Open commerce operations'],
+    ];
+
+    public static function resolve(?string $event, mixed $path): ?string
+    {
+        // Verification is delivered by CheckoutVerification using a signed URL.
+        // A preview/test must never pretend a non-signed link verifies an account.
+        if ($event === EmailTemplates::VERIFY || $event === 'account.password.reset') return null;
+        if ($event && isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
+        // Preserve the real producer's authorized record path, including query
+        // parameters and fragments. Do not substitute a sample collection here.
+        return is_string($path) && AccountNotification::isLocalTarget($path) ? $path : null;
+    }
+
+    private static function routePath(string $name): ?string
+    {
+        return \Illuminate\Support\Facades\Route::has($name) ? route($name, absolute: false) : null;
+    }
+
+    private static function section(string $event): ?array
+    {
+        if (isset(self::SECTIONS[$event])) return self::SECTIONS[$event];
+        if (str_starts_with($event, 'contract.')) return ['contracts.index', 'View contracts'];
+        if (str_starts_with($event, 'inquiry.') || str_starts_with($event, 'commerce.service.')) return ['account.inquiries', 'View inquiries'];
+        if (str_starts_with($event, 'order.tracking.')) return ['account.tracking.index', 'Open project tracking'];
+        if (str_starts_with($event, 'support.')) return ['support.tickets', 'View support tickets'];
+        if (str_starts_with($event, 'commerce.')) return ['account.orders.index', 'View orders'];
+        return null;
+    }
+
+    public static function previewPath(string $event): ?string
+    {
+        if (isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
+        // Planned workflows remain disconnected; no invented destinations.
+        if (in_array(EmailTemplates::defaults($event)['connection'] ?? null, ['not_connected', 'workflow_required'], true)) return null;
+        $section = self::section($event);
+        return $section ? self::routePath($section[0]) : null;
+    }
+
+    public static function sectionFallback(string $event): ?string
+    {
+        return isset(self::FIXED[$event]) ? null : (self::section($event)[1] ?? null);
+    }
+}
