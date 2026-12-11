@@ -29,7 +29,7 @@ final class McpSocialMediaPhase7BTest extends TestCase
         Storage::disk('local')->put('fixtures/'.$name.'.png',$png);
         return MediaAsset::create(['user_id'=>$u->id,'original_name'=>$name.'.png','storage_path'=>'fixtures/'.$name.'.png',
             'storage_disk'=>'local','mime_type'=>'image/png','bytes'=>strlen($png),'width'=>1,'height'=>1,'review_status'=>$review,
-            'rights_basis'=>$rights,'rights_holder'=>'Fixture rights holder']);
+            'alt_text'=>'Synthetic test image','rights_basis'=>$rights,'rights_holder'=>'Fixture rights holder','rights_note'=>'Synthetic test fixture']);
     }
     public function test_default_gate_and_contract(): void {
         $this->assertFalse(config('mcp_social.draft_enabled'));
