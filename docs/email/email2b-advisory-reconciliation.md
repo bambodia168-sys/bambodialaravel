@@ -1,0 +1,3 @@
+# CI-only advisory reconciliation
+
+Operator verified both Packagist ranges on Dec 11. Neither affects exact Laravel 13.46.0. Production remains 13.42.0 and needs separate security update assessment. Prefer ordinary lock resolution; on recurring two-ID rejection, fetch fresh official ranges and check every framework advisory with Composer Semver. Temporary two-ID blocking exceptions only in isolated CI resolution; restore original manifest before full lock audit and install. Fail closed on changed/missing ranges, affected target or failed audit. No global bypass, persistent ignore, test reductions or production dependency changes. No lock committed until a successful audited resolution.

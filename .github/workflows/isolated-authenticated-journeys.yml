@@ -67,7 +67,7 @@ jobs:
           node --check tests/browser/commerce-pilot.mjs
       - name: Install Laravel and real Chromium
         run: |
-          composer --no-cache install --prefer-dist --no-interaction --no-progress
+          bash support/ci-email2b-composer-install.sh --prefer-dist --no-interaction --no-progress
           npm install --ignore-scripts
           npm run build
           npm install --no-save --ignore-scripts playwright

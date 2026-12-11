@@ -45,7 +45,7 @@ jobs:
         with:
           node-version: '24'
       - name: Composer dependencies
-        run: composer --no-cache install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+        run: bash support/ci-email2b-composer-install.sh --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
       - name: Build frontend
         run: |
           npm install --ignore-scripts
@@ -62,7 +62,7 @@ jobs:
           SESSION_DRIVER: array
           QUEUE_CONNECTION: sync
         run: |
-          composer --no-cache install --prefer-dist --no-interaction --no-progress
+          bash support/ci-email2b-composer-install.sh --prefer-dist --no-interaction --no-progress
           php artisan test --filter=ProductVaultFulfillmentTest
           php artisan test --filter=CreatorBadgeSystemTest
           php artisan test --filter=CreatorBadgeManagerV2Test

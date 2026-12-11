@@ -27,7 +27,7 @@ jobs:
           node-version: '24'
       - name: Prepare local test application
         run: |
-          composer --no-cache install --prefer-dist --no-interaction --no-progress
+          bash support/ci-email2b-composer-install.sh --prefer-dist --no-interaction --no-progress
           npm install --ignore-scripts
           npm run build
           test -s public/images/support-agent-hero.avif
