@@ -26,7 +26,7 @@ jobs:
       - name: Validate Composer metadata
         run: composer validate --no-check-publish
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
+        run: bash support/ci-email2b-composer-install.sh --prefer-dist --no-interaction --no-progress
       - name: Configure test environment
         run: |
           cp .env.example .env

@@ -1,0 +1,5 @@
+# EMAIL.2B dependency acceptance
+
+Original candidate 6b07b0e2f439250b77679bf5dfbfe5b779596b50: all five CI jobs stopped during Composer resolution; Quality retry job 149274781519 failed identically. No application assertions ran. Composer reported all Laravel versions up to 13.46.0 blocked. Laravel 13.46.0 is the published December 8 release; December 9 vendor advisories and CERT-FR bulletin CERTFR-2026-AVI-1708 identify versions before 13.46.0 as affected. This correction sets the minimum Laravel 13 version to ^13.46.0, and requests uncached dependency resolution in the five acceptance workflows. It does not disable advisory blocking, ignore advisories, reduce test coverage, or prove that the advisory feed accepts 13.46.0. If resolution remains blocked, stop deployment and investigate the actual advisory ranges with Composer/Packagist. No production dependency update is authorized by this commit. No lockfile is committed because a successful resolution has not yet been obtained.
+
+References: https://packagist.org/packages/laravel/framework ; https://github.com/laravel/framework/security/advisories ; https://cert.cyber.gouv.fr/avis/CERTFR-2026-AVI-1708/ .

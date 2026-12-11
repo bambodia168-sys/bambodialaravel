@@ -32,9 +32,10 @@ final class EmailLayout
 
         return $section === 'header'
             ? ['name' => (string) config('app.name'), 'tagline' => '', 'background' => '#111f36',
-                'color' => '#ff9b51', 'align' => 'left', 'logo' => 'none', 'logo_width' => 160]
+                'color' => '#ff9b51', 'align' => 'left', 'logo' => 'none', 'logo_width' => 160, 'logo_path' => '', 'arrangement' => 'stacked',
+                'accent' => '#ff9b51', 'accent_enabled' => false, 'padding' => 25]
             : ['text' => '', 'background' => '#ffffff', 'color' => '#475b76', 'link_color' => '#334f77',
-                'align' => 'left', 'links' => ['home']];
+                'align' => 'left', 'links' => ['home'], 'title' => '', 'padding' => 18];
     }
 
     public static function read(): array
@@ -56,7 +57,7 @@ final class EmailLayout
     {
         $defaults = self::defaults($section);
         $result = $defaults;
-        foreach (['background', 'color', 'link_color'] as $field) {
+        foreach (['background', 'color', 'link_color', 'accent'] as $field) {
             if (isset($defaults[$field]) && is_string($value[$field] ?? null)
                 && preg_match('/\A#[0-9a-fA-F]{6}\z/', $value[$field])) {
                 $result[$field] = $value[$field];
@@ -65,7 +66,17 @@ final class EmailLayout
         if (in_array($value['align'] ?? null, ['left', 'center', 'right'], true)) {
             $result['align'] = $value['align'];
         }
+        if (is_numeric($value['padding'] ?? null)) {
+            $result['padding'] = max(12, min(40, (int) $value['padding']));
+        }
         if ($section === 'header') {
+            $result['accent_enabled'] = ($value['accent_enabled'] ?? false) === true || ($value['accent_enabled'] ?? null) === '1';
+            if (in_array($value['arrangement'] ?? null, ['stacked', 'inline', 'logo_only'], true)) {
+                $result['arrangement'] = $value['arrangement'];
+            }
+            if (is_string($value['logo_path'] ?? null) && preg_match('~\Aemail-branding/[a-f0-9]{48}\.(png|jpg|gif)\z~', $value['logo_path'])) {
+                $result['logo_path'] = $value['logo_path'];
+            }
             foreach (['name' => 80, 'tagline' => 160] as $field => $max) {
                 if (is_string($value[$field] ?? null)) {
                     $result[$field] = mb_substr(trim($value[$field]), 0, $max);
@@ -74,13 +85,16 @@ final class EmailLayout
             if ($result['name'] === '') {
                 $result['name'] = $defaults['name'];
             }
-            if (in_array($value['logo'] ?? null, ['none', 'logo_light', 'logo_dark'], true)) {
+            if (in_array($value['logo'] ?? null, ['none', 'logo_light', 'logo_dark', 'custom', 'site_icon'], true)) {
                 $result['logo'] = $value['logo'];
             }
             if (is_numeric($value['logo_width'] ?? null)) {
                 $result['logo_width'] = max(60, min(240, (int) $value['logo_width']));
             }
         } else {
+            if (is_string($value['title'] ?? null)) {
+                $result['title'] = mb_substr(trim($value['title']), 0, 100);
+            }
             if (is_string($value['text'] ?? null)) {
                 $result['text'] = mb_substr(trim($value['text']), 0, 600);
             }
@@ -106,6 +120,15 @@ final class EmailLayout
 
     public static function logoUrl(array $header): ?string
     {
+        if ($header['logo'] === 'site_icon') {
+            return is_file(public_path('favicon.png')) ? rtrim(config('app.url'), '/').'/favicon.png' : null;
+        }
+        if ($header['logo'] === 'custom') {
+            $path = $header['logo_path'] ?? '';
+            return preg_match('~\Aemail-branding/[a-f0-9]{48}\.(png|jpg|gif)\z~', $path)
+                && Storage::disk('public')->exists($path)
+                ? self::publicUrl($path) : null;
+        }
         if ($header['logo'] === 'none' || ! Schema::hasTable('site_brand_assets')) {
             return null;
         }
@@ -114,7 +137,12 @@ final class EmailLayout
             || ! Storage::disk('public')->exists($asset->storage_path)) {
             return null;
         }
-        $url = Storage::disk('public')->url($asset->storage_path);
+        return self::publicUrl($asset->storage_path);
+    }
+
+    private static function publicUrl(string $path): ?string
+    {
+        $url = Storage::disk('public')->url($path);
         if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
             $url = rtrim(config('app.url'), '/').$url;
         }
