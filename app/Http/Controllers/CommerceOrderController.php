@@ -15,6 +15,7 @@ use App\Support\CommerceCollection;
 use App\Support\CommerceOffers;
 use App\Support\CommercePaymentStart;
 use App\Support\OrderFulfillment;
+use App\Support\OrderPaymentEmails;
 use App\Support\OrderReceipt;
 use App\Support\UserManagementAccess;
 use Illuminate\Database\Eloquent\Builder;
@@ -335,6 +336,7 @@ class CommerceOrderController extends Controller
                 $cart->update(['items' => $items]);
             }
             AuditEvent::record('commerce.order.created', $buyer, $request);
+            OrderPaymentEmails::orderPlaced($order);
 
             return [$order, $method];
         }, 3);
@@ -352,6 +354,7 @@ class CommerceOrderController extends Controller
                 abort_if($order->payments()->whereIn('status', CommercePayment::ACTIVE)->exists(), 409, 'An existing payment is still open.');
                 $order->update(['status' => 'cancelled', 'cancelled_at' => now()]);
                 AuditEvent::record('commerce.order.cancelled', $request->user(), $request);
+                OrderPaymentEmails::orderCancelled($order);
             }
         }, 3);
 

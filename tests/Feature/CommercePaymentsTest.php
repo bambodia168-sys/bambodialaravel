@@ -84,6 +84,93 @@ class CommercePaymentsTest extends TestCase
         $this->get(route('account.orders.receipt', $order->number))->assertOk();
     }
 
+    public function test_manual_submission_notifies_only_buyer_and_actual_reviewers_and_revalidates_review_access(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        Storage::fake('local');
+        [$buyer, $order] = $this->order();
+        $admin = $this->user('super_admin');
+        $second = $this->user('super_admin');
+        $staff = $this->user('staff');
+        DB::table('user_permission_overrides')->insert(['user_id' => $staff->id, 'permission' => 'commerce_orders', 'allowed' => true]);
+        $seller = User::query()->findOrFail($order->seller_id);
+        $seller->update(['role' => 'super_admin']);
+        $method = $this->method('khqr');
+        Storage::disk('local')->put('merchant-test.png', 'fixture');
+        $method->update(['qr_path' => 'merchant-test.png']);
+        foreach (['commerce.payment.pending', 'commerce.payment.review_requested'] as $event) {
+            $this->assertFalse(\App\Support\EmailOutbox::template($event)['enabled']);
+            \App\Models\EmailTemplate::query()->create(['event' => $event, 'enabled' => true]);
+        }
+
+        $submit = route('account.orders.payment.submit', $order->number);
+        $this->actingAs($buyer)->post($submit, [
+            'method' => $method->id, 'reference' => 'PRIVATE-BANK-REF',
+            'proof' => UploadedFile::fake()->image('proof.png'),
+        ])->assertRedirect();
+        $attempt = $order->payments()->sole();
+        $pending = \App\Models\EmailDelivery::query()->where('event', 'commerce.payment.pending')->sole();
+        $this->assertSame($buyer->id, $pending->user_id);
+        $this->assertSame(route('account.orders.show', $order->reference(), false), $pending->context['target_path']);
+        $reviews = \App\Models\EmailDelivery::query()->where('event', 'commerce.payment.review_requested')->get();
+        $this->assertEqualsCanonicalizing([$admin->id, $second->id], $reviews->pluck('user_id')->all());
+        foreach ($reviews as $review) {
+            $this->assertSame(route('dashboard.orders.show', $order->reference(), false), $review->context['target_path']);
+            $this->assertSame($attempt->id, $review->context['source_id']);
+            $this->assertStringNotContainsString('PRIVATE-BANK-REF', json_encode($review->context));
+            $this->assertStringNotContainsString($attempt->proof_path, json_encode($review->context));
+            $this->assertTrue(\App\Support\OrderPaymentEmails::reviewStillApplies($review, $review->recipient));
+        }
+        $this->post($submit, [
+            'method' => $method->id, 'reference' => 'DUPLICATE-REF',
+            'proof' => UploadedFile::fake()->image('duplicate.png'),
+        ])->assertConflict();
+        $this->assertSame(2, \App\Models\EmailDelivery::query()->where('event', 'commerce.payment.review_requested')->count());
+        $this->assertSame(1, \App\Models\EmailDelivery::query()->where('event', 'commerce.payment.pending')->count());
+        $second->update(['role' => 'admin']);
+        $this->assertFalse(\App\Support\OrderPaymentEmails::reviewStillApplies($reviews->firstWhere('user_id', $second->id), $second));
+        $this->actingAs($admin)->patch(route('dashboard.orders.payment.review', [$order->number, $attempt->number]), [
+            'decision' => 'reject', 'note' => 'Fixture rejection',
+        ])->assertRedirect();
+        $this->assertFalse(\App\Support\OrderPaymentEmails::reviewStillApplies($reviews->firstWhere('user_id', $admin->id), $admin));
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        // Check the production outbox gate too, without attempting real delivery.
+        config(['mail.default' => 'array', 'mail.mailers.array.transport' => 'array']);
+        app(\App\Support\EmailOutbox::class)->run();
+        foreach ($reviews as $review) {
+            $this->assertSame('skipped', $review->fresh()->status);
+        }
+    }
+
+    public function test_verified_expired_payment_queues_once_without_cancelling_order(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['commerce.stripe.secret'=>'sk_test_fixture', 'commerce.stripe.webhook_secret'=>'whsec_fixture']);
+        [$buyer, $order] = $this->order();
+        $method = $this->method('stripe');
+        \App\Models\EmailTemplate::query()->create(['event' => 'commerce.payment.expired', 'enabled' => true]);
+        $payment = $order->payments()->create([
+            'number' => (string) Str::uuid(), 'commerce_payment_method_id' => $method->id,
+            'method_name' => $method->name, 'provider' => 'stripe', 'status' => 'checkout_open',
+            'live_mode' => false, 'remote_id' => 'cs_expired_fixture',
+        ]);
+        Http::fake(fn () => Http::response([
+            'id' => 'cs_expired_fixture', 'livemode' => false, 'mode' => 'payment',
+            'currency' => 'usd', 'amount_total' => 2500, 'client_reference_id' => $payment->number,
+            'status' => 'expired', 'payment_status' => 'unpaid',
+        ]));
+        $controller = app(\App\Http\Controllers\CommercePaymentController::class);
+        $controller->reconcile($payment);
+        $controller->reconcile($payment->fresh());
+        $this->assertSame('expired', $payment->fresh()->status);
+        $this->assertSame('awaiting_payment', $order->fresh()->status);
+        $delivery = \App\Models\EmailDelivery::query()->where('event', 'commerce.payment.expired')->sole();
+        $this->assertSame($buyer->id, $delivery->user_id);
+        $this->assertSame(route('account.orders.show', $order->reference(), false), $delivery->context['target_path']);
+        $this->assertDatabaseMissing('email_deliveries', ['event' => 'commerce.receipt']);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
     public function test_stripe_checkout_verifies_amount_and_signed_webhook_is_idempotent(): void
     {
         config(['commerce.stripe.secret'=>'sk_test_fixture', 'commerce.stripe.webhook_secret'=>'whsec_fixture']);

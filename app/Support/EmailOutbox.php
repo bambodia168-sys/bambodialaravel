@@ -84,6 +84,7 @@ final class EmailOutbox
             $campaign = $delivery->email_campaign_id ? EmailCampaign::query()->find($delivery->email_campaign_id) : null;
             $reminder = EmailTemplates::isReminder($delivery->event);
             if (! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
+                || ($delivery->event === 'commerce.payment.review_requested' && ! OrderPaymentEmails::reviewStillApplies($delivery, $recipient))
                 || ($reminder && ! EmailReminders::stillApplies($delivery, $recipient))
                 || ($delivery->email_campaign_id && (! $campaign || ! $recipient->hasVerifiedEmail()
                     || $recipient->email_verified_at->gt($campaign->queued_at)
