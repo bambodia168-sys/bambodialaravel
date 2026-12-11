@@ -1,0 +1,48 @@
+name: MCP Phase 7 social media targeted acceptance
+on:
+  push:
+    branches:
+      - feature/mcp-phase7a-social-media-20261211
+      - feature/mcp-phase7b-social-drafts-20261211
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref_name == 'feature/mcp-phase7a-social-media-20261211' && 'd3d58aabddd15aeb9e3313d864f1d969a1cef692' || github.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - name: Install isolated dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: Targeted acceptance
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          php -l app/Support/Mcp/SocialMediaToolContracts.php
+          php -l app/Support/Mcp/SocialMediaReadTools.php
+          if [[ "$GITHUB_REF_NAME" == "feature/mcp-phase7a-social-media-20261211" ]]; then
+            test "$(git rev-parse HEAD)" = "d3d58aabddd15aeb9e3313d864f1d969a1cef692"
+            php artisan test tests/Feature/McpSocialMediaPhase7ATest.php
+          else
+            php -l app/Support/Mcp/SocialMediaDraftTools.php
+            php -l database/migrations/2026_12_11_230000_create_mcp_social_draft_operations.php
+            php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php
+          fi
