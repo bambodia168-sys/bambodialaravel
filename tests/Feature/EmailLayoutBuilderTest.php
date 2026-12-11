@@ -131,6 +131,37 @@ final class EmailLayoutBuilderTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_custom_footer_links_are_validated_and_rendered_with_safe_icons(): void
+    {
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin);
+        $save = route('dashboard.email-templates.layout.save', 'footer');
+        $footer = ['title' => 'Bambodia Team', 'text' => 'Copyright 2026', 'background' => '#ffffff',
+            'color' => '#475b76', 'link_color' => '#334f77', 'align' => 'center',
+            'links' => ['marketplace', 'support', 'policies']];
+        $this->post($save, [...$footer, 'custom_links' => [
+            ['label' => 'Unsafe', 'url' => 'javascript:alert(1)', 'icon' => 'link'],
+        ]])->assertSessionHasErrors('custom_links.0.url');
+        $this->post($save, [...$footer, 'custom_links' => [
+            ['label' => 'My account', 'url' => '/account', 'icon' => 'home'],
+            ['label' => 'Help', 'url' => 'https://example.test/help', 'icon' => 'support'],
+            ['label' => '', 'url' => '', 'icon' => 'link'],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        $settings = EmailLayout::read()['footer'];
+        $this->assertCount(2, $settings['custom_links']);
+        $this->assertCount(6, EmailLayout::links($settings));
+        $this->get(route('dashboard.email-templates.layout.preview', 'footer'))->assertOk()
+            ->assertSee('My account')->assertSee('/images/email-icons/home.png', false)
+            ->assertSee('https://example.test/help', false)->assertSee('text-decoration:none', false);
+        foreach (EmailLayout::ICONS as $icon) {
+            $this->assertFileExists(public_path('images/email-icons/'.$icon.'.svg'));
+            $this->assertFileExists(public_path('images/email-icons/'.$icon.'.png'));
+            $this->assertSame('image/png', getimagesize(public_path('images/email-icons/'.$icon.'.png'))['mime']);
+        }
+        $this->get(route('dashboard.email-templates.layout.edit', 'footer'))->assertOk()
+            ->assertSee('Custom footer menu items')->assertDontSee('class="panel layout-notice"', false);
+    }
+
     private function user(string $role): User
     {
         $user = User::query()->create([

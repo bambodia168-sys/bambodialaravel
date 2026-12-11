@@ -117,7 +117,10 @@ final class EmailOutbox
         $copy = EmailTemplates::render($template, [
             'name' => $recipient->name, 'site_name' => config('app.name'),
         ] + $context);
-        $path = $context['target_path'] ?? null;
+        $path = EmailActionLinks::resolve($template['event'] ?? null, $context['target_path'] ?? null);
+        if (($context['is_sample'] ?? false) && $path && EmailActionLinks::sectionFallback($template['event']) && $template['button'] !== '') {
+            $copy['button'] = EmailActionLinks::sectionFallback($template['event']);
+        }
         $base = rtrim(config('app.url'), '/');
 
         return new PlatformEmail(

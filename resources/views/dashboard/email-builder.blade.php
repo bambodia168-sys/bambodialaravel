@@ -35,11 +35,6 @@
   <div class="email-builder-columns">
     <form id="email-copy" class="panel email-edit-form" method="post" action="{{ route('dashboard.email-templates.update', $event) }}">
       @csrf @method('PUT')
-      @if($errors->any())
-        <ul class="email-builder-errors" role="alert">
-          @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-        </ul>
-      @endif
       <label>Subject <input name="subject" maxlength="180" required value="{{ $fields['subject'] }}"></label>
       <label>Heading <input name="heading" maxlength="180" required value="{{ $fields['heading'] }}"></label>
       <div class="email-message">
@@ -72,7 +67,15 @@
         <input name="button" maxlength="90" value="{{ $fields['button'] }}"
           @required($event === \App\Support\EmailTemplates::VERIFY)>
       </label>
-      <p class="email-field-help">The button opens the page associated with this email.</p>
+      @php($previewPath = \App\Support\EmailActionLinks::previewPath($event))
+      <div class="email-field-help">
+        @if($previewPath)
+          <strong>Test / preview destination:</strong> <a href="{{ rtrim(config('app.url'), '/') . $previewPath }}" target="_blank" rel="noopener">{{ $previewPath }}</a>
+          <p>Real event emails retain the authorized event destination. Sample record links use the corresponding section instead.</p>
+        @else
+          <p>No clickable sample destination is available. Signed or unconnected workflows require a real authorized event.</p>
+        @endif
+      </div>
     </form>
 
     <aside class="email-builder-sidebar">

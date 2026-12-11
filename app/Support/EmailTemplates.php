@@ -118,7 +118,10 @@ final class EmailTemplates
         }
         unset($template);
 
-        return $catalog += EmailTemplateLibrary::planned();
+        $catalog += EmailTemplateLibrary::planned();
+        foreach ($catalog as $event => &$template) $template['event'] = $event;
+        unset($template);
+        return $catalog;
     }
 
     public static function isReminder(string $event): bool

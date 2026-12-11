@@ -129,6 +129,14 @@ final class EmailLayoutController extends Controller
                 'text' => ['nullable', 'string', 'max:600'], 'title' => ['nullable', 'string', 'max:100'],
                 'link_color' => $color, 'links' => ['sometimes', 'array', 'max:4'],
                 'links.*' => ['required', Rule::in(array_keys(EmailLayout::LINKS)), 'distinct'],
+                'custom_links' => ['sometimes', 'array', 'max:6'],
+                'custom_links.*' => ['array:label,url,icon'],
+                'custom_links.*.label' => ['nullable', 'string', 'max:40', 'required_with:custom_links.*.url'],
+                'custom_links.*.url' => ['nullable', 'string', 'max:500', 'required_with:custom_links.*.label',
+                    function ($attribute, $value, $fail): void {
+                        if (! EmailLayout::validLink($value)) $fail('Use a local page path or an HTTPS URL without credentials.');
+                    }],
+                'custom_links.*.icon' => ['nullable', Rule::in(EmailLayout::ICONS)],
             ];
         }
         $values = $request->validate($rules);
@@ -137,6 +145,7 @@ final class EmailLayoutController extends Controller
         } else {
             $values['text'] = $values['text'] ?? '';
             $values['links'] = $values['links'] ?? [];
+            $values['custom_links'] = $values['custom_links'] ?? [];
         }
 
         $previous = EmailLayout::read()[$section];
