@@ -29,6 +29,16 @@ final class EmailActionLinks
         'license.issued' => 'account.licenses.index',
         'license.status.changed' => 'account.licenses.index',
         'license.support.reviewed' => 'account.licenses.index',
+        'license.activated' => 'account.licenses.index',
+        'license.suspended' => 'account.licenses.index',
+        'license.resumed' => 'account.licenses.index',
+        'license.revoked' => 'account.licenses.index',
+        'license.upgraded' => 'account.licenses.index',
+        'license.key.rotated' => 'account.licenses.index',
+        'license.domain.changed' => 'account.licenses.index',
+        'license.support.submitted' => 'account.licenses.index',
+        'license.support.approved' => 'account.licenses.index',
+        'license.support.rejected' => 'account.licenses.index',
     ];
 
     // Samples have no real record identifiers. Link to an existing collection,

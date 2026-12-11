@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\AccountNotification;
 use App\Models\ProductLicense;
 use App\Models\ProductLicenseEvent;
 use App\Models\ProductLicenseSupportRequest;
@@ -66,11 +65,12 @@ final class ProductLicenseSupport
                 'product_license_id'=>$locked->id,'user_id'=>$customer->id,
                 'term'=>$term,'status'=>'pending',
             ]);
-            ProductLicenseEvent::query()->create([
+            $record = ProductLicenseEvent::query()->create([
                 'product_license_id'=>$locked->id,'actor_id'=>$customer->id,
                 'action'=>'support.requested','reason'=>self::TERMS[$term],
                 'created_at'=>now(),
             ]);
+            LicenseLifecycleEmails::recorded($locked, $record);
             return $renewal;
         });
     }
@@ -114,20 +114,13 @@ final class ProductLicenseSupport
                 'reviewed_at'=>now(),'review_note'=>$reason,
                 'granted_from'=>$start,'granted_until'=>$end,
             ]);
-            ProductLicenseEvent::query()->create([
+            $record = ProductLicenseEvent::query()->create([
                 'product_license_id'=>$license->id,'actor_id'=>$administrator->id,
                 'action'=>'support.'.$newStatus,
                 'reason'=>mb_substr(self::TERMS[$renewal->term].' · '.$reason,0,500),
                 'created_at'=>now(),
             ]);
-            AccountNotification::deliver(
-                (int)$license->user_id,'license.support.reviewed',
-                'Product support renewal '.$newStatus,
-                $decision==='approve'
-                    ? 'Your requested product support period has been granted.'
-                    : 'Your support renewal request was not approved. Review your licenses.',
-                '/account/licenses'
-            );
+            LicenseLifecycleEmails::recorded($license, $record, legacyNotification: true);
             return $renewal;
         });
     }

@@ -50,10 +50,7 @@ class IssuedLicenseController extends Controller
             'reason'=>['required','string','min:12','max:500'],
             'confirm_change'=>['required','accepted'],
         ]);
-        ProductLicenseLifecycle::status($license,$data['action'],$request->user(),$data['reason']);
-        AccountNotification::deliver((int)$license->user_id,'license.status.changed','Product license updated',
-            'Your product license status was changed to '.$data['action'].'. Review its details in My Licenses.',
-            '/account/licenses');
+        ProductLicenseLifecycle::status($license,$data['action'],$request->user(),$data['reason'], legacyNotification: true);
         AuditEvent::record('license.instance.status.changed',$request->user(),$request);
         return back()->with('status','License status updated with an audit record.');
     }
@@ -64,10 +61,7 @@ class IssuedLicenseController extends Controller
             'reason'=>['required','string','min:12','max:500'],
             'confirm_manual_upgrade'=>['required','accepted'],
         ]);
-        ProductLicenseLifecycle::upgrade($license,$request->user(),$data['reason']);
-        AccountNotification::deliver((int)$license->user_id,'license.status.changed','License tier upgraded',
-            'Your product license was manually upgraded to Extended by an administrator.',
-            '/account/licenses');
+        ProductLicenseLifecycle::upgrade($license,$request->user(),$data['reason'], legacyNotification: true);
         AuditEvent::record('license.instance.upgraded',$request->user(),$request);
         return back()->with('status','Manual upgrade recorded. No payment was processed.');
     }
@@ -90,10 +84,7 @@ class IssuedLicenseController extends Controller
             'reason'=>['required','string','min:12','max:500'],
             'confirm_rotate'=>['required','accepted'],
         ]);
-        ProductLicenseLifecycle::rotate($license,$request->user(),$data['reason']);
-        AccountNotification::deliver((int)$license->user_id,'license.status.changed','License key rotated',
-            'Your previous installation key has been invalidated. Retrieve the replacement from My Licenses.',
-            '/account/licenses');
+        ProductLicenseLifecycle::rotate($license,$request->user(),$data['reason'], legacyNotification: true);
         AuditEvent::record('license.instance.key.rotated',$request->user(),$request);
         return back()->with('status','Key rotated. The old key can no longer authenticate.');
     }
