@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\EmailTemplate;
 use App\Models\User;
 use App\Support\EmailOutbox;
+use App\Support\EmailActionLinks;
 use App\Support\EmailTemplateLibrary;
 use App\Support\EmailTemplates;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,17 +33,23 @@ final class EmailTemplateLibraryTest extends TestCase
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
 
-        foreach ($catalog as $template) {
+        foreach ($catalog as $event => $template) {
             $context = array_fill_keys(EmailTemplates::VARIABLES, 'Sample value');
-            $mail = EmailOutbox::message($template, $user, $context + ['target_path' => '/account']);
+            $mail = EmailOutbox::message($template, $user, $context + ['target_path' => EmailActionLinks::previewPath($event), 'is_sample' => true]);
             $data = ['copy' => $mail->copy, 'actionUrl' => $mail->actionUrl, 'unsubscribeUrl' => null];
             $html = view('mail.platform-email', $data)->render();
             $text = view('mail.platform-email-text', $data)->render();
             $this->assertStringContainsString(e($mail->copy['heading']), $html);
             $this->assertStringContainsString($mail->copy['heading'], $text);
             $this->assertStringNotContainsString('{{', $mail->copy['body']);
-            $this->assertStringContainsString('/account', $html);
-            $this->assertStringContainsString('/account', $text);
+            if ($mail->actionUrl !== null) {
+                $this->assertStringContainsString(e($mail->actionUrl), $html, $event);
+                $this->assertStringContainsString($mail->actionUrl, $text, $event);
+                $this->assertStringContainsString(rtrim(config('app.url'), '/').'/', $mail->actionUrl);
+            } else {
+                $this->assertNull(EmailActionLinks::previewPath($event), $event);
+                $this->assertStringNotContainsString('background:#b63908', $html, $event);
+            }
         }
 
         foreach ($audit['proposed'] as $row) {

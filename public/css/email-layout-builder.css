@@ -36,3 +36,5 @@
 .layout-notice{padding:.8rem 1rem}
 @media(max-width:1050px){.layout-studio-grid{grid-template-columns:minmax(0,1fr)}.layout-preview-panel{position:static}}
 @media(max-width:480px){.layout-presets{grid-template-columns:repeat(2,minmax(0,1fr))}.layout-preview-stage iframe{height:610px}}
+
+.layout-custom-links{display:grid;gap:.65rem}.layout-custom-links h3{margin:0;font-size:.95rem}.layout-custom-links summary{cursor:pointer;font-weight:600}.layout-custom-links details[open] summary{margin-bottom:.65rem}

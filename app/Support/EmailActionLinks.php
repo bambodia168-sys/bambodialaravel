@@ -17,6 +17,7 @@ final class EmailActionLinks
         'account.details_changed' => 'account',
         'account.profile_links_changed' => 'account.profile.edit',
         'account.email.verified' => 'account',
+        'account.kyc_update' => 'account',
         'account.incomplete_profile' => 'account.profile.edit',
         'account.birthday' => 'home',
         'account.anniversary' => 'account',
@@ -41,9 +42,9 @@ final class EmailActionLinks
         'listing.published' => ['studio.listings', 'View listings'],
         'listing.archived' => ['studio.listings', 'View listings'],
         'listing.reviewed' => ['studio.listings', 'View listings'],
-        'job.published' => ['marketplace.job', 'Browse jobs'],
-        'job.reviewed' => ['marketplace.job', 'Browse jobs'],
-        'job.proposal.received' => ['jobs.applied', 'View proposals'],
+        'job.published' => ['jobs', 'Browse jobs'],
+        'job.reviewed' => ['jobs', 'Browse jobs'],
+        'job.proposal.received' => ['jobs.mine', 'View my jobs'],
         'job.proposal.decision' => ['jobs.applied', 'View proposals'],
         'campaign.listing' => ['marketplace.search', 'Explore marketplace'],
         'campaign.announcement' => ['marketplace.search', 'Explore marketplace'],
@@ -51,6 +52,7 @@ final class EmailActionLinks
         'license.support.requested' => ['dashboard.licenses.index', 'Open License Manager'],
         'vault.version.reviewed' => ['studio.products.index', 'View products'],
         'privacy.request.responded' => ['privacy.index', 'View privacy requests'],
+        'detail.comment.received' => ['account.notifications', 'View notifications'],
         'security.alert.detected' => ['security.index', 'Open Security Dashboard'],
         'commerce.bakong.token_alert' => ['dashboard.commerce-operations', 'Open commerce operations'],
     ];
@@ -60,10 +62,26 @@ final class EmailActionLinks
         // Verification is delivered by CheckoutVerification using a signed URL.
         // A preview/test must never pretend a non-signed link verifies an account.
         if ($event === EmailTemplates::VERIFY || $event === 'account.password.reset') return null;
+        if ($event && in_array(EmailTemplates::defaults($event)['connection'] ?? null, ['not_connected', 'workflow_required'], true)) return null;
         if ($event && isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         // Preserve the real producer's authorized record path, including query
         // parameters and fragments. Do not substitute a sample collection here.
-        return is_string($path) && AccountNotification::isLocalTarget($path) ? $path : null;
+        if (! is_string($path) || ! AccountNotification::isLocalTarget($path)) return null;
+        try {
+            // Confirm a registered GET endpoint, without dispatching a request or
+            // loading another user's record. Normal authorization still applies.
+            $request = \Illuminate\Http\Request::create(rtrim(config('app.url'), '/').$path, 'GET');
+            $route = \Illuminate\Support\Facades\Route::getRoutes()->match($request);
+            $name = $route->getName();
+            if (! $name) return null;
+            $name = preg_replace('/^localized\.[a-z]{2}\./', '', $name);
+            if ($event === 'commerce.receipt' && ! in_array($name, ['account.orders.receipt', 'account.orders.index'], true)) return null;
+            if ($event === 'commerce.seller_purchase' && ! in_array($name, ['studio.orders.show', 'studio.orders.index'], true)) return null;
+            if ($name === 'home' && ! in_array($event, [null, 'campaign.announcement', 'campaign.listing'], true)) return null;
+            return $path;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
+            return null;
+        }
     }
 
     private static function routePath(string $name): ?string
@@ -84,9 +102,9 @@ final class EmailActionLinks
 
     public static function previewPath(string $event): ?string
     {
-        if (isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         // Planned workflows remain disconnected; no invented destinations.
         if (in_array(EmailTemplates::defaults($event)['connection'] ?? null, ['not_connected', 'workflow_required'], true)) return null;
+        if (isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         $section = self::section($event);
         return $section ? self::routePath($section[0]) : null;
     }

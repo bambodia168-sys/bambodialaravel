@@ -3,7 +3,7 @@
 @section('title', 'Email '.ucfirst($section).' Builder')
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/email-configuration.css') }}?v=2">
-<link rel="stylesheet" href="{{ asset('css/email-layout-builder.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/email-layout-builder.css') }}?v=2">
 <script src="{{ asset('js/email-layout-builder.js') }}?v=1" defer></script>
 @endpush
 @section('content')
@@ -93,7 +93,10 @@
               <h3>Custom footer menu items</h3>
               <p class="email-field-help">Add up to six links with a matching SVG-designed icon. Empty rows are ignored. Use a local path or HTTPS address.</p>
               @for($i = 0; $i < 6; $i++)
-                @php($item = old('custom_links.'.$i, $settings['custom_links'][$i] ?? []))
+                @php
+                  $item = old('custom_links.'.$i, $settings['custom_links'][$i] ?? []);
+                  $item = is_array($item) ? array_filter($item, 'is_string') : [];
+                @endphp
                 <details @if(!empty($item['label']) || !empty($item['url'])) open @endif class="layout-links">
                   <summary>Menu item {{ $i + 1 }} @if(!empty($item['label'])) — {{ $item['label'] }} @endif</summary>
                   <label>Menu label <input name="custom_links[{{ $i }}][label]" maxlength="40" value="{{ $item['label'] ?? '' }}" placeholder="About us"></label>
