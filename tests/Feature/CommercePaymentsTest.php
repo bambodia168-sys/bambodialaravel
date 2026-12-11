@@ -134,6 +134,12 @@ class CommercePaymentsTest extends TestCase
         ])->assertRedirect();
         $this->assertFalse(\App\Support\OrderPaymentEmails::reviewStillApplies($reviews->firstWhere('user_id', $admin->id), $admin));
         \Illuminate\Support\Facades\Mail::assertNothingSent();
+        // Check the production outbox gate too, without attempting real delivery.
+        config(['mail.default' => 'array', 'mail.mailers.array.transport' => 'array']);
+        app(\App\Support\EmailOutbox::class)->run();
+        foreach ($reviews as $review) {
+            $this->assertSame('skipped', $review->fresh()->status);
+        }
     }
 
     public function test_verified_expired_payment_queues_once_without_cancelling_order(): void

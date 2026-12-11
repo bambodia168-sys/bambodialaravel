@@ -147,6 +147,36 @@ class CommerceWorkspacesTest extends TestCase
         \Illuminate\Support\Facades\Mail::assertNothingSent();
     }
 
+    public function test_new_order_email_outbox_is_rolled_back_with_transaction(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['commerce.enabled' => true]);
+        $buyer = $this->user('customer');
+        $seller = $this->user('freelancer');
+        $listing = $this->listing($seller, '20.00');
+        \App\Models\EmailTemplate::query()->create(['event' => 'commerce.order.created', 'enabled' => true]);
+        try {
+            DB::transaction(function () use ($buyer, $seller, $listing): void {
+                $order = MarketplaceOrder::query()->create([
+                    'number' => (string) Str::uuid(), 'request_key' => (string) Str::uuid(),
+                    'buyer_id' => $buyer->id, 'seller_id' => $seller->id,
+                    'marketplace_listing_id' => $listing->id, 'listing_title' => $listing->title,
+                    'buyer_name' => $buyer->name, 'seller_name' => $seller->name,
+                    'total' => '20.00', 'currency' => 'USD', 'status' => 'awaiting_payment',
+                ]);
+                \App\Support\OrderPaymentEmails::orderPlaced($order);
+                $this->assertDatabaseCount('email_deliveries', 1);
+                throw new \RuntimeException('rollback fixture');
+            });
+            $this->fail('Expected rollback');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('rollback fixture', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('marketplace_orders', 0);
+        $this->assertDatabaseCount('email_deliveries', 0);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
     public function test_a_receipt_verifies_publicly_with_its_qr_token_and_reports_a_refund(): void
     {
         config(['commerce.enabled' => true]);
