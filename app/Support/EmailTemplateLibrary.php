@@ -33,7 +33,7 @@ final class EmailTemplateLibrary
             'license.revoked' => ['License revoked', 'Licenses', 'License revoked', 'Your product license was revoked', 'Your license has been permanently revoked. Sign in to review the recorded status and applicable access restrictions. Contact support with questions about the decision.', 'View licenses', []],
             'license.upgraded' => ['License upgraded', 'Licenses', 'License upgraded', 'Your license tier was upgraded', 'Your product license tier has been upgraded. Review the updated terms and permissions in My Licenses before using the product under the new tier.', 'View licenses', []],
             'license.key.rotated' => ['License key rotated', 'Licenses', 'License key replaced', 'Your installation key was rotated', 'Your previous installation key is no longer valid. Sign in to My Licenses to retrieve the replacement securely. Never share your license key by email.', 'View licenses', []],
-            'license.domain.changed' => ['License domain changed', 'Licenses', 'License domain changed', 'Your authorized domain was updated', 'A domain change was recorded for your product license. Review the current authorized installation in My Licenses. If you did not expect this change, contact support.', 'View licenses', []],
+            'license.domain.changed' => ['License domain changed', 'Licenses', 'License domain changed', 'Your license domain settings changed', 'A domain change or release was recorded for your product license. A replacement domain is not active until the installation successfully activates. Review the current status in My Licenses. If you did not expect this change, contact support.', 'View licenses', []],
             'license.support.submitted' => ['Support renewal request received', 'Renewals', 'Support renewal request received', 'Your renewal request is pending', 'We received your request to renew product support. Review its status in My Licenses. Your support period changes only after an approved renewal.', 'View renewal', []],
             'license.support.approved' => ['Support renewal approved', 'Renewals', 'Support renewal approved', 'Your product support was renewed', 'Your support renewal was approved. Sign in to review the updated support term and expiry date. This changes support coverage, not the underlying lifetime license.', 'View licenses', []],
             'license.support.rejected' => ['Support renewal rejected', 'Renewals', 'Support renewal rejected', 'Your renewal request was not approved', 'Your product support renewal request was reviewed and not approved. Open My Licenses to see the recorded decision and available next steps.', 'View renewal', []],
@@ -100,7 +100,7 @@ final class EmailTemplateLibrary
                 'label' => $label, 'category' => $category, 'enabled' => false,
                 'subject' => $subject, 'heading' => $heading,
                 'body' => "Hello {{name}},\n\n".$message."\n\nBest regards,\nThe {{site_name}} team",
-                'button' => $button, 'connection' => in_array($event, OrderPaymentEmails::EVENTS, true) ? 'connected' : 'not_connected',
+                'button' => $button, 'connection' => in_array($event, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS], true) ? 'connected' : 'not_connected',
                 'variables' => ['name', 'site_name', ...$variables],
             ];
         }
