@@ -17,7 +17,7 @@ final class SocialMediaToolContracts
         $version=$id;
         $body=['type'=>'string','minLength'=>1,'maxLength'=>3000];
         $ids=['type'=>'array','items'=>$id,'uniqueItems'=>true,'maxItems'=>30];
-        $media=['type'=>'array','items'=>['type'=>'string','pattern'=>'^[0-9]{9}$'],'uniqueItems'=>true,'maxItems'=>10];
+        $media=['type'=>'array','items'=>['type'=>'string','pattern'=>'^[0-9]{9}$'],'uniqueItems'=>true,'maxItems'=>4,'description'=>'Approved Media Library public IDs in order. Up to four photos or one MP4. Omit on update to retain media; empty array clears attachments.'];
         $date=['type'=>'string','pattern'=>'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$','description'=>'Future local publication time in Asia/Phnom_Penh (UTC+7).'];
         $approval=['type'=>'string','minLength'=>32,'maxLength'=>256,'description'=>'Opaque server-issued approval reference bound to actor, operation, content and time; never a password.'];
         $key=['type'=>'string','minLength'=>16,'maxLength'=>128,'pattern'=>'^[A-Za-z0-9_-]+$'];
@@ -30,7 +30,7 @@ final class SocialMediaToolContracts
             'bambodia_social_posts_list'=>['List your own social media posts and current statuses.',['status'=>$status,'limit'=>$limit,'page'=>$page],[]],
             'bambodia_social_post_get'=>['Inspect your own post, safe destination summaries and publication status.',['post_id'=>$id],['post_id']],
             'bambodia_social_draft_create'=>['Create an unpublished draft only.',['body'=>$body,'destination_ids'=>$ids,'media_public_ids'=>$media,'idempotency_key'=>$key],['body','idempotency_key']],
-            'bambodia_social_draft_update'=>['Update an unchanged unpublished draft only.',['post_id'=>$id,'version'=>$version,'body'=>$body,'destination_ids'=>$ids,'media_public_ids'=>$media,'idempotency_key'=>$key],['post_id','version','body','idempotency_key']],
+            'bambodia_social_draft_update'=>['Update an unchanged unpublished draft only; omitted destinations and media are retained.',['post_id'=>$id,'version'=>$version,'body'=>$body,'destination_ids'=>$ids,'media_public_ids'=>$media,'idempotency_key'=>$key],['post_id','version','body','idempotency_key']],
             'bambodia_social_schedule_preview'=>['Validate one or more future scheduling operations without enqueuing or contacting providers.',['items'=>$items],['items']],
             'bambodia_social_schedule'=>['Schedule one explicitly approved future post; never publish now.',['post_id'=>$id,'version'=>$version,'scheduled_at'=>$date,'approval_ref'=>$approval,'idempotency_key'=>$key],['post_id','version','scheduled_at','approval_ref','idempotency_key']],
             'bambodia_social_bulk_schedule'=>['Schedule up to 30 explicitly approved future drafts atomically.',['items'=>$items,'approval_ref'=>$approval,'idempotency_key'=>$key],['items','approval_ref','idempotency_key']],
