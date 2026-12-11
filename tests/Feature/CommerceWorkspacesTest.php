@@ -110,6 +110,43 @@ class CommerceWorkspacesTest extends TestCase
             ->assertOk()->assertSee('Original listing');
     }
 
+    public function test_order_emails_follow_new_paid_amount_orders_and_actual_cancellation_only(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['commerce.enabled' => true]);
+        $buyer = $this->user('customer');
+        $seller = $this->user('freelancer');
+        $listing = $this->listing($seller, '20.00');
+        $this->actingAs($buyer);
+        $form = $this->orderForm($listing);
+        $store = route('account.orders.store', $listing->public_id);
+        $events = ['commerce.order.created', 'commerce.order.cancelled'];
+        foreach ($events as $event) {
+            $this->assertFalse(\App\Support\EmailOutbox::template($event)['enabled']);
+            \App\Models\EmailTemplate::query()->create(['event' => $event, 'enabled' => true]);
+        }
+        $this->post($store, $form)->assertRedirect();
+        $order = MarketplaceOrder::query()->sole();
+        $this->post($store, $form)->assertRedirect();
+        $cancel = route('account.orders.cancel', $order->number);
+        $this->patch($cancel)->assertRedirect();
+        $this->patch($cancel)->assertRedirect();
+        foreach ($events as $event) {
+            $delivery = \App\Models\EmailDelivery::query()->where('event', $event)->sole();
+            $this->assertSame($buyer->id, $delivery->user_id);
+            $this->assertSame($order->reference(), $delivery->context['order_number']);
+            $this->assertSame(route('account.orders.show', $order->reference(), false), $delivery->context['target_path']);
+        }
+        $free = $this->listing($seller, '0.00');
+        $this->post(route('account.orders.store', $free->public_id), $this->orderForm($free))->assertRedirect();
+        $this->assertSame(2, \App\Models\EmailDelivery::query()->whereIn('event', $events)->count());
+        \App\Models\EmailTemplate::query()->whereKey('commerce.order.created')->update(['enabled' => false]);
+        $another = $this->listing($seller, '15.00');
+        $this->post(route('account.orders.store', $another->public_id), $this->orderForm($another))->assertRedirect();
+        $this->assertSame(2, \App\Models\EmailDelivery::query()->whereIn('event', $events)->count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
     public function test_a_receipt_verifies_publicly_with_its_qr_token_and_reports_a_refund(): void
     {
         config(['commerce.enabled' => true]);

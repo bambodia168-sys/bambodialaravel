@@ -37,6 +37,7 @@ final class EmailActionLinks
         'commerce.receipt' => ['account.orders.index', 'View orders'],
         'commerce.seller_purchase' => ['studio.orders.index', 'View sales orders'],
         'commerce.unpaid_order' => ['account.orders.index', 'View orders'],
+        'commerce.payment.review_requested' => ['dashboard.orders.index', 'Open order review queue'],
         'marketplace.review.requested' => ['dashboard.reviews', 'Open review queue'],
         'marketplace.submission.received' => ['studio.listings', 'View listings'],
         'listing.published' => ['studio.listings', 'View listings'],
@@ -77,6 +78,9 @@ final class EmailActionLinks
             $name = preg_replace('/^localized\.[a-z]{2}\./', '', $name);
             if ($event === 'commerce.receipt' && ! in_array($name, ['account.orders.receipt', 'account.orders.index'], true)) return null;
             if ($event === 'commerce.seller_purchase' && ! in_array($name, ['studio.orders.show', 'studio.orders.index'], true)) return null;
+            if ($event === 'commerce.payment.review_requested' && ! in_array($name, ['dashboard.orders.show', 'dashboard.orders.index'], true)) return null;
+            if (in_array($event, OrderPaymentEmails::EVENTS, true) && $event !== 'commerce.payment.review_requested'
+                && ! in_array($name, ['account.orders.show', 'account.orders.index'], true)) return null;
             if ($name === 'home' && ! in_array($event, [null, 'campaign.announcement', 'campaign.listing'], true)) return null;
             return $path;
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {

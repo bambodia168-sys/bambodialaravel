@@ -13,6 +13,7 @@ use App\Support\CommerceQrGateway;
 use App\Support\CommercePaymentStart;
 use App\Support\BarayGateway;
 use App\Support\OrderFulfillment;
+use App\Support\OrderPaymentEmails;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -235,12 +236,13 @@ class CommercePaymentController extends Controller
                 $method = CommercePaymentMethod::query()->where('available', true)->lockForUpdate()->findOrFail($data['method']);
                 abort_unless(! $method->usesGateway() && $method->availableForCheckout(), 422);
                 OrderFulfillment::ensureReady($locked);
-                $locked->payments()->create([
+                $attempt = $locked->payments()->create([
                     'number'=>(string) Str::uuid(), 'commerce_payment_method_id'=>$method->id,
                     'method_name'=>$method->name, 'provider'=>$method->provider, 'status'=>'manual_review', 'live_mode'=>true,
                     'submitted_reference'=>strtoupper($data['reference']), 'proof_path'=>$path,
                 ]);
                 AuditEvent::record('commerce.payment.submitted', $request->user(), $request);
+                OrderPaymentEmails::paymentSubmitted($locked, $attempt);
             }, 3);
         } catch (Throwable $exception) {
             Storage::disk('local')->delete($path);
@@ -339,6 +341,7 @@ class CommercePaymentController extends Controller
                 $this->fulfillGatewayPurchase($order);
             } elseif ($status === 'expired') {
                 $current->update(['status'=>'expired']);
+                OrderPaymentEmails::paymentExpired($order, $current);
             }
         }, 3);
 
