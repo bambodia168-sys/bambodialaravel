@@ -1,0 +1,69 @@
+name: MCP Phase 7D MySQL concurrency acceptance
+on:
+  push:
+    branches:
+      - feature/mcp-phase7d-social-scheduling-20261212
+    paths:
+      - 'app/Support/Mcp/**'
+      - 'tests/Integration/McpSocialMediaMySqlConcurrencyTest.php'
+      - 'tests/Support/mcp-social-schedule-worker.php'
+      - 'tests/Feature/McpSocialMediaPhase7DTest.php'
+      - '.github/workflows/mcp-phase7d-mysql.yml'
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture_root_password
+          MYSQL_DATABASE: bambodia_phase7_ci
+          MYSQL_USER: phase7_ci
+          MYSQL_PASSWORD: fixture_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: bambodia_phase7_ci
+      DB_USERNAME: phase7_ci
+      DB_PASSWORD: fixture_ci_password
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MCP_SOCIAL_MYSQL_CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_mysql, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - name: Prepare isolated database and dependencies
+        run: |
+          set -Eeuo pipefail
+          test "$DB_DATABASE" = bambodia_phase7_ci
+          test "$APP_ENV" = testing
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force
+      - name: Actual MySQL concurrency and rollback
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          php artisan test tests/Integration/McpSocialMediaMySqlConcurrencyTest.php
+          php artisan test tests/Feature/McpSocialMediaPhase7DTest.php --filter=test_failure_after_first_publication_rolls_back_entire_batch_and_allows_retry

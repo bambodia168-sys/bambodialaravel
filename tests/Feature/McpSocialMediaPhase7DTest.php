@@ -117,4 +117,37 @@ final class McpSocialMediaPhase7DTest extends TestCase
         $this->assertDatabaseCount('mcp_social_schedule_approvals',1);
         $this->assertDatabaseCount('social_media_publications',0);Http::assertNothingSent();
     }
+
+
+    public function test_failure_after_first_publication_rolls_back_entire_batch_and_allows_retry(): void {
+        $this->enable();$a=$this->actor();$items=$this->items($a,2);
+        $args=['items'=>$items,'approval_ref'=>$this->approve($a,$items),'idempotency_key'=>'injected-rollback-001'];
+        $injected=false;
+        \App\Models\SocialMediaPublication::creating(function($row)use($items,&$injected){
+            if(!$injected&&(int)$row->post_id===$items[1]['post_id']){
+                $this->assertDatabaseHas('social_media_publications',['post_id'=>$items[0]['post_id'],'status'=>'scheduled']);
+                $this->assertDatabaseHas('social_media_posts',['id'=>$items[0]['post_id'],'status'=>'scheduled']);
+                $this->assertNotNull(DB::table('mcp_social_schedule_approvals')->value('consumed_at'));
+                $this->assertSame(1,AuditEvent::where('event','social_media.publication.confirmed')->count());
+                $injected=true;
+                throw new \RuntimeException('Injected second publication failure');
+            }
+        });
+        $s=new SocialMediaScheduleTools();
+        try{$s->call('bambodia_social_bulk_schedule',$args,$a,true);$this->fail('Expected injected failure');}
+        catch(\RuntimeException $e){$this->assertSame('Injected second publication failure',$e->getMessage());}
+        $this->assertTrue($injected);
+        $this->assertDatabaseCount('social_media_publications',0);
+        $this->assertDatabaseCount('mcp_social_schedule_operations',0);
+        $this->assertNull(DB::table('mcp_social_schedule_approvals')->value('consumed_at'));
+        $this->assertSame(2,SocialMediaPost::where('status','draft')->count());
+        $this->assertSame(0,AuditEvent::where('event','social_media.publication.confirmed')->count());
+        $receipt=$s->call('bambodia_social_bulk_schedule',$args,$a,true);
+        $this->assertTrue($receipt['scheduled']);$this->assertFalse($receipt['replayed']);
+        $this->assertDatabaseCount('social_media_publications',2);
+        $this->assertDatabaseCount('mcp_social_schedule_operations',1);
+        $this->assertNotNull(DB::table('mcp_social_schedule_approvals')->value('consumed_at'));
+        $this->assertSame(2,AuditEvent::where('event','social_media.publication.confirmed')->count());
+        Http::assertNothingSent();
+    }
 }
