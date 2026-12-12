@@ -30,6 +30,10 @@ jobs:
           php=ast.literal_eval(assignment.value)
           assert "authenticatemcptoken" not in php
           assert "auth_source_candidates" in php
+          assert php.index("$kernel=$app->make(")<php.index("$resolved=$router->gatherRouteMiddleware(")
+          assert "MIDDLEWARE_DIAGNOSTIC=" in source
+          assert "NON_STRING_ENTRY" in php and "UNRESOLVED_CLASS" in php
+          assert "if proc.returncode==45:" in source
           assert "SET SESSION TRANSACTION READ ONLY" in php
           assert "FULL_DEFINITION_DRIFT" in source
           assert "HISTORICAL_ROUTE_RECONCILIATION_REQUIRED" in source

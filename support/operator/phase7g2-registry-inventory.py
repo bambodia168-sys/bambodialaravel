@@ -80,19 +80,30 @@ try{
     foreach($router->getRoutes() as $route)
         if($route->uri()==='mcp'&&in_array('POST',$route->methods(),true))$routes[]=$route;
     if(count($routes)!==1||$routes[0]->getActionName()!==\App\Http\Controllers\Api\BambodiaMcpController::class.'@handle')exit(44);
-    $route=$routes[0];$resolved=$router->gatherRouteMiddleware($route);
-    $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
-    // Inventory the real middleware rather than assuming its class name.
-    // Source markers identify review candidates only; they do not prove OAuth semantics.
+    $route=$routes[0];
+    // Laravel configures HTTP middleware aliases when the HTTP kernel is resolved.
+    // Do this BEFORE gathering route middleware in a console-bootstrapped app.
+    // Construct the kernel only; never handle an HTTP request.
     $kernel=$app->make(\Illuminate\Contracts\Http\Kernel::class);
+    $router=$app->make('router');
+    $resolved=$router->gatherRouteMiddleware($route);
+    $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
     $global=method_exists($kernel,'getGlobalMiddleware')?$kernel->getGlobalMiddleware():[];
     $middlewareClasses=[];
-    foreach(array_merge($resolved,$global) as $entry){
-        if(!is_string($entry))exit(45);
-        $name=explode(':',$entry,2)[0];
-        if(!class_exists($name))exit(45);
-        $middlewareClasses[]=$name;
-        $classes[]=$name;
+    $diagnostic=function(string $reason,string $group,int $index,?string $name=null):never{
+        // Never return middleware argument values or arbitrary source strings.
+        $safe=$name!==null&&preg_match('/^[A-Za-z_][A-Za-z0-9_.\\\\-]{0,159}$/D',$name)?$name:'REDACTED';
+        echo json_encode(['middleware_diagnostic'=>['reason'=>$reason,'group'=>$group,'index'=>$index,'name'=>$safe]],JSON_THROW_ON_ERROR);
+        exit(45);
+    };
+    foreach(['route'=>$resolved,'global'=>$global] as $group=>$entries){
+        foreach(array_values($entries) as $index=>$entry){
+            if(!is_string($entry))$diagnostic('NON_STRING_ENTRY',$group,$index);
+            $name=explode(':',$entry,2)[0];
+            if(!class_exists($name))$diagnostic('UNRESOLVED_CLASS',$group,$index,$name);
+            $middlewareClasses[]=$name;
+            $classes[]=$name;
+        }
     }
     $sources=[];$authCandidates=[];
     foreach(array_unique($classes) as $class){
@@ -156,6 +167,23 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
         proc=subprocess.run(["unshare","--mount","--propagation","private","--","/bin/bash","-c",launcher,
              "phase7g2",str(S),PHP,PHP_CHECK],cwd="/",stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
     except (OSError,subprocess.TimeoutExpired):raise SystemExit("STOP=LOCAL_READ_ONLY_PROBE_FAILED") from None
+    if proc.returncode==45:
+        # Only emit a validated, intentionally limited diagnostic schema.
+        # Never print arbitrary child stdout/stderr.
+        import re
+        try:
+            d=json.loads(proc.stdout)["middleware_diagnostic"]
+            if (d["reason"] in ("NON_STRING_ENTRY","UNRESOLVED_CLASS")
+                and d["group"] in ("route","global")
+                and type(d["index"]) is int and 0<=d["index"]<10000
+                and isinstance(d["name"],str)
+                and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.\\-]{0,159}",d["name"])):
+                print("MIDDLEWARE_DIAGNOSTIC="+d["reason"]+" GROUP="+d["group"]+
+                      " INDEX="+str(d["index"])+" NAME="+d["name"],flush=True)
+            else:
+                print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+        except (ValueError,KeyError,TypeError):
+            print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
     need(proc.returncode==0,"LOCAL_READ_ONLY_PROBE_RC_"+str(proc.returncode))
     try:out=json.loads(proc.stdout)
     except ValueError:raise SystemExit("STOP=INVALID_PROBE_OUTPUT") from None
