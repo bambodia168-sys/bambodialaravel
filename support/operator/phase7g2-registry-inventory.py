@@ -28,11 +28,15 @@ def definitions(items,n):
     return result
 
 PHP_CHECK=r'''
+$stage='START';$subject=null;
 try{
+    $stage='AUTOLOAD';
     require "vendor/autoload.php";
+    $stage='APPLICATION_CONSTRUCTION';
     $app=require "bootstrap/app.php";
     // Apply the read-only session option before providers boot or open PDO.
     // This alters this CLI process's in-memory configuration only.
+    $stage='BOOTSTRAP_GUARD_REGISTRATION';
     $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\LoadConfiguration::class,function($app){
         if($app->configurationIsCached())throw new \RuntimeException('Cached configuration requires reconciliation');
         $config=$app->make('config');
@@ -60,22 +64,27 @@ try{
         \Illuminate\Support\Facades\Http::fake([]);
         \Illuminate\Support\Facades\Http::preventStrayRequests();
     });
+    $stage='CONSOLE_BOOTSTRAP';
     $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     if(!$app->environment('production')||$app->configurationIsCached())exit(40);
     config(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
     \Illuminate\Support\Facades\Http::fake([]);
     \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $stage='MYSQL_CONNECTION';
     $db=\Illuminate\Support\Facades\DB::connection();
     if($db->getDriverName()!=='mysql')exit(41);
+    $stage='MYSQL_READ_ONLY_SESSION';
     $pdo=$db->getPdo();$reader=$db->getReadPdo();
     foreach($pdo===$reader?[$pdo]:[$pdo,$reader] as $conn){
         $conn->exec('SET SESSION TRANSACTION READ ONLY');
         if((int)$conn->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)exit(42);
     }
     $db->setReconnector(function(){throw new \RuntimeException('Reconnection disabled');});
+    $stage='MCP_CONFIGURATION';
     if(config('mcp.production_enabled')!==true||config('mcp.production_writes_enabled')!==true||
        config('mcp_operational_read.enabled')!==true||config('mcp_social.registry_enabled',false)!==false||
        \App\Support\Mcp\McpResource::issuer()!=='https://bambodia.com')exit(43);
+    $stage='ROUTE_INVENTORY';
     $router=$app->make('router');$routes=[];
     foreach($router->getRoutes() as $route)
         if($route->uri()==='mcp'&&in_array('POST',$route->methods(),true))$routes[]=$route;
@@ -84,10 +93,13 @@ try{
     // Laravel configures HTTP middleware aliases when the HTTP kernel is resolved.
     // Do this BEFORE gathering route middleware in a console-bootstrapped app.
     // Construct the kernel only; never handle an HTTP request.
+    $stage='HTTP_KERNEL_CONSTRUCTION';
     $kernel=$app->make(\Illuminate\Contracts\Http\Kernel::class);
     $router=$app->make('router');
+    $stage='ROUTE_MIDDLEWARE_RESOLUTION';
     $resolved=$router->gatherRouteMiddleware($route);
     $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
+    $stage='GLOBAL_MIDDLEWARE_INVENTORY';
     $global=method_exists($kernel,'getGlobalMiddleware')?$kernel->getGlobalMiddleware():[];
     $middlewareClasses=[];
     $diagnostic=function(string $reason,string $group,int $index,?string $name=null):never{
@@ -96,6 +108,7 @@ try{
         echo json_encode(['middleware_diagnostic'=>['reason'=>$reason,'group'=>$group,'index'=>$index,'name'=>$safe]],JSON_THROW_ON_ERROR);
         exit(45);
     };
+    $stage='MIDDLEWARE_CLASS_VALIDATION';
     foreach(['route'=>$resolved,'global'=>$global] as $group=>$entries){
         foreach(array_values($entries) as $index=>$entry){
             if(!is_string($entry))$diagnostic('NON_STRING_ENTRY',$group,$index);
@@ -106,7 +119,9 @@ try{
         }
     }
     $sources=[];$authCandidates=[];
+    $stage='SOURCE_REFLECTION';
     foreach(array_unique($classes) as $class){
+        $subject=$class;
         $file=(new \ReflectionClass($class))->getFileName();
         if(!$file||!str_starts_with($file,base_path().'/'))exit(46);
         $sources[$class]=['path'=>substr($file,strlen(base_path())+1),'sha256'=>hash_file('sha256',$file)];
@@ -119,24 +134,45 @@ try{
             if($owner||$token||$grant)$authCandidates[$class]=['owner_attribute'=>$owner,'token_attribute'=>$token,'grant_reference'=>$grant];
         }
     }
+    $subject=null;
+    $stage='CONTROLLER_CONSTRUCTION';
     $c=app(\App\Http\Controllers\Api\BambodiaMcpController::class);
+    $stage='LEGACY_51_DISCOVERY';
     $base=(new \ReflectionMethod($c,'definitions'))->invoke($c,true);
     $extra=[];
+    $stage='ELIGIBLE_ACTOR_QUERY';
     foreach(\App\Models\User::query()->where('role','super_admin')->where('account_status','active')->lazyById(100) as $actor){
         $candidate=[];
         foreach([\App\Support\Mcp\OperationalReviewQueueTools::class,\App\Support\Mcp\OperationalSupportTools::class,
           \App\Support\Mcp\OperationalInvoicePdfStatusTools::class,\App\Support\Mcp\OperationalContractTools::class] as $adapter)
+            $stage='OPERATIONAL_READ_DISCOVERY';$subject=$adapter;
             $candidate=array_merge($candidate,$adapter::definitions($actor,true));
         if(count($candidate)===6){$extra=$candidate;break;}
     }
     if(count($base)!==51||count($extra)!==6)exit(47);
+    $subject=null;
+    $stage='REGISTRY_AUTHORIZATION_METADATA';
     $defs=(new \ReflectionMethod($c,'authorizeDefinitions'))->invoke($c,array_merge($base,$extra));
+    $stage='HTTP_SIDE_EFFECT_CHECK';
     \Illuminate\Support\Facades\Http::assertNothingSent();
+    $stage='REPORT_SERIALIZATION';
     echo json_encode(['database_identity_sha256'=>hash('sha256',$db->getDatabaseName()),
        'mcp_route'=>['action'=>$route->getActionName(),'middleware'=>$route->gatherMiddleware()],
        'resolved_middleware'=>$resolved,'global_middleware_classes'=>array_values(array_unique(array_map(fn($m)=>explode(':',$m,2)[0],$global))),
        'auth_source_candidates'=>$authCandidates,'sources'=>$sources,'definitions'=>$defs],JSON_THROW_ON_ERROR);
-}catch(\Throwable $e){exit(49);}
+}catch(\Throwable $e){
+    // Never output exception messages, trace, arguments, request data or SQL.
+    // Report only stage, exception class, vetted class subject and numeric line.
+    $safeClass=function($value){
+        return is_string($value)&&preg_match('/^[A-Za-z_][A-Za-z0-9_\\\\]{0,199}$/D',$value)?$value:'REDACTED';
+    };
+    echo json_encode(['exception_diagnostic'=>[
+        'stage'=>$stage,'type'=>$safeClass(get_class($e)),
+        'subject'=>$subject===null?'NONE':$safeClass($subject),
+        'line'=>$e->getLine()
+    ]],JSON_THROW_ON_ERROR);
+    exit(49);
+}
 '''
 def main():
     need(os.geteuid()==0,"ROOT_REQUIRED")
@@ -184,6 +220,20 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
                 print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
         except (ValueError,KeyError,TypeError):
             print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+    if proc.returncode==49:
+        import re
+        allowed_stages=["START","AUTOLOAD","APPLICATION_CONSTRUCTION","BOOTSTRAP_GUARD_REGISTRATION","CONSOLE_BOOTSTRAP","MYSQL_CONNECTION","MYSQL_READ_ONLY_SESSION","MCP_CONFIGURATION","ROUTE_INVENTORY","HTTP_KERNEL_CONSTRUCTION","ROUTE_MIDDLEWARE_RESOLUTION","GLOBAL_MIDDLEWARE_INVENTORY","MIDDLEWARE_CLASS_VALIDATION","SOURCE_REFLECTION","CONTROLLER_CONSTRUCTION","LEGACY_51_DISCOVERY","ELIGIBLE_ACTOR_QUERY","REGISTRY_AUTHORIZATION_METADATA","HTTP_SIDE_EFFECT_CHECK","REPORT_SERIALIZATION","OPERATIONAL_READ_DISCOVERY"]
+        try:
+            d=json.loads(proc.stdout)["exception_diagnostic"]
+            if (d["stage"] in allowed_stages
+                and all(isinstance(d[k],str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_\\]{0,199}",d[k]) for k in ("type","subject"))
+                and type(d["line"]) is int and 0<=d["line"]<1000000):
+                print("PROBE_EXCEPTION_STAGE="+d["stage"]+" TYPE="+d["type"]+
+                      " SUBJECT="+d["subject"]+" LINE="+str(d["line"]),flush=True)
+            else:
+                print("PROBE_EXCEPTION_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+        except (ValueError,KeyError,TypeError):
+            print("PROBE_EXCEPTION_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
     need(proc.returncode==0,"LOCAL_READ_ONLY_PROBE_RC_"+str(proc.returncode))
     try:out=json.loads(proc.stdout)
     except ValueError:raise SystemExit("STOP=INVALID_PROBE_OUTPUT") from None

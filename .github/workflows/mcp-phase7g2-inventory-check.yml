@@ -34,6 +34,12 @@ jobs:
           assert "MIDDLEWARE_DIAGNOSTIC=" in source
           assert "NON_STRING_ENTRY" in php and "UNRESOLVED_CLASS" in php
           assert "if proc.returncode==45:" in source
+          assert "if proc.returncode==49:" in source
+          assert "PROBE_EXCEPTION_STAGE=" in source
+          assert "exception_diagnostic" in php
+          assert "$e->getMessage(" not in php
+          assert "$e->getTrace(" not in php
+          assert "OPERATIONAL_READ_DISCOVERY" in php
           assert "SET SESSION TRANSACTION READ ONLY" in php
           assert "FULL_DEFINITION_DRIFT" in source
           assert "HISTORICAL_ROUTE_RECONCILIATION_REQUIRED" in source
