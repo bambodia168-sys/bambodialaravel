@@ -82,18 +82,31 @@ try{
     if(count($routes)!==1||$routes[0]->getActionName()!==\App\Http\Controllers\Api\BambodiaMcpController::class.'@handle')exit(44);
     $route=$routes[0];$resolved=$router->gatherRouteMiddleware($route);
     $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
-    $auth=false;
-    foreach($resolved as $entry){
+    // Inventory the real middleware rather than assuming its class name.
+    // Source markers identify review candidates only; they do not prove OAuth semantics.
+    $kernel=$app->make(\Illuminate\Contracts\Http\Kernel::class);
+    $global=method_exists($kernel,'getGlobalMiddleware')?$kernel->getGlobalMiddleware():[];
+    $middlewareClasses=[];
+    foreach(array_merge($resolved,$global) as $entry){
+        if(!is_string($entry))exit(45);
         $name=explode(':',$entry,2)[0];
-        if(str_contains(strtolower($name),'authenticatemcptoken'))$auth=true;
-        if(class_exists($name))$classes[]=$name;
+        if(!class_exists($name))exit(45);
+        $middlewareClasses[]=$name;
+        $classes[]=$name;
     }
-    if(!$auth)exit(45);
-    $sources=[];
+    $sources=[];$authCandidates=[];
     foreach(array_unique($classes) as $class){
         $file=(new \ReflectionClass($class))->getFileName();
         if(!$file||!str_starts_with($file,base_path().'/'))exit(46);
         $sources[$class]=['path'=>substr($file,strlen(base_path())+1),'sha256'=>hash_file('sha256',$file)];
+        if(in_array($class,$middlewareClasses,true)){
+            $source=file_get_contents($file);
+            if($source===false)exit(46);
+            $owner=str_contains($source,'bambodia_api_owner');
+            $token=str_contains($source,'bambodia_api_token');
+            $grant=str_contains($source,'McpAccessGrant');
+            if($owner||$token||$grant)$authCandidates[$class]=['owner_attribute'=>$owner,'token_attribute'=>$token,'grant_reference'=>$grant];
+        }
     }
     $c=app(\App\Http\Controllers\Api\BambodiaMcpController::class);
     $base=(new \ReflectionMethod($c,'definitions'))->invoke($c,true);
@@ -110,7 +123,8 @@ try{
     \Illuminate\Support\Facades\Http::assertNothingSent();
     echo json_encode(['database_identity_sha256'=>hash('sha256',$db->getDatabaseName()),
        'mcp_route'=>['action'=>$route->getActionName(),'middleware'=>$route->gatherMiddleware()],
-       'resolved_middleware'=>$resolved,'sources'=>$sources,'definitions'=>$defs],JSON_THROW_ON_ERROR);
+       'resolved_middleware'=>$resolved,'global_middleware_classes'=>array_values(array_unique(array_map(fn($m)=>explode(':',$m,2)[0],$global))),
+       'auth_source_candidates'=>$authCandidates,'sources'=>$sources,'definitions'=>$defs],JSON_THROW_ON_ERROR);
 }catch(\Throwable $e){exit(49);}
 '''
 def main():
@@ -176,6 +190,15 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
     print("HISTORICAL_ROUTE_MATCH="+("PASS" if report["historical_route_match"] else "RECONCILIATION_REQUIRED"))
     for cls,item in sorted(out["sources"].items()):
         if not item["path"].startswith("vendor/"):print("RUNTIME_SOURCE="+cls+" "+item["path"]+" "+item["sha256"])
+    # No route parameter values, source text, credentials or definitions on stdout.
+    for entry in out["resolved_middleware"]:
+        name=entry.split(":",1)[0]
+        need(name in out["sources"],"UNRESOLVED_ROUTE_MIDDLEWARE")
+        print("RESOLVED_ROUTE_MIDDLEWARE="+name)
+    for cls,markers in sorted(out["auth_source_candidates"].items()):
+        print("AUTH_SOURCE_CANDIDATE="+cls+" OWNER_ATTRIBUTE="+str(int(markers["owner_attribute"]))+
+              " TOKEN_ATTRIBUTE="+str(int(markers["token_attribute"]))+" GRANT_REFERENCE="+str(int(markers["grant_reference"])))
+    print("AUTH_SOURCE_REVIEW=REQUIRED")
     print("CONFIG_AND_SOURCE_FINGERPRINTS="+str(len(before)))
     print("ORDERED_REGISTRY_SHA256="+report["ordered_registry_sha256"])
     print("REPORT="+path)
@@ -183,5 +206,6 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
     print("PRIVATE_READ_ONLY_MOUNT=PASS; MYSQL_READ_ONLY_SESSIONS=PASS")
     print("LOCAL_DISCOVERY=PASS; AUTHENTICATED_HTTP=NOT_EXECUTED")
     print("NO_TOKEN_READ_OR_HTTP_REQUEST; NO_DEPLOYMENT_OR_ACTIVATION")
+    need(report["historical_route_match"],"HISTORICAL_ROUTE_RECONCILIATION_REQUIRED")
 if __name__=="__main__":
     main()

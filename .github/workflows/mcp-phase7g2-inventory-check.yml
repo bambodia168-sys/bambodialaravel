@@ -1,0 +1,40 @@
+name: MCP Phase 7G.2 inventory operator syntax
+on:
+  push:
+    branches:
+      - ops/mcp-phase7g2-registry-inventory-20261212
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Validate inventory Python and embedded PHP only
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          python3 - <<'PY'
+          import ast, os, pathlib
+          source=pathlib.Path("support/operator/phase7g2-registry-inventory.py").read_text()
+          tree=ast.parse(source)
+          compile(tree, "<inventory>", "exec")
+          assignment=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="PHP_CHECK" for t in n.targets))
+          php=ast.literal_eval(assignment.value)
+          assert "authenticatemcptoken" not in php
+          assert "auth_source_candidates" in php
+          assert "SET SESSION TRANSACTION READ ONLY" in php
+          assert "FULL_DEFINITION_DRIFT" in source
+          assert "HISTORICAL_ROUTE_RECONCILIATION_REQUIRED" in source
+          assert "AUTH_SOURCE_REVIEW=REQUIRED" in source
+          pathlib.Path(os.environ["RUNNER_TEMP"],"phase7g2-probe.php").write_text("<?php\n"+php)
+          print("OPERATOR_STATIC_GUARDS=PASS")
+          PY
+          php -l "$RUNNER_TEMP/phase7g2-probe.php"
