@@ -131,16 +131,20 @@ final class CollaborationEmailsTest extends TestCase
         $this->assertTrue(CollaborationEmails::stillApplies($revision,$freelancer));
         $this->assertFalse(CollaborationEmails::stillApplies($revision,$client));
         $this->assertStringNotContainsString('Private review feedback',json_encode($revision->context));
-        $submission();
-        $milestone->update(['status'=>'submitted']);
+        $this->assertSame('revision_requested',$milestone->fresh()->status);
+        $this->post(route('contracts.milestones.review',$milestone),['decision'=>'accepted','feedback'=>'Synthetic premature decision'])->assertConflict();
+        $this->actingAs($freelancer)->post(route('contracts.milestones.deliver',$milestone),['delivery_notes'=>str_repeat('Private revised delivery notes. ',3)])->assertRedirect();
+        $this->assertSame('submitted',$milestone->fresh()->status);
+        $this->assertSame(2,$milestone->submissions()->count());
         $this->assertFalse(CollaborationEmails::stillApplies($revision,$freelancer));
-        $this->post(route('contracts.milestones.review',$milestone),['decision'=>'accepted','feedback'=>'Synthetic accepted feedback'])->assertRedirect();
+        $this->actingAs($client)->post(route('contracts.milestones.review',$milestone),['decision'=>'accepted','feedback'=>'Synthetic accepted feedback'])->assertRedirect();
         $accepted=EmailDelivery::query()->where('event','contract.milestone.accepted')->sole();
         $this->assertTrue(CollaborationEmails::stillApplies($accepted,$freelancer));
         $this->assertDatabaseMissing('email_deliveries',['event'=>'contract.message.received']);
         $this->assertDatabaseMissing('email_deliveries',['event'=>'contract.milestone.reviewed']);
         $this->assertDatabaseCount('email_deliveries',4);
-        $this->assertDatabaseCount('account_notifications',4);
+        $this->assertDatabaseHas('account_notifications',['event'=>'contract.milestone.submitted','user_id'=>$client->id]);
+        $this->assertDatabaseCount('account_notifications',5);
         Mail::assertNothingSent();
     }
 }
