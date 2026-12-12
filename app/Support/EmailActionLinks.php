@@ -74,6 +74,10 @@ final class EmailActionLinks
         // A preview/test must never pretend a non-signed link verifies an account.
         if ($event === EmailTemplates::VERIFY || $event === 'account.password.reset') return null;
         if ($event && in_array(EmailTemplates::defaults($event)['connection'] ?? null, ['not_connected', 'workflow_required'], true)) return null;
+        if ($event && InvoiceEventEmails::reserved($event)) {
+            $collection = self::routePath('account.invoices.index');
+            return $collection !== null && $path === $collection ? $collection : null;
+        }
         if ($event && isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         // Preserve the real producer's authorized record path, including query
         // parameters and fragments. Do not substitute a sample collection here.
@@ -118,6 +122,7 @@ final class EmailActionLinks
     {
         // Planned workflows remain disconnected; no invented destinations.
         if (in_array(EmailTemplates::defaults($event)['connection'] ?? null, ['not_connected', 'workflow_required'], true)) return null;
+        if (InvoiceEventEmails::reserved($event)) return self::routePath('account.invoices.index');
         if (isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         $section = self::section($event);
         return $section ? self::routePath($section[0]) : null;
@@ -125,6 +130,7 @@ final class EmailActionLinks
 
     public static function sectionFallback(string $event): ?string
     {
+        if (InvoiceEventEmails::reserved($event)) return 'View invoices';
         return isset(self::FIXED[$event]) ? null : (self::section($event)[1] ?? null);
     }
 }

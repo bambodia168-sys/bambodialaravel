@@ -27,7 +27,7 @@ final class EmailOutbox
 
     public static function queue(string $event, int $userId, string $key, array $context, string $path): ?EmailDelivery
     {
-        if (! (self::template($event)['enabled'] ?? false)) {
+        if (InvoiceEventEmails::reserved($event) || ! (self::template($event)['enabled'] ?? false)) {
             return null;
         }
 
@@ -83,7 +83,7 @@ final class EmailOutbox
             $recipient = $delivery->recipient;
             $campaign = $delivery->email_campaign_id ? EmailCampaign::query()->find($delivery->email_campaign_id) : null;
             $reminder = EmailTemplates::isReminder($delivery->event);
-            if (! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
+            if (InvoiceEventEmails::reserved($delivery->event) || ! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
                 || ($delivery->event === 'commerce.payment.review_requested' && ! OrderPaymentEmails::reviewStillApplies($delivery, $recipient))
                 || ($reminder && ! EmailReminders::stillApplies($delivery, $recipient))
                 || ($delivery->email_campaign_id && (! $campaign || ! $recipient->hasVerifiedEmail()
@@ -139,7 +139,7 @@ final class EmailOutbox
             if (! $campaign) {
                 return;
             }
-            if (! (self::template($campaign->event)['enabled'] ?? false)) {
+            if (InvoiceEventEmails::reserved($campaign->event) || ! (self::template($campaign->event)['enabled'] ?? false)) {
                 $campaign->update(['expanded_at' => now()]);
 
                 return;

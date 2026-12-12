@@ -114,8 +114,11 @@
         <h2>Template actions</h2>
         <form method="post" action="{{ route('dashboard.email-templates.test', $event) }}">
           @csrf
-          <button class="btn subtle compact" @disabled(!$deliveryReady || $template['connection'] === 'not_connected')>Send test to me</button>
+          <button class="btn subtle compact" @disabled(!$deliveryReady || $template['connection'] === 'not_connected' || \App\Support\InvoiceEventEmails::reserved($event))>Send test to me</button>
         </form>
+        @if(\App\Support\InvoiceEventEmails::reserved($event))
+          <p class="email-field-help">Invoice messages use the separately confirmed invoice delivery workflow. Use preview to review this template.</p>
+        @endif
         @if($customized)
           <details class="email-delete">
             <summary>Restore default copy</summary>

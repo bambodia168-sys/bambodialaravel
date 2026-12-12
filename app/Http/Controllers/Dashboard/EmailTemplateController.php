@@ -148,7 +148,7 @@ final class EmailTemplateController extends Controller
     public function test(Request $request, string $event): RedirectResponse
     {
         $template = $this->template($event);
-        abort_if($template['connection'] === 'not_connected', 409);
+        abort_if($template['connection'] === 'not_connected' || \App\Support\InvoiceEventEmails::reserved($event), 409);
         if (! EmailOutbox::deliveryReady()) {
             return back()->with('error', 'Activate a mail transport in SMTP Setup before sending a test.');
         }
