@@ -84,6 +84,7 @@ final class EmailOutbox
             $campaign = $delivery->email_campaign_id ? EmailCampaign::query()->find($delivery->email_campaign_id) : null;
             $reminder = EmailTemplates::isReminder($delivery->event);
             if (InvoiceEventEmails::reserved($delivery->event) || ! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
+                || (in_array($delivery->event, SupportTransitionEmails::EVENTS, true) && ! SupportTransitionEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, SupportConversationEmails::EVENTS, true) && ! SupportConversationEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, IdentityReviewEmails::EVENTS, true) && ! IdentityReviewEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, CollaborationEmails::EVENTS, true) && ! CollaborationEmails::stillApplies($delivery, $recipient))
@@ -143,7 +144,7 @@ final class EmailOutbox
             if (! $campaign) {
                 return;
             }
-            if (InvoiceEventEmails::reserved($campaign->event) || in_array($campaign->event, [...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS], true) || ! (self::template($campaign->event)['enabled'] ?? false)) {
+            if (InvoiceEventEmails::reserved($campaign->event) || in_array($campaign->event, [...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS], true) || ! (self::template($campaign->event)['enabled'] ?? false)) {
                 $campaign->update(['expanded_at' => now()]);
 
                 return;

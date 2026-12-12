@@ -12,6 +12,7 @@ use App\Support\SupportTicketTable;
 use App\Support\SupportTicketContext;
 use App\Support\SupportTicketFiles;
 use App\Support\SupportConversationEmails;
+use App\Support\SupportTransitionEmails;
 use App\Support\SupportTicketSecrets;
 use Illuminate\Validation\Rule;
 use App\Support\UserManagementAccess;
@@ -195,7 +196,9 @@ class SupportController extends Controller
             abort_if($locked->status === 'closed', 403);
             $posted = $locked->messages()->create(['user_id' => $request->user()->id, 'body' => $message]);
             SupportTicketFiles::store($files, $posted, $request->user(), $request);
+            $previousStatus = $locked->status;
             $locked->update(['status' => 'open']);
+            SupportTransitionEmails::ownerReopened($locked, $previousStatus);
             if ($locked->assigned_to) {
                 AccountNotification::deliver(
                     (int) $locked->assigned_to, 'support.replied', 'Customer replied to ticket',
