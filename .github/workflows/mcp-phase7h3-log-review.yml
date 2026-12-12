@@ -1,0 +1,18 @@
+name: MCP Phase 7H.3 focused logging review
+on:
+  push:
+    branches: [ops/mcp-phase7h3-activation-preparation-20261212]
+    paths: ['support/operator/phase7h3-log-review.py','support/operator/tests/phase7h3-log-review-test.py','.github/workflows/mcp-phase7h3-log-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile support/operator/phase7h3-log-review.py
+          python3 -I support/operator/tests/phase7h3-log-review-test.py
