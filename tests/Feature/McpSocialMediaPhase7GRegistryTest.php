@@ -57,17 +57,17 @@ final class McpSocialMediaPhase7GRegistryTest extends TestCase
         $this->assertArrayHasKey('result',$json);
         return $json['result'];
     }
-    private function call(User $actor,object $token,string $name,array $args=[]): array {
+    private function invokeTool(User $actor,object $token,string $name,array $args=[]): array {
         return $this->rpc($actor,$token,'tools/call',['name'=>$name,'arguments'=>$args]);
     }
     private function result(User $actor,object $token,string $name,array $args=[]): array {
-        $r=$this->call($actor,$token,$name,$args);
+        $r=$this->invokeTool($actor,$token,$name,$args);
         $this->assertFalse($r['isError'],json_encode($r['content']));
         $this->assertSame($r['structuredContent'],json_decode($r['content'][0]['text'],true,512,JSON_THROW_ON_ERROR));
         return $r['structuredContent'];
     }
     private function denied(User $actor,object $token,string $name): void {
-        $r=$this->call($actor,$token,$name);
+        $r=$this->invokeTool($actor,$token,$name);
         $this->assertTrue($r['isError']);
         $this->assertMatchesRegularExpression('/Social media (tool is unavailable or not authorized|OAuth authorization is required)/',$r['content'][0]['text']);
         $this->assertArrayNotHasKey('structuredContent',$r);

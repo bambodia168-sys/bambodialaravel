@@ -49,13 +49,16 @@ jobs:
           anchor=b"final class BambodiaMcpController extends Controller"
           assert original.count(anchor)==1
           (root/"phase7g-legacy.fixture.php").write_bytes(original.replace(anchor,b"final class LegacyBambodiaMcpController extends Controller",1))
-          ast.parse(pathlib.Path("support/operator/phase7g2-registry-inventory.py").read_text())
+          tree=ast.parse(pathlib.Path("support/operator/phase7g2-registry-inventory.py").read_text())
+          assignment=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="PHP_CHECK" for t in n.targets))
+          (root/"phase7g-probe-lint.php").write_text("<?php\n"+ast.literal_eval(assignment.value))
           PY
           echo "MCP_PHASE7G_LEGACY_CONTROLLER=$RUNNER_TEMP/phase7g-legacy.fixture.php" >> "$GITHUB_ENV"
       - name: Exact 57-to-67 registry and authenticated attribute dispatch seam
         run: |
           set -Eeuo pipefail
           git rev-parse HEAD
+          php -l "$RUNNER_TEMP/phase7g-probe-lint.php"
           php -l app/Http/Controllers/Api/BambodiaMcpController.php
           php -l app/Support/Mcp/SocialMediaRegistry.php
           php -l tests/Support/mcp-phase7g-auth-seam.php

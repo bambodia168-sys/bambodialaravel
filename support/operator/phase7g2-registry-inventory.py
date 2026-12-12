@@ -31,6 +31,35 @@ PHP_CHECK=r'''
 try{
     require "vendor/autoload.php";
     $app=require "bootstrap/app.php";
+    // Apply the read-only session option before providers boot or open PDO.
+    // This alters this CLI process's in-memory configuration only.
+    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\LoadConfiguration::class,function($app){
+        if($app->configurationIsCached())throw new \RuntimeException('Cached configuration requires reconciliation');
+        $config=$app->make('config');
+        $config->set(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
+        $connections=$config->get('database.connections',[]);
+        if(($connections[$config->get('database.default')]['driver']??null)!=='mysql')throw new \RuntimeException('Expected MySQL');
+        $attr=class_exists(\Pdo\Mysql::class)?\Pdo\Mysql::ATTR_INIT_COMMAND:constant('PDO::MYSQL_ATTR_INIT_COMMAND');
+        $guard=function(array $connection)use($attr):array{
+            $options=$connection['options']??[];
+            if(!is_array($options)||isset($options[$attr])&&$options[$attr]!=='SET SESSION TRANSACTION READ ONLY')
+                throw new \RuntimeException('Unexpected PDO initialization option');
+            $connection['options']=array_replace($options,[$attr=>'SET SESSION TRANSACTION READ ONLY']);
+            return $connection;
+        };
+        foreach($connections as $name=>$connection){
+            if(($connection['driver']??null)!=='mysql')continue;
+            $connection=$guard($connection);
+            foreach(['read','write'] as $side)
+                if(isset($connection[$side])&&is_array($connection[$side])&&array_key_exists('options',$connection[$side]))
+                    $connection[$side]=$guard($connection[$side]);
+            $config->set('database.connections.'.$name,$connection);
+        }
+    });
+    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\RegisterProviders::class,function(){
+        \Illuminate\Support\Facades\Http::fake([]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+    });
     $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     if(!$app->environment('production')||$app->configurationIsCached())exit(40);
     config(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
@@ -98,8 +127,20 @@ def main():
     expected.update(extra)
     before=fingerprints()
     try:
-        proc=subprocess.run(["runuser","-u","bambodia-invoice","--","env","-i","PATH=/usr/bin:/bin","HOME=/var/tmp",
-             PHP,"-d","display_errors=0","-d","log_errors=0","-r",PHP_CHECK],cwd=S,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+        # Bind the application directory read-only in a private mount namespace.
+        # No mount or permission change is propagated to the live host namespace.
+        launcher='''set -Eeuo pipefail
+mount --bind "$1" "$1"
+mount -o remount,bind,ro "$1"
+case ",$(findmnt -n -o OPTIONS --target "$1")," in
+    *,ro,*) ;;
+    *) exit 60 ;;
+esac
+cd "$1"
+exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2" -d display_errors=0 -d log_errors=0 -r "$3"
+'''
+        proc=subprocess.run(["unshare","--mount","--propagation","private","--","/bin/bash","-c",launcher,
+             "phase7g2",str(S),PHP,PHP_CHECK],cwd="/",stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
     except (OSError,subprocess.TimeoutExpired):raise SystemExit("STOP=LOCAL_READ_ONLY_PROBE_FAILED") from None
     need(proc.returncode==0,"LOCAL_READ_ONLY_PROBE_RC_"+str(proc.returncode))
     try:out=json.loads(proc.stdout)
@@ -139,6 +180,7 @@ def main():
     print("ORDERED_REGISTRY_SHA256="+report["ordered_registry_sha256"])
     print("REPORT="+path)
     print("REPORT_SHA256="+sha(raw(pathlib.Path(path))))
+    print("PRIVATE_READ_ONLY_MOUNT=PASS; MYSQL_READ_ONLY_SESSIONS=PASS")
     print("LOCAL_DISCOVERY=PASS; AUTHENTICATED_HTTP=NOT_EXECUTED")
     print("NO_TOKEN_READ_OR_HTTP_REQUEST; NO_DEPLOYMENT_OR_ACTIVATION")
 if __name__=="__main__":
