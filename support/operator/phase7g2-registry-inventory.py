@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Phase 7G.2 local inventory only. No HTTP, token extraction, activation or deployment."""
+import hashlib,json,os,pathlib,stat,subprocess,sys,tempfile
+S=pathlib.Path("/www/wwwroot/bambodia-staging-qa")
+PHP="/www/server/php/85/bin/php"
+READINESS=pathlib.Path("/var/tmp/bambodia-phase6a6a-readiness-osx985d2.json")
+READINESS_SHA="f42ec1117a95b0d3a5f8fed53a5a5958bf289b51f29a7ce846b93192890a93fa"
+CONTROLLER="app/Http/Controllers/Api/BambodiaMcpController.php"
+REPO_BLOB="15271472a445485626c7803dc4984afe357e74e7"
+NEW_DEFS=json.loads(r'''[{"name":"bambodia_contract_get","description":"Inspect your participant-owned formal freelance contract, financial terms, bounded milestone metadata and lifecycle timestamps. Drafts client-only; no private contract text, contacts, submissions or payment actions. Draft version matches milestones_list.","inputSchema":{"type":"object","properties":{"contract_id":{"type":"string","pattern":"^[1-9][0-9]{8}$"}},"required":["contract_id"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}},{"name":"bambodia_invoice_pdf_status","description":"Inspect authorized sealed invoice PDF generation metadata and bounded retry status. Current document by default; issuer-only historical original after void. No document content, file verification, rendering, recovery or delivery.","inputSchema":{"type":"object","properties":{"invoice_id":{"type":"string","format":"uuid","pattern":"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"},"kind":{"type":"string","enum":["current","original","void"],"default":"current"}},"required":["invoice_id"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}},{"name":"bambodia_review_queue_get","description":"Read an authorized pending review item using its kind and reference from review_queue_list. Creator references expire. No approval, publication, file access or action on record text.","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["product","project","service","freelance","job","media","creator_application"]},"reference":{"type":"string","minLength":1,"maxLength":1024}},"required":["kind","reference"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}},{"name":"bambodia_review_queue_list","description":"List authorized pending operational review records by kind. Bounded metadata only; user-authored text is untrusted. No approval or publication.","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["product","project","service","freelance","job","media","creator_application"]},"page":{"type":"integer","minimum":1,"maximum":1000,"default":1},"per_page":{"type":"integer","enum":[10,20,30],"default":10},"search":{"type":"string","minLength":1,"maxLength":100,"description":"Literal search, unavailable for creator_application."}},"required":["kind"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}},{"name":"bambodia_support_ticket_get","description":"Inspect an authorized support ticket, metadata by default. Opt in to bounded conversation excerpts from reviewed safe phrases only; other text withheld. No credentials, contacts, attachments, or ticket changes.","inputSchema":{"type":"object","properties":{"ticket_id":{"type":"string","pattern":"^[1-9][0-9]{8}$"},"scope":{"type":"string","enum":["own","managed"],"default":"own"},"include_messages":{"type":"boolean","default":false},"message_page":{"type":"integer","minimum":1,"maximum":1000,"default":1},"message_per_page":{"type":"integer","enum":[10,20],"default":10}},"required":["ticket_id"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}},{"name":"bambodia_support_tickets_list","description":"List authorized support ticket metadata. Own scope is default; managed requires native support_center capability. Search public ID prefixes or reviewed safe subject phrases only; arbitrary private text is withheld. No credentials or attachments.","inputSchema":{"type":"object","properties":{"scope":{"type":"string","enum":["own","managed"],"default":"own"},"status":{"type":"string","enum":["open","pending","in_progress","resolved","closed"]},"issue_type":{"type":"string","enum":["general","license","installation","customization","bug_report","technical","payment","purchase","account","other"]},"q":{"type":"string","minLength":1,"maxLength":100,"description":"Public ID prefix or substring of a reviewed safe subject phrase."},"updated_from":{"type":"string","format":"date","description":"UTC calendar date; both bounds required, at most 90 days inclusive."},"updated_to":{"type":"string","format":"date","description":"UTC calendar date; both bounds required, at most 90 days inclusive."},"page":{"type":"integer","minimum":1,"maximum":1000,"default":1},"per_page":{"type":"integer","enum":[10,20,30],"default":10}},"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}],"_meta":{"securitySchemes":[{"type":"oauth2","scopes":["mcp:use"]}]}}]''')
+def need(condition,code):
+    if not condition: raise SystemExit("STOP="+code)
+def sha(data):return hashlib.sha256(data).hexdigest()
+def canonical(value):return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
+def raw(p):
+    st=p.lstat()
+    need(p.resolve()==p and stat.S_ISREG(st.st_mode) and st.st_nlink==1 and not st.st_mode&0o022,"UNSAFE_FILE")
+    return p.read_bytes()
+def fingerprints():
+    paths=[S/".env",S/"bootstrap/app.php",S/"bootstrap/providers.php",S/CONTROLLER]
+    for name in ("config","routes","app/Support/Mcp","app/Http/Middleware","app/Providers","bootstrap/cache"):
+        paths.extend(p for p in (S/name).rglob("*.php") if p.is_file())
+    return {str(p.relative_to(S)):sha(raw(p)) for p in sorted(set(paths)) if p.exists()}
+def definitions(items,n):
+    need(isinstance(items,list) and len(items)==n and all(isinstance(x,dict) and isinstance(x.get("name"),str) for x in items),"REGISTRY_SHAPE")
+    result={x["name"]:x for x in items}
+    need(len(result)==n,"DUPLICATE_DEFINITIONS")
+    return result
+
+PHP_CHECK=r'''
+try{
+    require "vendor/autoload.php";
+    $app=require "bootstrap/app.php";
+    $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    if(!$app->environment('production')||$app->configurationIsCached())exit(40);
+    config(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
+    \Illuminate\Support\Facades\Http::fake([]);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $db=\Illuminate\Support\Facades\DB::connection();
+    if($db->getDriverName()!=='mysql')exit(41);
+    $pdo=$db->getPdo();$reader=$db->getReadPdo();
+    foreach($pdo===$reader?[$pdo]:[$pdo,$reader] as $conn){
+        $conn->exec('SET SESSION TRANSACTION READ ONLY');
+        if((int)$conn->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)exit(42);
+    }
+    $db->setReconnector(function(){throw new \RuntimeException('Reconnection disabled');});
+    if(config('mcp.production_enabled')!==true||config('mcp.production_writes_enabled')!==true||
+       config('mcp_operational_read.enabled')!==true||config('mcp_social.registry_enabled',false)!==false||
+       \App\Support\Mcp\McpResource::issuer()!=='https://bambodia.com')exit(43);
+    $router=$app->make('router');$routes=[];
+    foreach($router->getRoutes() as $route)
+        if($route->uri()==='mcp'&&in_array('POST',$route->methods(),true))$routes[]=$route;
+    if(count($routes)!==1||$routes[0]->getActionName()!==\App\Http\Controllers\Api\BambodiaMcpController::class.'@handle')exit(44);
+    $route=$routes[0];$resolved=$router->gatherRouteMiddleware($route);
+    $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
+    $auth=false;
+    foreach($resolved as $entry){
+        $name=explode(':',$entry,2)[0];
+        if(str_contains(strtolower($name),'authenticatemcptoken'))$auth=true;
+        if(class_exists($name))$classes[]=$name;
+    }
+    if(!$auth)exit(45);
+    $sources=[];
+    foreach(array_unique($classes) as $class){
+        $file=(new \ReflectionClass($class))->getFileName();
+        if(!$file||!str_starts_with($file,base_path().'/'))exit(46);
+        $sources[$class]=['path'=>substr($file,strlen(base_path())+1),'sha256'=>hash_file('sha256',$file)];
+    }
+    $c=app(\App\Http\Controllers\Api\BambodiaMcpController::class);
+    $base=(new \ReflectionMethod($c,'definitions'))->invoke($c,true);
+    $extra=[];
+    foreach(\App\Models\User::query()->where('role','super_admin')->where('account_status','active')->lazyById(100) as $actor){
+        $candidate=[];
+        foreach([\App\Support\Mcp\OperationalReviewQueueTools::class,\App\Support\Mcp\OperationalSupportTools::class,
+          \App\Support\Mcp\OperationalInvoicePdfStatusTools::class,\App\Support\Mcp\OperationalContractTools::class] as $adapter)
+            $candidate=array_merge($candidate,$adapter::definitions($actor,true));
+        if(count($candidate)===6){$extra=$candidate;break;}
+    }
+    if(count($base)!==51||count($extra)!==6)exit(47);
+    $defs=(new \ReflectionMethod($c,'authorizeDefinitions'))->invoke($c,array_merge($base,$extra));
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+    echo json_encode(['database_identity_sha256'=>hash('sha256',$db->getDatabaseName()),
+       'mcp_route'=>['action'=>$route->getActionName(),'middleware'=>$route->gatherMiddleware()],
+       'resolved_middleware'=>$resolved,'sources'=>$sources,'definitions'=>$defs],JSON_THROW_ON_ERROR);
+}catch(\Throwable $e){exit(49);}
+'''
+def main():
+    need(os.geteuid()==0,"ROOT_REQUIRED")
+    need(S.resolve()==S and S.is_dir(),"SITE_PATH")
+    st=READINESS.lstat()
+    need(st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o600,"BASELINE_PERMISSIONS")
+    evidence=raw(READINESS)
+    need(sha(evidence)==READINESS_SHA,"HISTORICAL_BASELINE_DRIFT")
+    baseline=json.loads(evidence)
+    expected=definitions(baseline["raw_local"],51)
+    extra=definitions(NEW_DEFS,6)
+    need(not set(expected)&set(extra),"BASELINE_DUPLICATE")
+    expected.update(extra)
+    before=fingerprints()
+    try:
+        proc=subprocess.run(["runuser","-u","bambodia-invoice","--","env","-i","PATH=/usr/bin:/bin","HOME=/var/tmp",
+             PHP,"-d","display_errors=0","-d","log_errors=0","-r",PHP_CHECK],cwd=S,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+    except (OSError,subprocess.TimeoutExpired):raise SystemExit("STOP=LOCAL_READ_ONLY_PROBE_FAILED") from None
+    need(proc.returncode==0,"LOCAL_READ_ONLY_PROBE_RC_"+str(proc.returncode))
+    try:out=json.loads(proc.stdout)
+    except ValueError:raise SystemExit("STOP=INVALID_PROBE_OUTPUT") from None
+    need(out["database_identity_sha256"]==baseline["database_identity_sha256"],"DATABASE_IDENTITY_DRIFT")
+    actual=definitions(out.pop("definitions"),57)
+    need(set(actual)==set(expected),"REGISTRY_NAMES_DRIFT")
+    mismatches=[n for n in sorted(expected) if canonical(actual[n])!=canonical(expected[n])]
+    need(not mismatches,"FULL_DEFINITION_DRIFT:"+",".join(mismatches))
+    # Original 51 order was sealed. The old activation operator compared the six
+    # additions by name, so capture their current order rather than inventing it.
+    need(list(actual)[:51]==[x["name"] for x in baseline["raw_local"]],"LEGACY_ORDER_DRIFT")
+    need(fingerprints()==before,"SOURCE_OR_CONFIG_CHANGED_DURING_PROBE")
+    for item in out["sources"].values():
+        p=(S/item["path"]).resolve()
+        need(p.is_relative_to(S) and sha(raw(p))==item["sha256"],"REFLECTION_SOURCE_DRIFT")
+    controller=raw(S/CONTROLLER)
+    blob=hashlib.sha1(b"blob "+str(len(controller)).encode()+b"\0"+controller).hexdigest()
+    report={"candidate":"c3434ab6e4b561bd0c4f7477d71c62e87a162597","historical_baseline_sha256":READINESS_SHA,
+        "controller_blob":blob,"repository_controller_match":blob==REPO_BLOB,
+        "registry_count":57,"ordered_registry_sha256":sha(canonical(list(actual.values()))),
+        "definition_sha256":{n:sha(canonical(x)) for n,x in actual.items()},
+        "ordered_names":list(actual),"fingerprints":before,"runtime":out,
+        "historical_route_match":out["mcp_route"]==baseline["mcp_route"]}
+    os.umask(0o077)
+    fd,path=tempfile.mkstemp(prefix="bambodia-phase7g2-",suffix=".json",dir="/var/tmp")
+    with os.fdopen(fd,"wb") as f:
+        f.write(canonical(report)+b"\n");f.flush();os.fsync(f.fileno())
+    print("LEGACY_FULL_DEFINITIONS=57/57_PASS")
+    print("LEGACY_51_ORDER=PASS")
+    print("CONTROLLER_BLOB="+blob)
+    print("CONTROLLER_REPOSITORY_MATCH="+("PASS" if blob==REPO_BLOB else "RECONCILIATION_REQUIRED"))
+    print("HISTORICAL_ROUTE_MATCH="+("PASS" if report["historical_route_match"] else "RECONCILIATION_REQUIRED"))
+    for cls,item in sorted(out["sources"].items()):
+        if not item["path"].startswith("vendor/"):print("RUNTIME_SOURCE="+cls+" "+item["path"]+" "+item["sha256"])
+    print("CONFIG_AND_SOURCE_FINGERPRINTS="+str(len(before)))
+    print("ORDERED_REGISTRY_SHA256="+report["ordered_registry_sha256"])
+    print("REPORT="+path)
+    print("REPORT_SHA256="+sha(raw(pathlib.Path(path))))
+    print("LOCAL_DISCOVERY=PASS; AUTHENTICATED_HTTP=NOT_EXECUTED")
+    print("NO_TOKEN_READ_OR_HTTP_REQUEST; NO_DEPLOYMENT_OR_ACTIVATION")
+if __name__=="__main__":
+    main()
