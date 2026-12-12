@@ -52,6 +52,20 @@ jobs:
           php-version: '8.5'
           extensions: mbstring, dom, pdo_mysql, pdo_sqlite, fileinfo, xml, curl, zip, gd
           coverage: none
+      - name: Configure trigger creation in disposable CI MySQL only
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$APP_ENV" = testing
+          test "$MCP_SOCIAL_MYSQL_CI" = 1
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_phase7_ci
+          test -n "$FIXTURE_CONTAINER"
+          test "$(docker inspect --format '{{.Config.Image}}' "$FIXTURE_CONTAINER")" = mysql:8.0
+          docker exec -e MYSQL_PWD=fixture_root_password "$FIXTURE_CONTAINER" mysql -uroot -Nse 'SET GLOBAL log_bin_trust_function_creators = 1'
+          test "$(docker exec -e MYSQL_PWD=fixture_root_password "$FIXTURE_CONTAINER" mysql -uroot -Nse 'SELECT @@global.log_bin_trust_function_creators')" = 1
       - name: Prepare isolated database and dependencies
         run: |
           set -Eeuo pipefail
