@@ -1,0 +1,3 @@
+Phase 7H.3 focused logging parser correction
+
+Administrator output: PINNED_REVIEW_AND_HELPERS=3/3_PASS; STOP=NGINX_BLOCK_PARSE_REVIEW. Failure before focused assessment and report creation, after nginx -T and sealed config check. Earlier tokenizer splits unquoted variable braces; exact production offending directive unknown. Typed lexer handles variable expressions, quoted and escaped delimiters and quoted regex quantifiers. Redacted parse diagnostic reports reason, hashed file and line only. Preserve exact seals and all accepted evidence. No live changes, HTTP, log contents, activation, publication, migration, redeployment or merge. Logging remains REVIEW_REQUIRED.

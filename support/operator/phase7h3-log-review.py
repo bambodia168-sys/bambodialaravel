@@ -15,24 +15,63 @@ def load(path,expected):
     mod=types.ModuleType("pinned_helper");exec(compile(b,path,"exec"),mod.__dict__);return mod
 def unquote(x):
     return x[1:-1] if len(x)>=2 and x[0] in "\"'" and x[-1]==x[0] else x
+def parse_stop(file,line,reason):
+    print("NGINX_PARSE_DIAGNOSTIC=FILE_ID="+sha(file.encode())[:12]+" LINE="+str(line)+" REASON="+reason,flush=True)
+    raise SystemExit("STOP=NGINX_BLOCK_PARSE_REVIEW")
+def lex(source,file):
+    """Typed tokens preserve variable braces and quoted/escaped delimiters."""
+    i=0;line=1;n=len(source)
+    while i<n:
+        ch=source[i]
+        if ch.isspace():
+            line+=ch=="\n";i+=1;continue
+        if ch=="#":
+            j=source.find("\n",i);i=n if j<0 else j;continue
+        if ch in ";{}":
+            yield ch,ch,line;i+=1;continue
+        at=line;buf=[];quote=None
+        while i<n:
+            ch=source[i]
+            if ch=="\\":
+                if i+1>=n:parse_stop(file,line,"TRAILING_ESCAPE")
+                nxt=source[i+1];buf.extend((ch,nxt));line+=nxt=="\n";i+=2;continue
+            if quote is not None:
+                if ch==quote:quote=None
+                else:buf.append(ch);line+=ch=="\n"
+                i+=1;continue
+            if ch in "\"'" and not buf:
+                quote=ch;i+=1;continue
+            if ch=="$" and i+1<n and source[i+1]=="{":
+                m=re.match(r"\$\{[A-Za-z0-9_]+\}",source[i:])
+                if not m:parse_stop(file,line,"VARIABLE_EXPRESSION_REVIEW")
+                buf.append(m.group());i+=len(m.group());continue
+            if ch.isspace() or ch in ";{":break
+            buf.append(ch);i+=1
+        if quote is not None:parse_stop(file,line,"UNTERMINATED_QUOTE")
+        yield "word","".join(buf),at
 def parse(prep,text):
-    parts=re.split(r"(?m)^# configuration file ([^\n]+):\s*$",text)
+    parts=re.split(r"(?m)^# configuration file ([^\n]+):[ \t]*\r?$",text)
     need(len(parts)>=3 and len(parts)%2==1,"NGINX_DUMP_SECTION_FORMAT")
     files={}
     for file,source in zip(parts[1::2],parts[2::2]):
-        roots=[];stack=[roots];pending=[]
-        for tok,line in prep.nginx_tokens(source):
-            if tok=="{":
-                node={"args":[unquote(v) for v,_ in pending],"file":file,"line":pending[0][1] if pending else line,"children":[]}
+        source=source.removeprefix("\r\n").removeprefix("\n")
+        roots=[];stack=[roots];pending=[];last=1
+        for kind,tok,line in lex(source,file):
+            last=line
+            if kind=="{":
+                if not pending:parse_stop(file,line,"BLOCK_WITHOUT_DIRECTIVE")
+                node={"args":[v for v,_ in pending],"file":file,"line":pending[0][1],"children":[]}
                 stack[-1].append(node);stack.append(node["children"]);pending=[]
-            elif tok=="}":
-                need(len(stack)>1 and not pending,"NGINX_BLOCK_PARSE_REVIEW")
+            elif kind=="}":
+                if len(stack)<=1:parse_stop(file,line,"UNEXPECTED_CLOSE")
+                if pending:parse_stop(file,line,"UNTERMINATED_DIRECTIVE")
                 stack.pop()
-            elif tok==";":
-                if pending:stack[-1].append({"args":[unquote(v) for v,_ in pending],"file":file,"line":pending[0][1],"children":None})
+            elif kind==";":
+                if pending:stack[-1].append({"args":[v for v,_ in pending],"file":file,"line":pending[0][1],"children":None})
                 pending=[]
             else:pending.append((tok,line))
-        need(len(stack)==1 and not pending,"NGINX_BLOCK_PARSE_REVIEW")
+        if len(stack)!=1:parse_stop(file,last,"UNCLOSED_BLOCK")
+        if pending:parse_stop(file,pending[0][1],"TRAILING_DIRECTIVE")
         files[file]=roots
     return files
 def flatten(files,root,nodes,chain=()):
