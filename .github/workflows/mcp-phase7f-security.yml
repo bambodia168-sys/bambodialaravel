@@ -27,14 +27,14 @@ jobs:
           coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Prepare isolated dependencies
         run: |
           set -Eeuo pipefail
           composer install --prefer-dist --no-interaction --no-progress
           cp .env.example .env
           php artisan key:generate
-          npm ci
+          npm install --ignore-scripts
           npm run build
       - name: All ten MCP tools and cross-tool security
         run: |
