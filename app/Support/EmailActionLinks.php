@@ -39,6 +39,10 @@ final class EmailActionLinks
         'license.support.submitted' => 'account.licenses.index',
         'license.support.approved' => 'account.licenses.index',
         'license.support.rejected' => 'account.licenses.index',
+        'creator.application.submitted' => 'creator.apply',
+        'creator.application.review_requested' => 'dashboard.creator-applications',
+        'creator.application.approved' => 'creator',
+        'creator.application.rejected' => 'creator.apply',
     ];
 
     // Samples have no real record identifiers. Link to an existing collection,
