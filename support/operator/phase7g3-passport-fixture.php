@@ -66,7 +66,7 @@ try {
     $db->statement('CREATE TABLE oauth_access_tokens (id TEXT PRIMARY KEY, user_id INTEGER, client_id TEXT, scopes TEXT, revoked INTEGER, expires_at TEXT)');
     $db->statement('CREATE TABLE social_media_posts (id INTEGER PRIMARY KEY, created_by INTEGER, status TEXT)');
     $db->table('users')->insert(['id'=>1,'role'=>'super_admin','account_status'=>'active']);
-    $clientId='phase7g-fixture-client';$tokenId=hash('sha256','phase7g-fixture-id');
+    $clientId='b279b628-6c90-4a22-9d3f-0e71b76e55a1';$tokenId=hash('sha256','phase7g-fixture-id');
     $db->table('oauth_clients')->insert(['id'=>$clientId,'name'=>'Fixture','provider'=>'users','revoked'=>0,'grant_types'=>'["authorization_code"]','redirect_uris'=>'[]']);
     $db->table('oauth_access_tokens')->insert(['id'=>$tokenId,'user_id'=>1,'client_id'=>$clientId,'scopes'=>'["mcp:use","mcp.write"]','revoked'=>0,'expires_at'=>gmdate('Y-m-d H:i:s',time()+3600)]);
     $stage='EPHEMERAL_KEYS';
@@ -101,14 +101,6 @@ try {
             public function __construct(private $guard,private string $name){}
             public function guard($name=null){if($name!==$this->name)throw new RuntimeException('guard name');return $this->guard;}
         });
-        if($label==='VALID_BASELINE' && $GLOBALS['mode']==='ci-fixture'){
-            $psr=$server->validateAuthenticatedRequest((new \Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory)->createRequest($request));
-            $client=(new \Laravel\Passport\ClientRepository)->findActive($psr->getAttribute('oauth_client_id'));
-            $user=$provider->retrieveById($psr->getAttribute('oauth_user_id'));
-            $verified=$guard->user();
-            fwrite(STDERR,json_encode(['fixture_client'=>!!$client,'fixture_provider_user'=>!!$user,'fixture_guard_user'=>!!$verified,
-                'scope'=>$verified?->tokenCan('mcp:use'),'token_class'=>$verified?->token() ? get_class($verified->token()) : null],JSON_THROW_ON_ERROR)."\n");
-        }
         $called=false;
         $response=$middleware->handle($request,function($r)use(&$called,$write,$next,$need){
             $called=true;
@@ -136,7 +128,7 @@ try {
     $case('WRONG_ISSUER',$token(['iss'=>'https://fixture.invalid']),401);
     $case('WRONG_RESOURCE',$token(['aud'=>[$clientId,'https://fixture.invalid/mcp']]),401);
     $case('MISSING_RESOURCE_AUDIENCE',$token(['aud'=>[$clientId]]),401);
-    $case('WRONG_CLIENT',$token(['aud'=>['unknown-fixture-client','https://bambodia.com/mcp']]),401);
+    $case('WRONG_CLIENT',$token(['aud'=>['b279b628-6c90-4a22-9d3f-0e71b76e55a2','https://bambodia.com/mcp']]),401);
     $case('UNKNOWN_TOKEN_ID',$token(['jti'=>hash('sha256','unknown-fixture')]),401);
     $db->table('oauth_access_tokens')->where('id',$tokenId)->update(['revoked'=>1]);
     $case('REVOKED_TOKEN',$token(),401);
