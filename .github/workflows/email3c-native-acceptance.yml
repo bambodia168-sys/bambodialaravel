@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   native-overlay:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
       APP_ENV: testing
@@ -37,6 +37,46 @@ jobs:
           php-version: '8.4'
           extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
           coverage: none
+      - name: Provision exact renderer runtime in disposable CI runner
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-cairo python3-gi python3-gi-cairo gir1.2-pango-1.0 python3-pikepdf fonts-noto-core fonts-noto-cjk fontconfig
+          /usr/bin/python3 -I - <<'PY'
+          import cairo, gi, pikepdf
+          gi.require_version("Pango", "1.0")
+          gi.require_version("PangoCairo", "1.0")
+          from gi.repository import Pango, PangoCairo
+          actual = (Pango.version_string(), cairo.cairo_version_string(), cairo.version, gi.__version__, pikepdf.__version__)
+          print("RENDERER_RUNTIME=" + "|".join(actual))
+          assert actual == ("1.52.1", "1.18.0", "1.25.1", "3.48.2", "8.7.1"), "Native renderer version gate"
+          PY
+          sudo /usr/bin/python3 -I - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          root = Path('/opt/bambodia-invoice-pdf-v2')
+          assert not root.exists(), "Expected clean disposable CI runner"
+          root.mkdir(mode=0o755)
+          fonts = root / 'fonts'
+          fonts.mkdir(mode=0o755)
+          manifest = {}
+          for name in ('NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'NotoSansKhmer-Regular.ttf', 'NotoSansThai-Regular.ttf', 'NotoSansCJK-Regular.ttc'):
+              matches = list(Path('/usr/share/fonts').rglob(name))
+              assert len(matches) == 1, (name, matches)
+              target = fonts / name
+              shutil.copyfile(matches[0], target)
+              target.chmod(0o644)
+              manifest[name] = hashlib.sha256(target.read_bytes()).hexdigest()
+          (root / 'manifest.json').write_text(json.dumps(manifest, sort_keys=True))
+          (root / 'fonts.conf').write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><dir>/opt/bambodia-invoice-pdf-v2/fonts</dir><cachedir>/tmp/bambodia-email3c-fontcache</cachedir></fontconfig>')
+          for file in (root / 'manifest.json', root / 'fonts.conf'):
+              file.chmod(0o644)
+          for file in [root, fonts, *fonts.iterdir(), root / 'manifest.json', root / 'fonts.conf']:
+              assert file.stat().st_uid == 0 and not file.is_symlink() and not file.stat().st_mode & 0o022
+          print("QA_FONT_MANIFEST=" + json.dumps(manifest, sort_keys=True))
+          PY
+          echo NATIVE_RENDERER_PREREQUISITES=PASS
       - name: Verify and stage exact isolated native overlay
         shell: bash
         run: |
