@@ -12,6 +12,7 @@ class AuditEvent extends Model
 
     public const EVENTS = [
         'auth.login.success',
+        'auth.password.reset.completed',
         'auth.passkey.registered',
         'auth.passkey.removed',
         'auth.social.connected',
@@ -270,7 +271,7 @@ class AuditEvent extends Model
         return $this->belongsTo(User::class, 'actor_id');
     }
 
-    public static function record(string $event, ?User $actor = null, ?Request $request = null): void
+    public static function record(string $event, ?User $actor = null, ?Request $request = null): self
     {
         if (! in_array($event, self::EVENTS, true)) {
             throw new \InvalidArgumentException('Unrecognized audit event type.');
@@ -282,7 +283,7 @@ class AuditEvent extends Model
         $ip = $request->ip();
         $fingerprint = $ip ? substr(hash_hmac('sha256', $ip.'|'.now()->toDateString(), config('app.key')), 0, 16) : null;
 
-        self::query()->create([
+        return self::query()->create([
             'actor_id' => $actor?->getKey(),
             'event' => $event,
             'ip_fingerprint' => $fingerprint,
