@@ -5,7 +5,8 @@ $allowedMigrations=json_decode(getenv('PHASE7H_MIGRATIONS'),true,512,JSON_THROW_
 if(!in_array($mode,['pre','post','migration'],true)||count($allowedMigrations)!==3)exit(70);
 try{
     $stage='AUTOLOAD';
-    require "vendor/autoload.php";
+    $loader=require "vendor/autoload.php";
+    if($loader->isClassMapAuthoritative()||!isset($loader->getPrefixesPsr4()['App\\']))exit(81);
     $stage='APPLICATION_CONSTRUCTION';
     $app=require "bootstrap/app.php";
     // Apply the read-only session option before providers boot or open PDO.
@@ -15,7 +16,6 @@ try{
         if($app->configurationIsCached())throw new \RuntimeException('Cached configuration requires reconciliation');
         $config=$app->make('config');
         $config->set(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
-        if($writing)return;
         $connections=$config->get('database.connections',[]);
         if(($connections[$config->get('database.default')]['driver']??null)!=='mysql')throw new \RuntimeException('Expected MySQL');
         $attr=class_exists(\Pdo\Mysql::class)?\Pdo\Mysql::ATTR_INIT_COMMAND:constant('PDO::MYSQL_ATTR_INIT_COMMAND');
@@ -56,8 +56,8 @@ try{
     $stage='MYSQL_READ_ONLY_SESSION';
     $pdo=$db->getPdo();$reader=$db->getReadPdo();
     foreach($pdo===$reader?[$pdo]:[$pdo,$reader] as $conn){
-        if(!$writing)$conn->exec('SET SESSION TRANSACTION READ ONLY');
-        if((int)$conn->query('SELECT @@session.transaction_read_only')->fetchColumn()!==($writing?0:1))exit(42);
+        $conn->exec('SET SESSION TRANSACTION READ ONLY');
+        if((int)$conn->query('SELECT @@session.transaction_read_only')->fetchColumn()!==1)exit(42);
     }
     $db->setReconnector(function(){throw new \RuntimeException('Reconnection disabled');});
     $stage='MCP_CONFIGURATION';
@@ -84,7 +84,11 @@ try{
         $migrator=app('migrator');
         if(!$migrator->repositoryExists())exit(74);
         // Only this exact file; never run a broad artisan migrate.
+        if($pdo!==$reader)exit(80); // No replica/connection ambiguity during schema writes.
+        $pdo->exec('SET SESSION TRANSACTION READ WRITE');
+        if((int)$pdo->query('SELECT @@session.transaction_read_only')->fetchColumn()!==0)exit(80);
         $migrator->run([$full],['step'=>true]);
+        $pdo->exec('SET SESSION TRANSACTION READ ONLY');
         if(!$schema->hasTable($table)||$db->table('migrations')->where('migration',$migration)->count()!==1||$db->table($table)->count()!==0)exit(75);
         if($httpAttempts!==0||\Illuminate\Support\Facades\Http::recorded()->isNotEmpty())exit(48);
         echo json_encode(['migration'=>$migration,'table'=>$table,'empty'=>true],JSON_THROW_ON_ERROR);
@@ -198,7 +202,7 @@ try{
         else $nativeRoutes[$n]=$item;
     }
     if($mode==='post'){
-        if(count($approvalRoutes)!==3)exit(77);
+        if(count($approvalRoutes)!==3||!class_exists(\App\Http\Controllers\Dashboard\McpSocialApprovalController::class))exit(77);
         foreach(\App\Support\Mcp\SocialMediaToolContracts::definitions() as $definition){
             $out=$rpc('tools/call',['name'=>$definition['name'],'arguments'=>[]]);
             if(($out['isError']??false)!==true||!str_contains($out['content'][0]['text']??'','Social media tool is unavailable or not authorized'))exit(78);
