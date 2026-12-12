@@ -6,7 +6,7 @@ PHP="/www/server/php/85/bin/php"
 REPORT=pathlib.Path("/var/tmp/bambodia-phase7g2-6nink7jh.json")
 REPORT_SHA="a6ab8b8946f0d2df83a36bd8be42629e7b9c6377cb980d377e9c587b17cf87df"
 CANDIDATE="6ab1d308888f7a58aa65ac1bb7c72cc4d4e94e72"
-HARNESS_COMMIT="54b531925f85aef2f4907f67211b13f14d7997bf"
+HARNESS_COMMIT="d54ade3490a8b88bab11f6350230b6c6d145775e"
 FILES={
 "app/Http/Controllers/Api/BambodiaMcpController.php":"ecd01b74613b0e45f3a78493ab6d946f81d3f240",
 "app/Support/Mcp/SocialMediaRegistry.php":"d09caadfaadf33471dfc604a7fb2c1eeb6197d62",
@@ -65,7 +65,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bambodia-phase7g3-fixture-",dir="/var/tmp") as directory:
         root=pathlib.Path(directory);root.chmod(0o755)
         for rel,h in FILES.items():write_fixture(root,rel,fetch(rel,CANDIDATE,h))
-        write_fixture(root,"fixture.php",fetch("support/operator/phase7g3-passport-fixture.php",HARNESS_COMMIT,"08ca0304fda72097712ba78ad2e6a8d45aa8517e"))
+        write_fixture(root,"fixture.php",fetch("support/operator/phase7g3-passport-fixture.php",HARNESS_COMMIT,"4df31f1047b1a404b198f76e5b389aa4f42a0665"))
         print("PINNED_CANDIDATE_FILES=8/8_PASS",flush=True)
         launcher='''set -Eeuo pipefail
 mount --bind "$1" "$1"
