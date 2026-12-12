@@ -18,9 +18,57 @@ def unquote(x):
 def parse_stop(file,line,reason):
     print("NGINX_PARSE_DIAGNOSTIC=FILE_ID="+sha(file.encode())[:12]+" LINE="+str(line)+" REASON="+reason,flush=True)
     raise SystemExit("STOP=NGINX_BLOCK_PARSE_REVIEW")
+def lua_block(head):
+    return re.fullmatch(r"(?:[a-z_]+_by_lua_block|set_by_lua_block|ssl_client_hello_by_lua_block)",head or "") is not None
+def lua_end(source,start,file,line):
+    """Scan opaque Lua body, tracking tables, short strings and long brackets.
+    No execution or semantic claims. An incomplete block stops the inventory.
+    """
+    i=start;depth=1;n=len(source)
+    while i<n:
+        ch=source[i]
+        if source.startswith("--",i):
+            m=re.match(r"\[(=*)\[",source[i+2:])
+            if not m:
+                j=source.find("\n",i+2);i=n if j<0 else j;continue
+            close="]"+m.group(1)+"]"
+            j=source.find(close,i+2+len(m.group()))
+            if j<0:parse_stop(file,line,"LUA_UNTERMINATED_LONG_COMMENT")
+            end=j+len(close);line+=source.count("\n",i,end);i=end;continue
+        if ch in "\"'":
+            quote=ch;i+=1
+            while i<n and source[i]!=quote:
+                if source[i]=="\\":
+                    if i+1>=n:parse_stop(file,line,"LUA_TRAILING_ESCAPE")
+                    line+=source[i+1]=="\n";i+=2
+                else:
+                    line+=source[i]=="\n";i+=1
+            if i>=n:parse_stop(file,line,"LUA_UNTERMINATED_STRING")
+            i+=1;continue
+        if ch=="[":
+            m=re.match(r"\[(=*)\[",source[i:])
+            if m:
+                close="]"+m.group(1)+"]";j=source.find(close,i+len(m.group()))
+                if j<0:parse_stop(file,line,"LUA_UNTERMINATED_LONG_STRING")
+                end=j+len(close);line+=source.count("\n",i,end);i=end;continue
+        if ch=="{":depth+=1
+        elif ch=="}":
+            depth-=1
+            if depth==0:return i,line
+        line+=ch=="\n";i+=1
+    parse_stop(file,line,"LUA_UNCLOSED_BLOCK")
+def lua_indicators(body):
+    # These are conservative text indicators, not a Lua semantic security analysis.
+    return {"sha256":sha(body.encode()),
+            "logging_indicator":bool(re.search(r"\bngx\s*\.\s*log\b|\b(?:print|io\.write)\s*\(",body)),
+            "request_body_indicator":bool(re.search(r"\b(?:get_body_data|get_body_file|read_body|request_body)\b",body)),
+            "header_or_variable_indicator":bool(re.search(r"\b(?:get_headers|set_header|ngx\s*\.\s*var|authorization|cookie)\b",body,re.I)),
+            "external_call_indicator":bool(re.search(r"\b(?:ngx\s*\.\s*(?:socket|location)|resty\s*\.\s*http|require|dofile|loadfile)\b",body)),
+            "routing_indicator":bool(re.search(r"\bngx\s*\.\s*(?:exit|exec|redirect|location|req)\b",body)),
+            "review":"REQUIRED"}
 def lex(source,file):
     """Typed tokens preserve variable braces and quoted/escaped delimiters."""
-    i=0;line=1;n=len(source)
+    i=0;line=1;n=len(source);head=None
     while i<n:
         ch=source[i]
         if ch.isspace():
@@ -28,7 +76,13 @@ def lex(source,file):
         if ch=="#":
             j=source.find("\n",i);i=n if j<0 else j;continue
         if ch in ";{}":
-            yield ch,ch,line;i+=1;continue
+            if ch=="{" and lua_block(head):
+                yield "{","{",line
+                end,end_line=lua_end(source,i+1,file,line)
+                yield "lua",source[i+1:end],line
+                yield "}","}",end_line
+                i=end+1;line=end_line;head=None;continue
+            yield ch,ch,line;i+=1;head=None;continue
         at=line;buf=[];quote=None
         while i<n:
             ch=source[i]
@@ -48,7 +102,9 @@ def lex(source,file):
             if ch.isspace() or ch in ";{":break
             buf.append(ch);i+=1
         if quote is not None:parse_stop(file,line,"UNTERMINATED_QUOTE")
-        yield "word","".join(buf),at
+        word="".join(buf)
+        if head is None:head=word
+        yield "word",word,at
 def parse(prep,text):
     parts=re.split(r"(?m)^# configuration file ([^\n]+):[ \t]*\r?$",text)
     need(len(parts)>=3 and len(parts)%2==1,"NGINX_DUMP_SECTION_FORMAT")
@@ -69,6 +125,9 @@ def parse(prep,text):
             elif kind==";":
                 if pending:stack[-1].append({"args":[v for v,_ in pending],"file":file,"line":pending[0][1],"children":None})
                 pending=[]
+            elif kind=="lua":
+                if len(stack)<=1 or pending:parse_stop(file,line,"LUA_BLOCK_CONTEXT")
+                stack[-1].append({"args":["embedded_lua_review"],"file":file,"line":line,"children":None,"indicators":lua_indicators(tok)})
             else:pending.append((tok,line))
         if len(stack)!=1:parse_stop(file,last,"UNCLOSED_BLOCK")
         if pending:parse_stop(file,pending[0][1],"TRAILING_DIRECTIVE")
@@ -158,6 +217,10 @@ def summarize(prep,raw):
                     row["conditions"]=cond;conditions.update(cond)
                 else:row["debug"]="debug" in a[1:]
                 result.append(row)
+            elif a[0]=="embedded_lua_review":
+                result.append({**ident(child),"scope":scope,"kind":"EMBEDDED_LUA_REVIEW","indicators":child["indicators"]})
+            elif a[0].endswith("_by_lua_file") or a[0].endswith("_by_lua") or a[0] in ("lua_need_request_body","js_access","js_content","js_set"):
+                result.append({**ident(child),"scope":scope,"kind":"SCRIPT_DIRECTIVE_REVIEW"})
             elif a[0] in ("unresolved_include","rewrite","try_files","error_page","proxy_pass","fastcgi_pass","auth_request","mirror","log_subrequest"):
                 result.append({**ident(child),"scope":scope,"kind":a[0]})
             if child["children"] is not None:walk(child,scope+"/NESTED")
@@ -175,7 +238,8 @@ def summarize(prep,raw):
         outcomes.append({"condition":v,"map_source":variable(n["args"][1]) if n else "UNRESOLVED",
                          "map_location":ident(n) if n else None,
                          "synthetic_cases":{k:evaluate(maps,v,u) for k,u in CASES.items()}})
-    return {"exact_vhosts":len(servers),"directives":result,"conditions":outcomes,
+    embedded=[{**ident(n),"indicators":n["indicators"]} for n in nodes if n["args"]==["embedded_lua_review"]]
+    return {"exact_vhosts":len(servers),"directives":result,"conditions":outcomes,"embedded_lua_inventory":embedded,
             "unresolved_includes":sum(n["args"]==["unresolved_include"] for n in nodes),
             "interpretation":"STATIC_CANDIDATES_ONLY_NOT_EFFECTIVE_ROUTE_PROOF"}
 def gateway(dep,prep):
@@ -228,6 +292,8 @@ def main():
         print("NGINX_UNRESOLVED_INCLUDES="+str(out["unresolved_includes"]))
         for row in out["directives"]:print("ROUTING_LOG_DIRECTIVE="+json.dumps(row,separators=(",",":")))
         for row in out["conditions"]:print("CONDITIONAL_MAP="+json.dumps(row,separators=(",",":")))
+        print("EMBEDDED_LUA_BLOCKS="+str(len(out["embedded_lua_inventory"])))
+        for row in out["embedded_lua_inventory"]:print("EMBEDDED_LUA_INDICATORS="+json.dumps(row,separators=(",",":")))
         print("GATEWAY_REVIEW="+json.dumps(gw,separators=(",",":")))
         print("LOGGING_PROTECTION=REVIEW_REQUIRED")
         print("REVIEW="+str(directory));print("REVIEW_SHA256="+sha(b))

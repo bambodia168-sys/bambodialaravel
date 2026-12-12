@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - ops/mcp-phase7h3-activation-preparation-20261212
+    paths: ['support/operator/phase7h3-prepare.py','support/operator/tests/phase7h3-prepare-test.py','.github/workflows/mcp-phase7h3-prepare.yml']
 permissions:
   contents: read
 jobs:

@@ -69,3 +69,54 @@ for source,reason in [("http {\n","UNCLOSED_BLOCK"),("}\n","UNEXPECTED_CLOSE"),(
     else:raise AssertionError("malformed source accepted")
     assert "REASON="+reason in out.getvalue() and "secret-placeholder" not in out.getvalue() and "/private/" not in out.getvalue()
 print("NGINX_PARSE_DIAGNOSTIC_REDACTION=4/4_PASS")
+
+# Reproduce the production failure: an embedded Lua block nested in a rewrite if,
+# with statements lacking semicolons, nested tables, strings and comments.
+fixture3=r"""# configuration file /etc/nginx/nginx.conf:
+http {
+  server {
+    server_name bambodia.com;
+    if ($request_uri ~ /mcp) {
+      set_by_lua_block $decision {
+        local table = { x = {1, 2}, y = "}" }
+        local literal = [==[ } { " secret-placeholder ]==]
+        -- } { end
+        --[=[ { } arbitrary comment ]=]
+        local escaped = 'it\'s {ok}'
+        if table then
+          ngx.log(ngx.WARN, "secret-placeholder")
+          return ngx.var.request_uri
+        end
+        return "0"
+      }
+    }
+    location / { try_files $uri /index.php; }
+    access_log /private/safe.log safe;
+    access_by_lua_file /private/handler.lua;
+  }
+}
+"""
+r=m.summarize(p,fixture3)
+assert r["exact_vhosts"]==1
+assert len(r["embedded_lua_inventory"])==1
+ind=r["embedded_lua_inventory"][0]["indicators"]
+assert ind["logging_indicator"] and ind["header_or_variable_indicator"] and ind["review"]=="REQUIRED"
+assert any(x["kind"]=="EMBEDDED_LUA_REVIEW" for x in r["directives"])
+assert any(x["kind"]=="SCRIPT_DIRECTIVE_REVIEW" for x in r["directives"])
+assert any(x["kind"]=="access_log" for x in r["directives"])
+assert "secret-placeholder" not in json.dumps(r) and "/private/" not in json.dumps(r)
+assert r["interpretation"]=="STATIC_CANDIDATES_ONLY_NOT_EFFECTIVE_ROUTE_PROOF"
+print("NGINX_EMBEDDED_LUA_BLOCK_AND_REVIEW=PASS")
+for body,reason in [
+    ('local x = "secret-placeholder','LUA_UNTERMINATED_STRING'),
+    ('local x = [=[secret-placeholder','LUA_UNTERMINATED_LONG_STRING'),
+    ('--[=[secret-placeholder','LUA_UNTERMINATED_LONG_COMMENT'),
+    ('local x = {1,2}','LUA_UNCLOSED_BLOCK')]:
+    out=io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            m.parse(p,"# configuration file /private/example.conf:\naccess_by_lua_block {\n"+body)
+    except SystemExit as e:assert str(e)=="STOP=NGINX_BLOCK_PARSE_REVIEW"
+    else:raise AssertionError("malformed Lua block accepted")
+    assert "REASON="+reason in out.getvalue() and "secret-placeholder" not in out.getvalue() and "/private/" not in out.getvalue()
+print("NGINX_LUA_FAIL_CLOSED_REDACTION=4/4_PASS")
