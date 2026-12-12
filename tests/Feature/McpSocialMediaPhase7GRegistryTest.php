@@ -83,7 +83,11 @@ final class McpSocialMediaPhase7GRegistryTest extends TestCase
     public function test_exact_legacy_57_definitions_and_additive_67_order_and_scope_metadata(): void {
         $a=$this->phase7gActor();$grant=$this->phase7gGrant();
         foreach(['registry','read','draft','preview','approval','schedule','change'] as $flag)$this->assertFalse(config('mcp_social.'.$flag.'_enabled'));
-        $legacy=$this->phase7gRpc($a,$grant,'tools/list',[],true)['tools'];
+        $oldController=app(LegacyBambodiaMcpController::class);
+        $this->assertCount(51,(new \ReflectionMethod($oldController,'definitions'))->invoke($oldController,true));
+        $legacyResult=$this->phase7gRpc($a,$grant,'tools/list',[],true);
+        $this->assertArrayHasKey('tools',$legacyResult,json_encode($legacyResult));
+        $legacy=$legacyResult['tools'];
         $this->assertCount(57,$legacy);
         $this->assertCount(57,array_unique(array_column($legacy,'name')));
         $this->assertSame($legacy,$this->phase7gRpc($a,$grant,'tools/list')['tools']);
