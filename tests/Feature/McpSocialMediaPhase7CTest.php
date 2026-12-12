@@ -82,4 +82,47 @@ final class McpSocialMediaPhase7CTest extends TestCase
         $this->assertFalse($r['scheduled']);$this->assertDatabaseCount('social_media_publications',0);
         $this->assertSame('draft',SocialMediaPost::findOrFail($items[0]['post_id'])->status);Http::assertNothingSent();
     }
+
+
+    public function test_exact_timezone_and_destination_expiry_boundaries(): void {
+        $this->enable();$a=$this->actor();$page=$this->page($a);$item=$this->item($a,$page);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-12T00:00:00Z'));
+        $item['scheduled_at']='2026-12-22T09:00';
+        $s=new SocialMediaSchedulePreview();
+        $p=$s->preview(['items'=>[$item]],$a,true);
+        $this->assertSame('2026-12-22T02:00:00+00:00',$p['items'][0]['scheduled_at_utc']);
+        $page->update(['expires_at'=>\Illuminate\Support\Carbon::parse('2026-12-22T02:00:00Z')]);
+        $this->denied(fn()=>$s->preview(['items'=>[$item]],$a,true));
+        $page->update(['expires_at'=>now()->addDays(60),'disconnected_at'=>now()]);
+        $this->denied(fn()=>$s->preview(['items'=>[$item]],$a,true));
+        $page->update(['disconnected_at'=>null]);
+        $other=$this->actor();
+        $member=SocialMediaPage::create(['connected_by'=>$other->id,'provider'=>'linkedin_member','provider_page_id'=>'other-profile',
+            'name'=>'Other profile','access_token'=>'fixture','verified_at'=>now(),'expires_at'=>now()->addDays(60)]);
+        $post=SocialMediaPost::findOrFail($item['post_id']);
+        $post->update(['page_ids'=>[$member->id]]);
+        $this->denied(fn()=>$s->preview(['items'=>[$item]],$a,true));
+        $post->update(['page_ids'=>[$page->id]]);
+        foreach(['2026-12-12T07:00','2027-04-01T09:00','2026-12-32T09:00'] as $invalid){
+            try{$s->preview(['items'=>[array_replace($item,['scheduled_at'=>$invalid])]],$a,true);$this->fail('Expected date rejection');}
+            catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(422,$e->getStatusCode());}
+        }
+        $this->assertDatabaseCount('social_media_publications',0);
+        $this->assertDatabaseCount('mcp_social_schedule_approvals',0);Http::assertNothingSent();
+        $this->travelBack();
+    }
+
+    public function test_approval_expiry_is_ten_minutes_and_changed_schedule_rejected(): void {
+        $this->enable();$a=$this->actor();$items=[$this->item($a,$this->page($a))];
+        $this->travelTo(now()->startOfSecond());
+        $preview=app(SocialMediaSchedulePreview::class)->preview(['items'=>$items],$a,true);
+        $s=new SocialMediaScheduleApproval();
+        $changed=$items;$changed[0]['scheduled_at']=now('Asia/Phnom_Penh')->addDays(2)->format('Y-m-d\TH:i');
+        $this->denied(fn()=>$s->issue($this->approvalRequest($a,$changed,$preview['preview_digest'])));
+        $r=$s->issue($this->approvalRequest($a,$items,$preview['preview_digest']));
+        $this->assertSame(now()->addMinutes(10)->toIso8601String(),$r['expires_at']);
+        $this->assertSame(now()->addMinutes(10)->format('Y-m-d H:i:s'),(string)DB::table('mcp_social_schedule_approvals')->value('expires_at'));
+        $this->assertDatabaseCount('social_media_publications',0);Http::assertNothingSent();
+        $this->travelBack();
+    }
 }
