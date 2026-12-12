@@ -46,3 +46,18 @@ for bad in (fixture.replace("$http_referer $bambodia_smm_callback_referrer","$ht
 assert m.nginx_decode(r'\?')==r'\?'
 assert m.nginx_decode(r'\\')=="\\"
 print("OFFLINE_MAP_FAIL_CLOSED=PASS")
+
+# Exercise the exact gateway fingerprint helper on Python 3.10.
+import tempfile,hashlib,os,sys
+with tempfile.TemporaryDirectory() as td:
+    path=pathlib.Path(td)/"fixture.bin"
+    for payload in (b"",b"gateway-fixture",bytes(range(256))*8193):
+        path.write_bytes(payload)
+        assert m.stream_sha256(path)==hashlib.sha256(payload).hexdigest()
+    link=pathlib.Path(td)/"exe-link"
+    link.symlink_to(path)
+    assert m.stream_sha256(link)==hashlib.sha256(payload).hexdigest()
+assert m.stream_sha256(pathlib.Path("/proc/self/exe"))==hashlib.sha256(pathlib.Path("/proc/self/exe").read_bytes()).hexdigest()
+assert sys.version_info[:2]>=(3,10)
+print("STREAMING_SHA256_AND_PROC_EXECUTABLE=5/5_PASS")
+print("PYTHON_COMPATIBILITY="+str(sys.version_info.major)+"."+str(sys.version_info.minor))

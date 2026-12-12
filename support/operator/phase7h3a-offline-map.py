@@ -64,6 +64,13 @@ try {
 def need(ok,code):
     if not ok:raise SystemExit("STOP="+code)
 def sha(b):return hashlib.sha256(b).hexdigest()
+def stream_sha256(path):
+    # Compatible with Python 3.10; hash the opened executable, not its link text.
+    digest=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 def blob(b):return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()
 def load(path,expected):
     import types
@@ -146,7 +153,7 @@ def main():
         name=pathlib.Path(os.readlink(exe)).name.lower()
         allowed={"nginx","caddy","haproxy","unitd","frankenphp","bambodia-http-gateway","bambodia-gateway","apache2","httpd"}
         kind=name if name in allowed else "OTHER_BINARY"
-        with exe.open("rb") as f:exe_sha=hashlib.file_digest(f,"sha256").hexdigest()
+        exe_sha=stream_sha256(exe)
         cmd= (proc/"cmdline").read_bytes();need(sha(cmd)==prior["gateway"]["cmdline_sha256"],"GATEWAY_CMDLINE_DRIFT")
         again,_=dep.run([nginx,"-T"],"NGINX_MAP_RECHECK")
         need(again==data and dep.read(dep.SITE/".env")[0]==env and int(dep.prop(gateway,"MainPID"))==pid,"CONCURRENT_DRIFT")
