@@ -188,9 +188,14 @@ try{
         $request->attributes->set('bambodia_api_token',new \App\Support\Mcp\McpAccessGrant(true));
         $response=$c->handle($request);
         if($response->getStatusCode()!==200||!$response->headers->hasCacheControlDirective('no-store'))exit(76);
-        return json_decode($response->getContent(),true,512,JSON_THROW_ON_ERROR)['result']??null;
+        // BEGIN_RPC_WIRE_DECODER
+        // Preserve JSON object/array distinctions, including empty inputSchema.properties.
+        // Associative decoding silently transforms {} into [].
+        $decoded=json_decode($response->getContent(),false,512,JSON_THROW_ON_ERROR);
+        return $decoded->result??null;
+        // END_RPC_WIRE_DECODER
     };
-    $listed=$rpc('tools/list')['tools']??null;
+    $listed=$rpc('tools/list')->tools??null;
     if(!is_array($listed)||count($listed)!==57)exit(76);
     $stage='SOCIAL_ROUTE_CHECK';
     $nativeRoutes=[];$approvalRoutes=[];
@@ -205,7 +210,7 @@ try{
         if(count($approvalRoutes)!==3||!class_exists(\App\Http\Controllers\Dashboard\McpSocialApprovalController::class))exit(77);
         foreach(\App\Support\Mcp\SocialMediaToolContracts::definitions() as $definition){
             $out=$rpc('tools/call',['name'=>$definition['name'],'arguments'=>[]]);
-            if(($out['isError']??false)!==true||!str_contains($out['content'][0]['text']??'','Social media tool is unavailable or not authorized'))exit(78);
+            if(($out->isError??false)!==true||!str_contains($out->content[0]->text??'','Social media tool is unavailable or not authorized'))exit(78);
         }
     }elseif(count($approvalRoutes)!==0)exit(77);
     $stage='DATABASE_SCHEMA_AND_GRANTS';
