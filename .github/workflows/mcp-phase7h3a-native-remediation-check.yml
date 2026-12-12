@@ -1,0 +1,22 @@
+name: MCP Phase 7H.3A native remediation validation
+on:
+  push:
+    branches: [ops/mcp-phase7h3a-read-activation-20261212]
+    paths: ['support/operator/phase7h3a-native-remediation-check.py','support/operator/tests/phase7h3a-native-remediation-check-test.py','.github/workflows/mcp-phase7h3a-native-remediation-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: |
+          set -Eeuo pipefail
+          python3 -m py_compile support/operator/phase7h3a-native-remediation-check.py
+          python3 -I support/operator/tests/phase7h3a-native-remediation-check-test.py
