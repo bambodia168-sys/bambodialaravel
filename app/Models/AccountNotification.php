@@ -91,7 +91,7 @@ class AccountNotification extends Model
             && !str_contains($path, chr(92)) && !preg_match('/[\x00-\x1f\x7f]/', $path);
     }
 
-    public static function deliver(int $userId, string $event, string $title, string $message, string $path, ?string $emailTemplate = null): void
+    public static function deliver(int $userId, string $event, string $title, string $message, string $path, ?string $emailTemplate = null, array $emailContext = []): void
     {
         if (! in_array($event,self::EVENTS,true)
             || mb_strlen($title)>180 || mb_strlen($message)>500
@@ -105,6 +105,6 @@ class AccountNotification extends Model
         ]);
         EmailOutbox::queue($emailTemplate ?? $event, $userId, 'notification-'.$notification->id, [
             'title' => $title, 'message' => $message,
-        ], $path);
+        ] + ($emailTemplate === null ? [] : array_intersect_key($emailContext, ['source_id' => true])), $path);
     }
 }

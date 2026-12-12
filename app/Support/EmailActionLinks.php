@@ -61,6 +61,11 @@ final class EmailActionLinks
         'job.reviewed' => ['jobs', 'Browse jobs'],
         'job.proposal.received' => ['jobs.mine', 'View my jobs'],
         'job.proposal.decision' => ['jobs.applied', 'View proposals'],
+        'job.proposal.submitted' => ['jobs.applied', 'View proposals'],
+        'job.proposal.shortlisted' => ['jobs.applied', 'View proposals'],
+        'job.proposal.declined' => ['jobs.applied', 'View proposals'],
+        'inquiry.customer_message' => ['studio.inquiries', 'View inquiries'],
+        'inquiry.freelancer_message' => ['account.inquiries', 'View inquiries'],
         'campaign.listing' => ['marketplace.search', 'Explore marketplace'],
         'campaign.announcement' => ['marketplace.search', 'Explore marketplace'],
         'license.creator.review.requested' => ['dashboard.licenses.index', 'Open License Manager'],
@@ -99,6 +104,7 @@ final class EmailActionLinks
             if ($event === 'commerce.payment.review_requested' && ! in_array($name, ['dashboard.orders.show', 'dashboard.orders.index'], true)) return null;
             if (in_array($event, OrderPaymentEmails::EVENTS, true) && $event !== 'commerce.payment.review_requested'
                 && ! in_array($name, ['account.orders.show', 'account.orders.index'], true)) return null;
+            if ($event && in_array($event, CollaborationEmails::EVENTS, true) && ! CollaborationEmails::routeAllowed($event, $name)) return null;
             if ($name === 'home' && ! in_array($event, [null, 'campaign.announcement', 'campaign.listing'], true)) return null;
             return $path;
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {

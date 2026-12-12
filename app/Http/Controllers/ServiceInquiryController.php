@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditEvent;
 use App\Models\AccountNotification;
+use App\Support\CollaborationEmails;
 use App\Models\MarketplaceListing;
 use App\Models\ServiceInquiry;
 use App\Models\ServiceInquiryMessage;
@@ -68,7 +69,7 @@ class ServiceInquiryController extends Controller
                 'currency'=>'USD',
                 'status'=>'open',
             ]);
-            ServiceInquiryMessage::query()->create([
+            $message = ServiceInquiryMessage::query()->create([
                 'service_inquiry_id'=>$inquiry->id,
                 'sender_id'=>$request->user()->id,
                 'body'=>$values['body'],
@@ -76,7 +77,7 @@ class ServiceInquiryController extends Controller
             AccountNotification::deliver(
                 (int)$inquiry->creator_id,'inquiry.received','New client inquiry',
                 'You received a private inquiry about a published listing.',
-                '/inquiries/'.$inquiry->id
+                '/inquiries/'.$inquiry->id, CollaborationEmails::select('inquiry.customer_message'), ['source_id'=>(int)$message->id]
             );
             AuditEvent::record('inquiry.submitted',$request->user(),$request);
             return $inquiry->id;
@@ -106,7 +107,7 @@ class ServiceInquiryController extends Controller
             $locked=ServiceInquiry::query()->lockForUpdate()->findOrFail($inquiry->id);
             $this->authorizeParticipant($request,$locked);
             abort_unless($locked->status==='open',409,'This inquiry is closed.');
-            ServiceInquiryMessage::query()->create([
+            $message = ServiceInquiryMessage::query()->create([
                 'service_inquiry_id'=>$locked->id,'sender_id'=>$request->user()->id,'body'=>$data['body'],
             ]);
             $locked->touch();
@@ -115,7 +116,7 @@ class ServiceInquiryController extends Controller
             AccountNotification::deliver(
                 $recipient,'inquiry.replied','New inquiry message',
                 'You have a new private message from the other participant.',
-                '/inquiries/'.$locked->id
+                '/inquiries/'.$locked->id, CollaborationEmails::select((int)$locked->client_id===(int)$request->user()->id ? 'inquiry.customer_message' : 'inquiry.freelancer_message'), ['source_id'=>(int)$message->id]
             );
             AuditEvent::record('inquiry.replied',$request->user(),$request);
         });
