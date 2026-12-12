@@ -148,4 +148,38 @@ final class McpSocialMediaPhase7ETest extends TestCase
         $this->assertDatabaseCount('mcp_social_schedule_operations',1);
         $this->assertDatabaseCount('mcp_social_schedule_approvals',2);Http::assertNothingSent();
     }
+
+
+    public function test_private_media_bytes_and_metadata_survive_changes_and_corruption_blocks_reschedule(): void {
+        $this->enable();$a=$this->actor();
+        $page=SocialMediaPage::create(['connected_by'=>$a->id,'provider'=>'facebook','provider_page_id'=>'media-fixture',
+            'name'=>'Media fixture','access_token'=>'fixture','verified_at'=>now(),'expires_at'=>now()->addDays(60)]);
+        $post=SocialMediaPost::create(['created_by'=>$a->id,'body'=>'Media caption','page_ids'=>[$page->id],'version'=>1,'status'=>'draft']);
+        $bytes=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=');
+        $path='social-media/snapshots/'.\Illuminate\Support\Str::uuid();
+        Storage::disk('local')->put($path,$bytes);
+        $media=$post->attachments()->create(['disk'=>'local','path'=>$path,'mime'=>'image/png','bytes'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),'position'=>1]);
+        $item=['post_id'=>$post->id,'version'=>1,'scheduled_at'=>$this->date(10)];
+        app(SocialMediaScheduleTools::class)->call('bambodia_social_schedule',$item+['approval_ref'=>$this->approve($a,['items'=>[$item]]),'idempotency_key'=>'media-original-schedule'],$a,true);
+        $before=$media->fresh()->getAttributes();
+        $change=$this->change($post,$this->date(15));
+        $ref=$this->approve($a,['change'=>$change]);
+        $args=['post_id'=>$post->id,'scheduled_at'=>$change['scheduled_at'],'approval_ref'=>$ref,'idempotency_key'=>'media-reschedule-001'];
+        $s=app(SocialMediaScheduleChangeTools::class);
+        Storage::disk('local')->put($path,str_repeat('x',strlen($bytes)));
+        $this->denied(fn()=>$s->call('bambodia_social_reschedule',$args,$a,true));
+        $this->assertNull(DB::table('mcp_social_schedule_approvals')->where('reference_hash',hash('sha256',$ref))->value('consumed_at'));
+        $this->assertSame($item['scheduled_at'],$post->publications()->firstOrFail()->scheduled_at->copy()->timezone('Asia/Phnom_Penh')->format('Y-m-d\TH:i'));
+        Storage::disk('local')->put($path,$bytes);
+        $this->assertSame('scheduled',$s->call('bambodia_social_reschedule',$args,$a,true)['status']);
+        $this->assertSame($before,$media->fresh()->getAttributes());
+        $this->assertSame($bytes,Storage::disk('local')->get($path));
+        $cancel=$this->change($post);
+        $this->assertSame('cancelled',$s->call('bambodia_social_cancel_schedule',['post_id'=>$post->id,'approval_ref'=>$this->approve($a,['change'=>$cancel]),'idempotency_key'=>'media-cancel-001'],$a,true)['status']);
+        $this->assertSame($before,$media->fresh()->getAttributes());
+        $this->assertSame($bytes,Storage::disk('local')->get($path));
+        $this->assertSame('Media caption',$post->fresh()->body);
+        $this->assertDatabaseCount('social_media_attachments',1);
+        Http::assertNothingSent();
+    }
 }
