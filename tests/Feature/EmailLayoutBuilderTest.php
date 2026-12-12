@@ -26,7 +26,14 @@ final class EmailLayoutBuilderTest extends TestCase
         $this->actingAs($this->user('admin'))->get($route('edit', 'header'))->assertForbidden();
         $admin = $this->user('super_admin');
         $this->actingAs($admin)->get(route('dashboard.email-templates.index'))->assertOk()
-            ->assertSee('Header Builder')->assertSee('Footer Builder');
+            ->assertSee('Header Builder')->assertSee('Footer Builder')
+            ->assertSee(route('dashboard.smtp.index'))
+            ->assertSee(route('dashboard.email-campaigns.index'))
+            ->assertSee($route('edit', 'header'))->assertSee($route('edit', 'footer'))
+            ->assertSee('email-catalog-actions')
+            ->assertDontSee('Mail transport configured')->assertDontSee('Mail transport needs setup')
+            ->assertDontSee('Global email header and footer')
+            ->assertDontSee('class="email-transport panel"', false);
         $this->get($route('edit', 'header'))->assertOk()->assertSee('Email Header Builder');
         $this->get($route('edit', 'footer'))->assertOk()->assertSee('Email Footer Builder');
         $header = ['name' => 'Bambodia Email', 'tagline' => 'Digital marketplace', 'background' => '#111f36',

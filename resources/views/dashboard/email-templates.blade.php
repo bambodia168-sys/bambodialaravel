@@ -20,18 +20,6 @@
       <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'footer') }}" title="Footer Builder" aria-label="Footer Builder"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg> Footer</a>
     </div>
   </div>
-  <div class="email-transport panel">
-    <div>
-      <strong>{{ $deliveryReady ? 'Mail transport configured' : 'Mail transport needs setup' }}</strong>
-      <p>{{ $deliveryReady ? 'Use a test email to confirm delivery to your inbox.' : 'Transactional emails wait in the queue until mail delivery is configured.' }}</p>
-    </div>
-  </div>
-  <div class="email-transport panel">
-    <div>
-      <strong>Global email header and footer</strong>
-      <p>Customize the shared branding and footer once for all email templates.</p>
-    </div>
-  </div>
   <section class="panel">
     <div class="panel-head">
       <h2>Templates <span class="count">{{ $templates->total() }}</span></h2>
