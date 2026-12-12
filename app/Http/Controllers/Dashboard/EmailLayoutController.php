@@ -86,7 +86,7 @@ final class EmailLayoutController extends Controller
             'emailLogoPreview' => $emailLogoPreview,
             'copy' => [
                 'subject' => 'Global email layout preview', 'heading' => 'Your email message',
-                'body' => "Hello Sample Customer,\n\nThis sample shows the global header and footer around an individual email template. No message is sent by this preview.",
+                'body' => "Hello Sample Customer,\n\nThis sample shows the global header and footer around an individual email template. No message is sent by this preview.\n\nBest regards,\nThe ".config('app.name')." team",
                 'button' => 'Open your account',
             ],
             'actionUrl' => rtrim(config('app.url'), '/').'/account',
@@ -129,6 +129,15 @@ final class EmailLayoutController extends Controller
                 'text' => ['nullable', 'string', 'max:600'], 'title' => ['nullable', 'string', 'max:100'],
                 'link_color' => $color, 'links' => ['sometimes', 'array', 'max:4'],
                 'links.*' => ['required', Rule::in(array_keys(EmailLayout::LINKS)), 'distinct'],
+                'navigation_labels' => ['sometimes', 'array:home,marketplace,support,policies'],
+                'navigation_labels.*' => ['nullable', 'string', 'max:40'],
+                'social_links' => ['sometimes', 'array:facebook,linkedin,youtube,telegram,instagram,x'],
+                'social_links.*' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail): void {
+                    if (! is_string($value) || ! str_starts_with($value, 'https://') || ! EmailLayout::validLink($value)) $fail('Use an HTTPS URL without credentials.');
+                }],
+                'social_names' => ['sometimes', 'boolean'],
+                'disclaimer' => ['nullable', 'string', 'max:1500'],
+                'signoff' => ['nullable', 'string', 'max:300'],
                 'custom_links' => ['sometimes', 'array', 'max:6'],
                 'custom_links.*' => ['array:label,url,icon'],
                 'custom_links.*.label' => ['nullable', 'string', 'max:40', 'required_with:custom_links.*.url'],
@@ -151,6 +160,9 @@ final class EmailLayoutController extends Controller
         $previous = EmailLayout::read()[$section];
         if ($section === 'footer') {
             $values['title'] = $values['title'] ?? '';
+            foreach (['disclaimer', 'signoff'] as $field) {
+                if (array_key_exists($field, $values)) $values[$field] = $values[$field] ?? '';
+            }
         }
         if ($section === 'header') {
             $values['accent_enabled'] = $request->boolean('accent_enabled');

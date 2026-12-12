@@ -162,6 +162,45 @@ final class EmailLayoutBuilderTest extends TestCase
             ->assertSee('Custom footer menu items')->assertDontSee('class="panel layout-notice"', false);
     }
 
+    public function test_footer_extensions_are_safe_and_standard_signoff_follows_action_in_both_formats(): void
+    {
+        Mail::fake();
+        $this->actingAs($this->user('super_admin'));
+        $save = route('dashboard.email-templates.layout.save', 'footer');
+        $footer = ['background'=>'#ffffff', 'color'=>'#475b76', 'link_color'=>'#334f77', 'align'=>'left',
+            'links'=>['support'], 'navigation_labels'=>['home'=>'Start', 'support'=>'Help desk'],
+            'social_links'=>['facebook'=>'https://example.test/social'], 'social_names'=>'0',
+            'disclaimer'=>'Private <script>notice</script>', 'signoff'=>"Best regards,\nThe Bambodia Team"];
+        $this->post($save, [...$footer, 'social_links'=>['facebook'=>'javascript:alert(1)']])->assertSessionHasErrors('social_links.facebook');
+        $this->post($save, $footer)->assertRedirect()->assertSessionHasNoErrors();
+        $saved = EmailLayout::read()['footer'];
+        $this->assertFalse($saved['social_names']);
+        $this->assertSame('Start', EmailLayout::links($saved)[0]['label']);
+        $copy = ['subject'=>'Notice', 'heading'=>'Update', 'body'=>"Main message\n\nBest regards,\nThe ".config('app.name')." team", 'button'=>'Open details'];
+        $data = ['copy'=>$copy, 'actionUrl'=>'https://example.test/details', 'unsubscribeUrl'=>'https://example.test/unsubscribe'];
+        foreach (['mail.platform-email', 'mail.platform-email-text'] as $view) {
+            $rendered = view($view, $data)->render();
+            $this->assertLessThan(strpos($rendered, 'Best regards,'), strpos($rendered, 'Open details'));
+            $this->assertSame(1, substr_count($rendered, 'Best regards,'));
+            $this->assertStringContainsString('The Bambodia Team', $rendered);
+            $this->assertStringContainsString('https://example.test/social', $rendered);
+            $this->assertStringContainsString('https://example.test/unsubscribe', $rendered);
+        }
+        $rendered = view('mail.platform-email', $data)->render();
+        $this->assertStringNotContainsString('<script>notice</script>', $rendered);
+        $this->assertStringContainsString('social-facebook.png', $rendered);
+        $this->assertSame(["Custom closing\nRegards, Alice", null, ''], EmailLayout::messageParts(['body'=>"Custom closing\nRegards, Alice"], $saved));
+        $rich = ['body'=>"Main message\nBest regards,\nThe ".config('app.name')." team",
+            'body_html'=>'<p><strong>Main message</strong></p><p>Best regards,<br>The '.e(config('app.name')).' team</p>'];
+        [$body, $html, $closing] = EmailLayout::messageParts($rich, $saved);
+        $this->assertSame('Main message', $body);
+        $this->assertSame('<p><strong>Main message</strong></p>', $html);
+        $this->assertSame("Best regards,\nThe Bambodia Team", $closing);
+        $this->assertDatabaseCount('email_templates', 0);
+        $this->assertDatabaseCount('email_deliveries', 0);
+        Mail::assertNothingSent();
+    }
+
     private function user(string $role): User
     {
         $user = User::query()->create([

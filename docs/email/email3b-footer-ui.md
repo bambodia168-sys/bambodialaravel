@@ -1,0 +1,3 @@
+# EMAIL.3B UI refinement
+
+Preserve accepted 696 tests / 12,601 assertions and production controller reconciliation 37df5866fb9f7184c020719072b98fe699229f0c. Existing header builder layout and footer two-column shell unchanged. Four compact index actions. Existing footer JSON extended without migration; six optional social destinations, editable navigation names, optional global disclaimer, standard sign-off moved after CTA in HTML/plain text, customized signatures left intact. SVG source icons and raster email fallbacks. No live settings changed, mail sent, production deployment or merge. Production fingerprint checks required before incremental deployment.

@@ -3,33 +3,33 @@
 @section('title', 'Email Templates')
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/system-configuration.css') }}?v=4">
-<link rel="stylesheet" href="{{ asset('css/email-configuration.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/email-configuration.css') }}?v=3">
 @endpush
 @section('content')
 <div class="container inner-page email-configuration">
+  <div class="email-builder-top email-catalog-top">
   <div class="page-intro">
     <div class="eyebrow">System Configuration</div>
     <h1>Email Templates</h1>
     <p>Manage the emails Bambodia sends for purchases, accounts, and marketplace activity.</p>
+  </div>
+    <div class="email-actions email-catalog-actions" aria-label="Email configuration actions">
+      <a class="btn subtle compact" href="{{ route('dashboard.smtp.index') }}" title="SMTP Setup" aria-label="SMTP Setup"><x-icon name="mail" size="18"/> SMTP</a>
+      <a class="btn subtle compact" href="{{ route('dashboard.email-campaigns.index') }}" title="Email Campaigns" aria-label="Email Campaigns"><x-icon name="send" size="18"/> Campaigns</a>
+      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'header') }}" title="Header Builder" aria-label="Header Builder"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg> Header</a>
+      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'footer') }}" title="Footer Builder" aria-label="Footer Builder"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/></svg> Footer</a>
+    </div>
   </div>
   <div class="email-transport panel">
     <div>
       <strong>{{ $deliveryReady ? 'Mail transport configured' : 'Mail transport needs setup' }}</strong>
       <p>{{ $deliveryReady ? 'Use a test email to confirm delivery to your inbox.' : 'Transactional emails wait in the queue until mail delivery is configured.' }}</p>
     </div>
-    <div class="email-actions">
-      <a class="btn subtle compact" href="{{ route('dashboard.smtp.index') }}">SMTP Setup</a>
-      <a class="btn subtle compact" href="{{ route('dashboard.email-campaigns.index') }}">Email Campaigns</a>
-    </div>
   </div>
   <div class="email-transport panel">
     <div>
       <strong>Global email header and footer</strong>
       <p>Customize the shared branding and footer once for all email templates.</p>
-    </div>
-    <div class="email-actions">
-      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'header') }}">Header Builder</a>
-      <a class="btn subtle compact" href="{{ route('dashboard.email-templates.layout.edit', 'footer') }}">Footer Builder</a>
     </div>
   </div>
   <section class="panel">
