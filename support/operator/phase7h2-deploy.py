@@ -61,6 +61,7 @@ PACKAGE=pathlib.Path("/var/tmp/bambodia-phase7h1-package-tgmq3eg7")
 MANIFEST_SHA="637c03d5cefee72e90a00e75ccfd0eea1db52a1700866b5bc02f65bbe403d8f2"
 REGISTRY_SHA="e0bfff70316cef32707a47a1f6ac6f196d538fa765fd1e2c19291e9243e4158a"
 AUTH="PHASE7H2_16_FILES_3_MIGRATIONS_ALL_FLAGS_OFF"
+PROBE_BLOB="1a7f7e49b522331658c32de7bfffdfd8ab5bebb8"
 MIGRATIONS={k:v for k,v in FILES.items() if k.startswith("database/migrations/")}
 KEYS=[("MCP_SOCIAL_"+k+"_ENABLED").encode() for k in FLAGS]
 SERVICES=("bambodia-php-fpm.service","bambodia-http-gateway.service","bambodia-invoice-renderer.service","bambodia-invoice-worker.timer")
@@ -169,11 +170,11 @@ def check_db(out,post=False):
     privileges(out["grants"],out["schema_name"])
     ddl=" ".join(str(x) for x in out["users_ddl"].values())
     need(re.search(r"\bid\b.{0,25}bigint unsigned",ddl,re.I) is not None and "ENGINE=InnoDB" in ddl,"USERS_FOREIGN_KEY_SCHEMA_REVIEW")
-    for row in out["tables"].values():
+    for table,row in out["tables"].items():
         if post:
             need(row["exists"] is True and row["ledger_rows"]==1 and row["count"]==0,"NEW_TABLE_OR_LEDGER_POSTCHECK")
             ddl=" ".join(str(x) for x in row["ddl"].values())
-            need("FOREIGN KEY" in ddl and "REFERENCES" in ddl and "UNIQUE KEY" in ddl,"NEW_TABLE_CONSTRAINT_CHECK")
+            need("FOREIGN KEY" in ddl and "REFERENCES" in ddl and "UNIQUE KEY" in ddl and "ON DELETE CASCADE" in ddl,"NEW_TABLE_CONSTRAINT_CHECK:"+table)
         else:need(row=={"exists":False,"ledger_rows":0,"count":None,"ddl":None},"MIGRATION_ALREADY_PRESENT")
 def parent_safe(p):
     need(p.parent.resolve()==p.parent,"DEST_PARENT_SYMLINK")
@@ -277,8 +278,11 @@ def deploy(php):
         if isinstance(e,SystemExit) and isinstance(e.code,str) and re.fullmatch(r"STOP=[A-Za-z0-9_:/.-]+",e.code):print(e.code,flush=True)
         print("DEPLOYMENT_STOP_CLASS="+type(e).__name__,flush=True)
         failures=[]
+        # Retain inactive dependency files if a controller/route replacement was attempted.
+        # A concurrent request may still hold the newer controller in OPcache.
+        dispatch_touched=any(rel in REPLACE for rel in changed)
         for rel in reversed(changed):
-            if migration_started and rel in MIGRATIONS:continue
+            if (migration_started and rel in MIGRATIONS) or (dispatch_touched and rel not in REPLACE):continue
             p=SITE/rel
             try:
                 if not os.path.lexists(p):
@@ -294,6 +298,7 @@ def deploy(php):
         print("APPLICATION_FILE_RECOVERY="+("REVIEW_REQUIRED" if failures else "PASS"),flush=True)
         for rel in failures:print("RECOVERY_REVIEW_PATH="+rel,flush=True)
         print("MIGRATION_FILES_AND_ANY_COMMITTED_DDL_RETAINED="+("YES" if migration_started else "NO"),flush=True)
+        print("INACTIVE_DEPENDENCY_FILES_RETAINED="+("YES" if dispatch_touched else "NO"),flush=True)
         print("NO_AUTOMATIC_SCHEMA_ROLLBACK; NO_ACTIVATION",flush=True)
         raise SystemExit(1) from None
 if __name__=="__main__":main()

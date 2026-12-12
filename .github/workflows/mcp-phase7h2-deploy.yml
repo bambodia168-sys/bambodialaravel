@@ -1,0 +1,41 @@
+name: MCP Phase 7H.2 controlled deployment operator
+on:
+  push:
+    branches:
+      - ops/mcp-phase7h2-controlled-deployment-20261212
+permissions:
+  contents: read
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, fileinfo, xml, xmlwriter, curl, zip, pdo_sqlite
+          coverage: none
+      - name: Operator syntax and isolated safety checks
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile support/operator/phase7h2-deploy.py
+          php -l support/operator/phase7h2-deployment-probe.php
+          sudo python3 -I support/operator/tests/phase7h2-deploy-test.py
+      - name: Verify exact native migration path selection in disposable SQLite
+        run: |
+          set -Eeuo pipefail
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php support/operator/tests/phase7h2-migration-selection.php
