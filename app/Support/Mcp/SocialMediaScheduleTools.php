@@ -95,7 +95,8 @@ final class SocialMediaScheduleTools
         },1);
     }
 
-    private function verifyMedia(SocialMediaPost $post): void
+    /** Shared internal integrity check for new scheduling and rescheduling. */
+    public function verifyMedia(SocialMediaPost $post): void
     {
         foreach($post->attachments()->orderBy('position')->get() as $media){
             if($media->disk!=='local'||!preg_match('~^social-media/snapshots/[a-f0-9-]{36}$~D',$media->path))

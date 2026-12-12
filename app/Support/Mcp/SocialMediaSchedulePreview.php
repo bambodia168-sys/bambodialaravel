@@ -22,6 +22,10 @@ final class SocialMediaSchedulePreview
     /** Approval service uses locks in its enclosing transaction; no write here. */
     public function build(array $args,User $actor,bool $mayRead,bool $lock): array
     {
+        if(array_key_exists('change',$args)){
+            if(array_keys($args)!==['change']||!is_array($args['change']))$this->reject('arguments','Provide only a change object or only schedule items.');
+            return app(SocialMediaScheduleChangeTools::class)->build($args['change'],$actor,$mayRead,$lock);
+        }
         $batch=app(PublicationBatch::class);
         if(!$mayRead||config('mcp_social.preview_enabled')!==true||config('social_media.enabled')!==true
             ||config('social_media.live_publishing_enabled')!==true||config('social_media.scheduled_publishing_enabled')!==true

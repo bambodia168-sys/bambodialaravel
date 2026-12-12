@@ -15,14 +15,14 @@ final class SocialMediaScheduleApproval
             ||!($actor=Auth::guard('web')->user())||!$actor instanceof User
             ||!$request->user('web')||$request->user('web')->getAuthIdentifier()!==$actor->getAuthIdentifier())
             $this->reject('access','Dashboard confirmation is unavailable.');
-        $v=Validator::make($request->only(['items','preview_digest','confirm','password']),[
-            'items'=>'required|array|list|min:1|max:30','preview_digest'=>'required|regex:/^[a-f0-9]{64}$/D',
+        $v=Validator::make($request->only(['items','change','preview_digest','confirm','password']),[
+            'items'=>'required_without:change|prohibits:change|array|list|min:1|max:30','change'=>'required_without:items|prohibits:items|array','preview_digest'=>'required|regex:/^[a-f0-9]{64}$/D',
             'confirm'=>'required|accepted','password'=>'required|string|max:1024'])->validate();
         return DB::transaction(function()use($actor,$v){
             $fresh=User::query()->lockForUpdate()->find($actor->id);
             if(!$fresh||!Hash::check($v['password'],$fresh->getAuthPassword()))
                 $this->reject('password','Current password confirmation failed.');
-            $preview=app(SocialMediaSchedulePreview::class)->build(['items'=>$v['items']],$fresh,true,true);
+            $preview=app(SocialMediaSchedulePreview::class)->build(array_intersect_key($v,array_flip(['items','change'])),$fresh,true,true);
             if(!hash_equals($preview['preview_digest'],$v['preview_digest']))
                 $this->reject('preview_digest','The reviewed schedule changed; preview again.');
             $reference=bin2hex(random_bytes(32));

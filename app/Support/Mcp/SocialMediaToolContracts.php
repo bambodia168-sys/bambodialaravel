@@ -23,6 +23,8 @@ final class SocialMediaToolContracts
         $key=['type'=>'string','minLength'=>16,'maxLength'=>128,'pattern'=>'^[A-Za-z0-9_-]+$'];
         $item=self::schema(['post_id'=>$id,'version'=>$version,'scheduled_at'=>$date],['post_id','version','scheduled_at']);
         $items=['type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>$item];
+        $change=self::schema(['operation'=>['type'=>'string','enum'=>['reschedule','cancel_schedule']],'post_id'=>$id,'scheduled_at'=>$date],['operation','post_id']);
+        $change['oneOf']=[['properties'=>['operation'=>['const'=>'reschedule']],'required'=>['scheduled_at']],['properties'=>['operation'=>['const'=>'cancel_schedule']],'not'=>['required'=>['scheduled_at']]]];
         $status=['type'=>'string','enum'=>array_keys(\App\Models\SocialMediaPost::STATUSES)];
         $provider=['type'=>'string','enum'=>['facebook','linkedin','linkedin_member']];
         $specs=[
@@ -31,7 +33,7 @@ final class SocialMediaToolContracts
             'bambodia_social_post_get'=>['Inspect your own post, safe destination summaries and publication status.',['post_id'=>$id],['post_id']],
             'bambodia_social_draft_create'=>['Create an unpublished draft only.',['body'=>$body,'destination_ids'=>$ids,'media_public_ids'=>$media,'idempotency_key'=>$key],['body','idempotency_key']],
             'bambodia_social_draft_update'=>['Update an unchanged unpublished draft only; omitted destinations and media are retained.',['post_id'=>$id,'version'=>$version,'body'=>$body,'destination_ids'=>$ids,'media_public_ids'=>$media,'idempotency_key'=>$key],['post_id','version','body','idempotency_key']],
-            'bambodia_social_schedule_preview'=>['Validate one or more future scheduling operations without enqueuing or contacting providers.',['items'=>$items],['items']],
+            'bambodia_social_schedule_preview'=>['Preview future draft scheduling or an owned scheduled post change without mutation or provider calls. Supply items or change, never both.',['items'=>$items,'change'=>$change],[]],
             'bambodia_social_schedule'=>['Schedule one explicitly approved future post; never publish now.',['post_id'=>$id,'version'=>$version,'scheduled_at'=>$date,'approval_ref'=>$approval,'idempotency_key'=>$key],['post_id','version','scheduled_at','approval_ref','idempotency_key']],
             'bambodia_social_bulk_schedule'=>['Schedule 2 to 30 explicitly approved future drafts atomically.',['items'=>array_replace($items,['minItems'=>2]),'approval_ref'=>$approval,'idempotency_key'=>$key],['items','approval_ref','idempotency_key']],
             'bambodia_social_reschedule'=>['Change an approved, unclaimed future publication batch.',['post_id'=>$id,'scheduled_at'=>$date,'approval_ref'=>$approval,'idempotency_key'=>$key],['post_id','scheduled_at','approval_ref','idempotency_key']],
@@ -40,7 +42,9 @@ final class SocialMediaToolContracts
         $out=[];
         foreach($specs as $name=>[$description,$properties,$required]){
             $read=in_array($name,[...self::READ,...self::PREVIEW],true);
-            $out[]=['name'=>$name,'description'=>$description,'inputSchema'=>self::schema($properties,$required),
+            $schema=self::schema($properties,$required);
+            if($name==='bambodia_social_schedule_preview')$schema['oneOf']=[['required'=>['items']],['required'=>['change']]];
+            $out[]=['name'=>$name,'description'=>$description,'inputSchema'=>$schema,
                 'annotations'=>['readOnlyHint'=>$read,'destructiveHint'=>!$read && !str_ends_with($name,'draft_create'),'idempotentHint'=>$read,'openWorldHint'=>in_array($name,['bambodia_social_schedule','bambodia_social_bulk_schedule','bambodia_social_reschedule','bambodia_social_cancel_schedule'],true)]];
         }
         return $out;
