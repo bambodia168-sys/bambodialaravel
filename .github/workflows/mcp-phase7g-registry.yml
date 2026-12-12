@@ -1,0 +1,62 @@
+name: MCP Phase 7G isolated registry and dispatch seam
+on:
+  push:
+    branches:
+      - feature/mcp-phase7g-social-registry-20261212
+    paths:
+      - 'app/Http/Controllers/Api/BambodiaMcpController.php'
+      - 'app/Support/Mcp/SocialMedia*.php'
+      - 'config/mcp_social.php'
+      - 'tests/Feature/McpSocialMediaPhase7GRegistryTest.php'
+      - 'tests/Support/mcp-phase7g-auth-seam.php'
+      - 'support/operator/phase7g2-registry-inventory.py'
+      - '.github/workflows/mcp-phase7g-registry.yml'
+permissions:
+  contents: read
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - name: Prepare isolated test environment and pinned legacy controller
+        run: |
+          set -Eeuo pipefail
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          git show ae12a9e01a3743c91d16e0a3251b320c4b332ad4:app/Http/Controllers/Api/BambodiaMcpController.php > "$RUNNER_TEMP/phase7g-legacy.original.php"
+          test "$(git hash-object --no-filters "$RUNNER_TEMP/phase7g-legacy.original.php")" = 15271472a445485626c7803dc4984afe357e74e7
+          python3 - <<'PY'
+          import os,pathlib,ast
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          original=(root/"phase7g-legacy.original.php").read_bytes()
+          anchor=b"final class BambodiaMcpController extends Controller"
+          assert original.count(anchor)==1
+          (root/"phase7g-legacy.fixture.php").write_bytes(original.replace(anchor,b"final class LegacyBambodiaMcpController extends Controller",1))
+          ast.parse(pathlib.Path("support/operator/phase7g2-registry-inventory.py").read_text())
+          PY
+          echo "MCP_PHASE7G_LEGACY_CONTROLLER=$RUNNER_TEMP/phase7g-legacy.fixture.php" >> "$GITHUB_ENV"
+      - name: Exact 57-to-67 registry and authenticated attribute dispatch seam
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          php -l app/Http/Controllers/Api/BambodiaMcpController.php
+          php -l app/Support/Mcp/SocialMediaRegistry.php
+          php -l tests/Support/mcp-phase7g-auth-seam.php
+          php artisan test tests/Feature/McpSocialMediaPhase7GRegistryTest.php

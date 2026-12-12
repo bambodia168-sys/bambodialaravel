@@ -57,13 +57,15 @@ final class BambodiaMcpController extends Controller
                     'instructions' => 'Admin-only connector. Search/list/get records; draft mutations require mcp.write. Publishing, legal approval, uploads, deployments and security changes must be handled in their existing authorized workflows.',
                 ],
                 'ping' => (object) [],
-                'tools/list' => ['tools' => $this->authorizeDefinitions([
+                'tools/list' => ['tools' => [...$this->authorizeDefinitions([
                     ...$this->definitions(config('mcp.production_writes_enabled', false)),
                     ...\App\Support\Mcp\OperationalReviewQueueTools::definitions($owner, $token->allows('mcp.read')),
                     ...\App\Support\Mcp\OperationalSupportTools::definitions($owner, $token->allows('mcp.read')),
                     ...\App\Support\Mcp\OperationalInvoicePdfStatusTools::definitions($owner, $token->allows('mcp.read')),
                     ...\App\Support\Mcp\OperationalContractTools::definitions($owner, $token->allows('mcp.read')),
-                ])],
+                ]), ...($token instanceof McpAccessGrant
+                    ? app(\App\Support\Mcp\SocialMediaRegistry::class)->definitions($owner,$token->allows('mcp.read'),$token->allows('mcp.write'))
+                    : [])]],
                 'tools/call' => $this->callTool($params, $request, $token),
                 'resources/list' => ['resources' => []],
                 'prompts/list' => ['prompts' => []],
@@ -89,6 +91,27 @@ final class BambodiaMcpController extends Controller
         $args = $params['arguments'] ?? [];
         if (! is_string($name) || ! is_array($args)) {
             throw ValidationException::withMessages(['arguments' => 'Invalid tool name or arguments.']);
+        }
+        if (\App\Support\Mcp\SocialMediaRegistry::known($name)) {
+            // New tools are OAuth-grant only. Do not accept legacy API tokens.
+            if (!($token instanceof McpAccessGrant)) {
+                throw ValidationException::withMessages(['access'=>'Social media OAuth authorization is required.']);
+            }
+            try {
+                $data = app(\App\Support\Mcp\SocialMediaRegistry::class)->call(
+                    $name,$args,$request->attributes->get('bambodia_api_owner'),$token->allows('mcp.read'),$token->allows('mcp.write')
+                );
+                return [
+                    'content' => [['type'=>'text','text'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)]],
+                    'structuredContent'=>$data,'isError'=>false,
+                ];
+            } catch (ValidationException $exception) {
+                throw $exception;
+            } catch (Throwable $exception) {
+                // Exception context can contain post bodies, approvals or provider data.
+                // Never report the raw exception or arguments through this new seam.
+                return ['isError'=>true,'content'=>[['type'=>'text','text'=>'Social media operation could not be completed.']]];
+            }
         }
         $service = new BambodiaTools($request);
         $owner = $request->attributes->get('bambodia_api_owner');
