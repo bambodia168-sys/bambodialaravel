@@ -40,8 +40,11 @@ final class AccountSecurityEmails
         $source = AuditEvent::query()->find($audit->id);
         if (! $source || $source->event !== $audit->event || (int) $source->actor_id !== (int) $recipient->id
             || $recipient->email_verified_at->gt($source->created_at)) return false;
-        return EmailOutbox::queue($event, (int) $recipient->id, 'audit-'.$source->id,
-            ['source_id' => (int) $source->id, 'snapshot' => self::mailbox($recipient)], route('account.security', absolute: false)) !== null;
+        $delivery = EmailOutbox::queue($event, (int) $recipient->id, 'audit-'.$source->id,
+            ['source_id' => (int) $source->id, 'snapshot' => self::mailbox($recipient)], route('account.security', absolute: false));
+        // A deduplicated record may belong to an earlier verified mailbox.
+        // Never treat it as a successful specialization for a different address.
+        return $delivery !== null && self::stillApplies($delivery, $recipient);
     }
 
     public static function queueBestEffort(AuditEvent $audit, User $user): void
