@@ -100,7 +100,7 @@ final class EmailTemplateLibrary
                 'label' => $label, 'category' => $category, 'enabled' => false,
                 'subject' => $subject, 'heading' => $heading,
                 'body' => "Hello {{name}},\n\n".$message."\n\nBest regards,\nThe {{site_name}} team",
-                'button' => $button, 'connection' => (in_array($event, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS], true) || InvoiceEventEmails::connected($event)) ? 'connected' : 'not_connected',
+                'button' => $button, 'connection' => (in_array($event, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS], true) || InvoiceEventEmails::connected($event)) ? 'connected' : 'not_connected',
                 'variables' => ['name', 'site_name', ...$variables],
             ];
         }

@@ -14,6 +14,8 @@ final class EmailActionLinks
         'account.sign_in' => 'account.security',
         'account.two_factor_changed' => 'account.security',
         'account.profile_verified' => 'account',
+        'account.identity.verified' => 'account',
+        'account.identity.revoked' => 'account',
         'account.details_changed' => 'account',
         'account.profile_links_changed' => 'account.profile.edit',
         'account.email.verified' => 'account',
