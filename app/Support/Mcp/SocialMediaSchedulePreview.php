@@ -73,6 +73,8 @@ final class SocialMediaSchedulePreview
         $digest=hash('sha256',json_encode(['v1',$actor->id,$operation,$binding],JSON_THROW_ON_ERROR));
         return ['operation'=>$operation,'timezone'=>'Asia/Phnom_Penh','items'=>$result,'preview_digest'=>$digest,
             'approved'=>false,'scheduled'=>false,'requires_dashboard_confirmation'=>true,
+            'approval_url'=>route('dashboard.social-media.mcp.index'),
+            'approval_items'=>array_map(fn($i)=>['post_id'=>(int)$i['post_id'],'version'=>(int)$i['version'],'scheduled_at'=>$i['scheduled_at']],$items),
             'note'=>'Preview checks saved metadata and authorization; media bytes and state must be revalidated before scheduling.'];
     }
 }

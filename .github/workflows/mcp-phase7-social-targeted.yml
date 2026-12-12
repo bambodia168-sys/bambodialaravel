@@ -5,6 +5,7 @@ on:
       - feature/mcp-phase7a-social-media-20261211
       - feature/mcp-phase7b-social-drafts-20261211
       - feature/mcp-phase7c-social-approval-20261211
+      - feature/mcp-phase7d-social-scheduling-20261212
 permissions:
   contents: read
 jobs:
@@ -45,11 +46,18 @@ jobs:
           else
             php -l app/Support/Mcp/SocialMediaDraftTools.php
             php -l database/migrations/2026_12_11_230000_create_mcp_social_draft_operations.php
-            if [[ "$GITHUB_REF_NAME" == "feature/mcp-phase7c-social-approval-20261211" ]]; then
+            if [[ "$GITHUB_REF_NAME" == "feature/mcp-phase7c-social-approval-20261211" || "$GITHUB_REF_NAME" == "feature/mcp-phase7d-social-scheduling-20261212" ]]; then
               php -l app/Support/Mcp/SocialMediaSchedulePreview.php
               php -l app/Support/Mcp/SocialMediaScheduleApproval.php
               php -l database/migrations/2026_12_11_231000_create_mcp_social_schedule_approvals.php
-              php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php tests/Feature/McpSocialMediaPhase7CTest.php
+              if [[ "$GITHUB_REF_NAME" == "feature/mcp-phase7d-social-scheduling-20261212" ]]; then
+                php -l app/Support/Mcp/SocialMediaScheduleTools.php
+                php -l app/Http/Controllers/Dashboard/McpSocialApprovalController.php
+                php -l database/migrations/2026_12_12_020000_create_mcp_social_schedule_operations.php
+                php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php tests/Feature/McpSocialMediaPhase7CTest.php tests/Feature/McpSocialMediaPhase7DTest.php
+              else
+                php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php tests/Feature/McpSocialMediaPhase7CTest.php
+              fi
             else
               php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php
             fi

@@ -19,6 +19,11 @@ Route::prefix('social-media')->name('dashboard.social-media.')
         Route::get('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'index'])->name('short-links.index');
         Route::post('/short-links', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'store'])->middleware('throttle:15,1')->name('short-links.store');
         Route::patch('/short-links/{link}/availability', [\App\Http\Controllers\Dashboard\ShortLinkManagerController::class,'availability'])->whereNumber('link')->middleware('throttle:10,1')->name('short-links.availability');
+        Route::prefix('mcp-approval')->name('mcp.')->middleware(['auth:web','role:super_admin','capability:social_media_publish','throttle:5,1'])->group(function (): void {
+            Route::get('/', [\App\Http\Controllers\Dashboard\McpSocialApprovalController::class,'index'])->name('index');
+            Route::post('/review', [\App\Http\Controllers\Dashboard\McpSocialApprovalController::class,'review'])->name('review');
+            Route::post('/approve', [\App\Http\Controllers\Dashboard\McpSocialApprovalController::class,'approve'])->name('approve');
+        });
         Route::get('/create', [SocialMediaController::class,'create'])->name('create');
         Route::get('/posts', [SocialMediaController::class,'index'])->name('posts');
         Route::middleware(['capability:social_media_publish','throttle:10,1'])->group(function (): void {
