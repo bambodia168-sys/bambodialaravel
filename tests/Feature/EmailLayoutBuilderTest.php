@@ -190,6 +190,12 @@ final class EmailLayoutBuilderTest extends TestCase
         $this->assertStringNotContainsString('<script>notice</script>', $rendered);
         $this->assertStringContainsString('social-facebook.png', $rendered);
         $this->assertSame(["Custom closing\nRegards, Alice", null, ''], EmailLayout::messageParts(['body'=>"Custom closing\nRegards, Alice"], $saved));
+        $rich = ['body'=>"Main message\nBest regards,\nThe ".config('app.name')." team",
+            'body_html'=>'<p><strong>Main message</strong></p><p>Best regards,<br>The '.e(config('app.name')).' team</p>'];
+        [$body, $html, $closing] = EmailLayout::messageParts($rich, $saved);
+        $this->assertSame('Main message', $body);
+        $this->assertSame('<p><strong>Main message</strong></p>', $html);
+        $this->assertSame("Best regards,\nThe Bambodia Team", $closing);
         $this->assertDatabaseCount('email_templates', 0);
         $this->assertDatabaseCount('email_deliveries', 0);
         Mail::assertNothingSent();

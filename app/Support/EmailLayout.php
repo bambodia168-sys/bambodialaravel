@@ -156,7 +156,8 @@ final class EmailLayout
         $body = $copy['body'];
         $html = $copy['body_html'] ?? null;
         $brand = preg_quote((string) config('app.name'), '~');
-        $pattern = '~(?:\R){2,}Best regards,\h*\RThe (?:'.$brand.'|Bambodia) team\h*\z~iu';
+        $separator = $html ? '(?:\R)+' : '(?:\R){2,}';
+        $pattern = '~'.$separator.'Best regards,\h*\RThe (?:'.$brand.'|Bambodia) team\h*\z~iu';
         if (! preg_match($pattern, $body, $match, PREG_OFFSET_CAPTURE)) {
             return [$body, $html, ''];
         }
@@ -164,7 +165,7 @@ final class EmailLayout
         if ($html) {
             // Rich text may contain a different custom closing. Only remove
             // a plain terminal paragraph with the exact recognized text.
-            if (! preg_match('~<p>\s*Best regards,\s*<br\s*/?>\s*The [^<>]+ team\s*</p>\s*\z~iu', $html, $tail, PREG_OFFSET_CAPTURE)
+            if (! preg_match('~<(p|div)(?:\s[^>]*)?>\s*Best regards,\s*<br\s*/?>\s*The [^<>]+ team\s*</\1>\s*\z~iu', $html, $tail, PREG_OFFSET_CAPTURE)
                 || BuilderContent::plainText($tail[0][0]) !== $closing) {
                 return [$body, $html, ''];
             }
