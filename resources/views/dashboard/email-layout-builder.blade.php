@@ -3,7 +3,7 @@
 @section('title', 'Email '.ucfirst($section).' Builder')
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/email-configuration.css') }}?v=2">
-<link rel="stylesheet" href="{{ asset('css/email-layout-builder.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/email-layout-builder.css') }}?v=3">
 <script src="{{ asset('js/email-layout-builder.js') }}?v=1" defer></script>
 @endpush
 @section('content')
@@ -81,14 +81,38 @@
             <div class="layout-section-title"><span>01</span><div><h2>Footer content</h2><p>Make every message feel complete and trustworthy.</p></div></div>
             <label>Footer heading <input name="title" maxlength="100" value="{{ old('title', $settings['title']) }}" placeholder="Optional brand or support heading"></label>
             <label>Footer text <textarea name="text" maxlength="600" rows="5" placeholder="Copyright, company information or support message">{{ old('text', $settings['text']) }}</textarea></label>
+            <label>Shared sign-off <textarea name="signoff" maxlength="300" rows="2">{{ old('signoff', $settings['signoff']) }}</textarea></label>
+            <p class="email-field-help">Standard template sign-offs appear below the action button. Custom signatures are preserved.</p>
             <fieldset class="layout-links">
               <legend>Navigation links</legend>
-              <label class="email-opt-in"><input type="checkbox" checked disabled> Home (always included)</label>
-              @foreach($links as $key => [$label, $path])
-                @continue($key === 'home')
-                <label class="email-opt-in"><input name="links[]" value="{{ $key }}" type="checkbox" @checked(in_array($key, (array) old('links', $settings['links']), true))> {{ $label }}</label>
-              @endforeach
+              <div class="layout-footer-grid">
+                @foreach($links as $key => [$label, $path])
+                  <div class="layout-footer-item">
+                    <label class="email-opt-in">
+                      @if($key === 'home')<input type="checkbox" checked disabled>
+                      @else<input name="links[]" value="{{ $key }}" type="checkbox" @checked(in_array($key, (array) old('links', $settings['links']), true))>@endif
+                      {{ $label }}
+                    </label>
+                    <label>Display name <input name="navigation_labels[{{ $key }}]" maxlength="40" value="{{ old('navigation_labels.'.$key, $settings['navigation_labels'][$key] ?? $label) }}"></label>
+                  </div>
+                @endforeach
+              </div>
             </fieldset>
+            <fieldset class="layout-links">
+              <legend>Social media</legend>
+              <input type="hidden" name="social_names" value="0">
+              <label class="email-opt-in"><input type="checkbox" name="social_names" value="1" @checked(old('social_names', $settings['social_names']))> Show social platform names</label>
+              <div class="layout-footer-grid">
+                @foreach(\App\Support\EmailLayout::SOCIAL as $key => $label)
+                  <label class="layout-footer-item"><span class="layout-social-label"><img src="{{ asset('images/email-icons/social-'.$key.'.svg') }}" width="24" height="24" alt=""> {{ $label }}</span>
+                    <input name="social_links[{{ $key }}]" maxlength="500" type="url" value="{{ old('social_links.'.$key, $settings['social_links'][$key] ?? '') }}" placeholder="https://">
+                  </label>
+                @endforeach
+              </div>
+              <p class="email-field-help">Only configured HTTPS links appear. SVG-designed icons use compatible PNGs in email.</p>
+            </fieldset>
+            <label>Global email disclaimer <textarea name="disclaimer" maxlength="1500" rows="4" placeholder="Optional confidentiality or intended-recipient notice">{{ old('disclaimer', $settings['disclaimer']) }}</textarea></label>
+            <p class="email-field-help">Applied to each email using this shared footer; leave blank to hide.</p>
             <div class="layout-custom-links">
               <h3>Custom footer menu items</h3>
               <p class="email-field-help">Add up to six links with a matching SVG-designed icon. Empty rows are ignored. Use a local path or HTTPS address.</p>

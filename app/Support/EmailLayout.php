@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 final class EmailLayout
 {
     public const ICONS = ['home', 'marketplace', 'support', 'policies', 'link'];
+    public const SOCIAL = ['facebook' => 'Facebook', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'telegram' => 'Telegram', 'instagram' => 'Instagram', 'x' => 'X'];
     public const SECTIONS = ['header', 'footer'];
     public const LINKS = [
         'home' => ['Home', '/'],
@@ -36,7 +37,8 @@ final class EmailLayout
                 'color' => '#ff9b51', 'align' => 'left', 'logo' => 'none', 'logo_width' => 160, 'logo_path' => '', 'arrangement' => 'stacked',
                 'accent' => '#ff9b51', 'accent_enabled' => false, 'padding' => 25]
             : ['text' => '', 'background' => '#ffffff', 'color' => '#475b76', 'link_color' => '#334f77',
-                'align' => 'left', 'links' => ['home'], 'title' => '', 'padding' => 18, 'custom_links' => []];
+                'align' => 'left', 'links' => ['home'], 'title' => '', 'padding' => 18, 'custom_links' => [], 'navigation_labels' => [], 'social_links' => [],
+                'social_names' => true, 'disclaimer' => '', 'signoff' => "Best regards,\nThe Bambodia Team"];
     }
 
     public static function read(): array
@@ -108,6 +110,18 @@ final class EmailLayout
                 $result['custom_links'][] = ['label' => mb_substr(trim($label), 0, 40), 'url' => $url,
                     'icon' => in_array($icon, self::ICONS, true) ? $icon : 'link'];
             }
+            foreach (self::LINKS as $key => [$label, $path]) {
+                $name = $value['navigation_labels'][$key] ?? null;
+                if (is_string($name) && trim($name) !== '') $result['navigation_labels'][$key] = mb_substr(trim($name), 0, 40);
+            }
+            foreach (self::SOCIAL as $key => $label) {
+                $url = $value['social_links'][$key] ?? null;
+                if (is_string($url) && str_starts_with($url, 'https://') && self::validLink($url)) $result['social_links'][$key] = $url;
+            }
+            $result['social_names'] = in_array($value['social_names'] ?? true, [true, 1, '1'], true);
+            foreach (['disclaimer' => 1500, 'signoff' => 300] as $field => $max) {
+                if (is_string($value[$field] ?? null)) $result[$field] = mb_substr(trim($value[$field]), 0, $max);
+            }
             if (is_array($value['links'] ?? null)) {
                 $result['links'] = array_values(array_filter(array_keys(self::LINKS),
                     fn (string $key) => $key === 'home' || in_array($key, $value['links'], true)));
@@ -122,7 +136,7 @@ final class EmailLayout
         $links = [];
         foreach ($footer['links'] as $key) {
             [$label, $path] = self::LINKS[$key];
-            $links[] = ['label' => $label, 'url' => rtrim(config('app.url'), '/').$path, 'icon' => $key];
+            $links[] = ['label' => $footer['navigation_labels'][$key] ?? $label, 'url' => rtrim(config('app.url'), '/').$path, 'icon' => $key];
         }
 
         foreach ($footer['custom_links'] ?? [] as $link) {
@@ -131,6 +145,32 @@ final class EmailLayout
             }
         }
         return $links;
+    }
+
+    /**
+     * Move only a recognized terminal catalog sign-off. Never rewrite saved copy
+     * or strip arbitrary customized signatures or formatted message content.
+     */
+    public static function messageParts(array $copy, array $footer): array
+    {
+        $body = $copy['body'];
+        $html = $copy['body_html'] ?? null;
+        $brand = preg_quote((string) config('app.name'), '~');
+        $pattern = '~(?:\R){2,}Best regards,\h*\RThe (?:'.$brand.'|Bambodia) team\h*\z~iu';
+        if (! preg_match($pattern, $body, $match, PREG_OFFSET_CAPTURE)) {
+            return [$body, $html, ''];
+        }
+        $closing = trim($match[0][0]);
+        if ($html) {
+            // Rich text may contain a different custom closing. Only remove
+            // a plain terminal paragraph with the exact recognized text.
+            if (! preg_match('~<p>\s*Best regards,\s*<br\s*/?>\s*The [^<>]+ team\s*</p>\s*\z~iu', $html, $tail, PREG_OFFSET_CAPTURE)
+                || BuilderContent::plainText($tail[0][0]) !== $closing) {
+                return [$body, $html, ''];
+            }
+            $html = rtrim(substr($html, 0, $tail[0][1]));
+        }
+        return [rtrim(substr($body, 0, $match[0][1])), $html, $footer['signoff'] ?? $closing];
     }
 
     public static function validLink(string $url): bool

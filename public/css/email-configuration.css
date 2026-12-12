@@ -218,3 +218,5 @@
     overflow: hidden;
     white-space: nowrap;
 }
+
+.email-catalog-top{align-items:start}.email-catalog-top .page-intro{flex:1 1 22rem}.email-catalog-actions{justify-content:flex-end;gap:.5rem}.email-catalog-actions .btn{display:inline-flex;align-items:center;gap:.45rem;white-space:nowrap}.email-catalog-actions svg{flex:none}@media(max-width:640px){.email-catalog-actions{justify-content:flex-start}}
