@@ -101,6 +101,14 @@ try {
             public function __construct(private $guard,private string $name){}
             public function guard($name=null){if($name!==$this->name)throw new RuntimeException('guard name');return $this->guard;}
         });
+        if($label==='VALID_BASELINE' && $GLOBALS['mode']==='ci-fixture'){
+            $psr=$server->validateAuthenticatedRequest((new \Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory)->createRequest($request));
+            $client=(new \Laravel\Passport\ClientRepository)->findActive($psr->getAttribute('oauth_client_id'));
+            $user=$provider->retrieveById($psr->getAttribute('oauth_user_id'));
+            $verified=$guard->user();
+            fwrite(STDERR,json_encode(['fixture_client'=>!!$client,'fixture_provider_user'=>!!$user,'fixture_guard_user'=>!!$verified,
+                'scope'=>$verified?->tokenCan('mcp:use'),'token_class'=>$verified?->token() ? get_class($verified->token()) : null],JSON_THROW_ON_ERROR)."\n");
+        }
         $called=false;
         $response=$middleware->handle($request,function($r)use(&$called,$write,$next,$need){
             $called=true;
