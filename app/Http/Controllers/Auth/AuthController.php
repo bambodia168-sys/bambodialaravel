@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Support\CheckoutCart;
 use App\Support\EmailOutbox;
+use App\Support\AccountSecurityEmails;
 use App\Support\Security\SignIn;
 use App\Models\User;
 use App\Models\UserTwoFactor;
@@ -156,13 +157,20 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::min(12)],
         ]);
 
-        $status = Password::reset($values, function (User $user, string $password): void {
+        $completedUser = null;
+        $status = Password::reset($values, function (User $user, string $password) use (&$completedUser): void {
             $user->forceFill([
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
             ])->save();
             event(new PasswordReset($user));
+            $completedUser = $user;
         });
+        // The broker has successfully completed and consumed the reset token.
+        // Optional notification failure must not turn a successful reset into a failed response.
+        if ($status === Password::PASSWORD_RESET && $completedUser instanceof User) {
+            AccountSecurityEmails::passwordResetCompleted($completedUser, $request);
+        }
 
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', __($status))

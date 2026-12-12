@@ -13,6 +13,11 @@ final class EmailActionLinks
         'account.social_sign_in' => 'account.security',
         'account.sign_in' => 'account.security',
         'account.two_factor_changed' => 'account.security',
+        'account.password.changed' => 'account.security',
+        'account.two_factor.enabled' => 'account.security',
+        'account.two_factor.disabled' => 'account.security',
+        'account.passkey.added' => 'account.security',
+        'account.passkey.removed' => 'account.security',
         'account.profile_verified' => 'account',
         'account.identity.verified' => 'account',
         'account.identity.revoked' => 'account',
@@ -90,6 +95,10 @@ final class EmailActionLinks
         if ($event && InvoiceEventEmails::reserved($event)) {
             $collection = self::routePath('account.invoices.index');
             return $collection !== null && $path === $collection ? $collection : null;
+        }
+        if ($event && in_array($event, AccountSecurityEmails::EVENTS, true)) {
+            $security = self::routePath('account.security');
+            return $security !== null && $path === $security ? $security : null;
         }
         if ($event && isset(self::FIXED[$event])) return self::routePath(self::FIXED[$event]);
         // Preserve the real producer's authorized record path, including query
