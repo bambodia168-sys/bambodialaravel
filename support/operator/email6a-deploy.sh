@@ -293,7 +293,22 @@ foreach (['index'=>'dashboard.support','show'=>'dashboard.support.show','reply'=
  $r=$routes->getByName($name);
  gate($r!==null && $r->getActionName()===App\Http\Controllers\Dashboard\SupportCenterController::class.'@'.$action && in_array('capability:support_center',$r->gatherMiddleware(),true),'support staff route: '.$name);
 }
-gate(is_callable([App\Support\UserManagementAccess::class,'allows']) && is_callable([App\Models\User::class,'supportTicketRoutePrefix']),'support access dependency');
+gate(is_callable([App\Support\UserManagementAccess::class,'allows']),'support capability static dependency');
+gate(method_exists(App\Models\User::class,'supportTicketRoutePrefix'),'support workspace method exists');
+$workspaceMethod=new ReflectionMethod(App\Models\User::class,'supportTicketRoutePrefix');
+gate($workspaceMethod->isPublic() && !$workspaceMethod->isStatic() && $workspaceMethod->getNumberOfRequiredParameters()===0,'support workspace method signature');
+// Unsaved synthetic models only: no user records, permission edits, ticket writes or mail.
+foreach (['customer'=>'account.support','subscriber'=>'account.support','freelancer'=>'studio.support-tickets','staff'=>'dashboard.support-tickets','admin'=>'dashboard.support-tickets','super_admin'=>'dashboard.support-tickets'] as $role=>$prefix) {
+ $probe=new App\Models\User();
+ $probe->forceFill(['role'=>$role]);
+ gate(is_callable([$probe,'supportTicketRoutePrefix']),'support workspace instance callable: '.$role);
+ gate($probe->supportTicketRoutePrefix()===$prefix,'support workspace role mapping: '.$role);
+ $collection=match($prefix){'account.support'=>'/account/support-tickets','studio.support-tickets'=>'/studio/support-tickets','dashboard.support-tickets'=>'/dashboard/support-tickets'};
+ gate(route($prefix.'.index',absolute:false)===$collection,'support collection route: '.$role);
+ gate(route($prefix.'.show',123456789,false)===$collection.'/123456789','support detail route: '.$role);
+}
+echo "SUPPORT_ACCESS_STATIC_AND_INSTANCE_CONTRACT=PASS\n";
+echo "SUPPORT_WORKSPACE_ROLE_MAPPING=6/6_PASS\n";
 echo "SUPPORT_SCHEMA_AND_AUTHORIZED_ROUTES=PASS\n";
 $supportLegacy=[];
 foreach(['support.replied','support.status_changed','security.alert.detected'] as $event) $supportLegacy[$event]=App\Support\EmailOutbox::template($event)['enabled']??null;
