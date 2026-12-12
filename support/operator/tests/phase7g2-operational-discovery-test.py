@@ -5,7 +5,7 @@ root=pathlib.Path(__file__).resolve().parents[3]
 tree=ast.parse((root/"support/operator/phase7g2-registry-inventory.py").read_text())
 node=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="PHP_CHECK" for t in n.targets))
 php=ast.literal_eval(node.value)
-block=php.split("// BEGIN_OPERATIONAL_DISCOVERY",1)[1].split("// END_OPERATIONAL_DISCOVERY",1)[0]
+block=php.split("// BEGIN_OPERATIONAL_DISCOVERY",1)[1].split("\n",1)[1].split("// END_OPERATIONAL_DISCOVERY",1)[0]
 fixture=r'''
 namespace App\Models {
     class User {
