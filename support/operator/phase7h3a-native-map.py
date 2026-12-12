@@ -129,32 +129,93 @@ def request(sock,method,path,host,referer=""):
     header,sep,body=data.partition(b"\r\n\r\n")
     need(sep and header.startswith(b"HTTP/1.1 200 ") and body in (b"0|1",b"1|0",b"0|0",b"1|1"),"NATIVE_MAP_RESPONSE_REVIEW")
     return {"normal":int(chr(body[0])),"safe":int(chr(body[2]))}
+def clear_test_socket(root):
+    # Some builds may leave a Unix socket after nginx -t. Only remove a socket
+    # in our new private directory, after the test process has exited.
+    path=root/"test.sock"
+    if not os.path.lexists(path):return False
+    need(root.resolve()==root and stat.S_IMODE(root.stat().st_mode)==0o700,"ISOLATED_SOCKET_PARENT")
+    st=path.lstat()
+    need(stat.S_ISSOCK(st.st_mode) and st.st_uid==os.geteuid(),"UNEXPECTED_TEST_SOCKET_ARTIFACT")
+    path.unlink()
+    return True
+def startup_diagnostic(root,rc):
+    # Read only private synthetic instance logs, bounded, never raw stderr.
+    chunks=[]
+    for name in ("startup.log","error.log","foreground.stderr","config-test.stderr"):
+        p=root/name
+        try:
+            st=p.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid():continue
+            with p.open("rb") as f:
+                f.seek(max(0,st.st_size-65536))
+                chunks.append(f.read(65536))
+        except OSError:continue
+    data=b"\n".join(chunks).lower()
+    patterns={
+        "ADDRESS_IN_USE":rb"address already in use|bind\(\).{0,180}\(98:",
+        "PERMISSION_DENIED":rb"permission denied|operation not permitted",
+        "FILE_OR_DIRECTORY_MISSING":rb"no such file or directory",
+        "SOCKET_BIND":rb"bind\(\)|listen\(\)",
+        "SHARED_MEMORY":rb"shared memory|shmget|shmat|mmap\(\)",
+        "MODULE_INITIALIZATION":rb"init_module|init_process|module.*(?:failed|error)|lua.*(?:failed|error)",
+        "EVENT_INITIALIZATION":rb"event.*(?:failed|error)|epoll.*failed|io_setup.*failed",
+        "RESOURCE_LIMIT":rb"too many open files|resource temporarily unavailable|cannot allocate memory",
+        "PROCESS_ID_OR_LOCK":rb"(?:pid|lock).{0,120}(?:failed|error)",
+        "CONFIGURATION":rb"unknown directive|invalid number of arguments|directive is not allowed|configuration file.*test failed",
+        "EMERGENCY":rb"\[emerg\]","ALERT":rb"\[alert\]"
+    }
+    kinds=[k for k,v in patterns.items() if re.search(v,data)]
+    errnos=sorted({int(x) for x in re.findall(rb"\(([0-9]{1,3}): [^)\r\n]{1,120}\)",data)})[:12]
+    return {"exit_code":rc,"categories":kinds,"errno":errnos,"private_diagnostic_bytes":len(data)}
 def native(nginx,maps):
     with tempfile.TemporaryDirectory(prefix="b7h3a-map-",dir="/var/tmp") as d:
         root=pathlib.Path(d);conf=root/"nginx.conf";conf.write_text(isolated_config(root,maps))
         args=[nginx,"-p",str(root)+"/","-c",str(conf),"-e",str(root/"startup.log"),"-g","daemon off; master_process off;"]
         # Real nginx in a fresh network namespace. Only a temporary Unix socket is reachable.
-        prefix=["unshare","--net","--"]
+        prefix=["unshare","--net","--mount","--propagation","private","--"]
         p=subprocess.run(prefix+args+["-t"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
         if p.returncode:
             msg=p.stderr.decode("utf-8","replace")
             m=re.search(r'unknown "([A-Za-z_][A-Za-z0-9_]{0,100})" variable',msg)
             if m:print("NATIVE_UNKNOWN_VARIABLE="+safe_variable("$"+m.group(1)),flush=True)
             need(False,"ISOLATED_NATIVE_CONFIG_TEST_RC_"+str(p.returncode))
-        p=subprocess.Popen(prefix+args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
-        try:
-            sock=root/"test.sock"
-            for _ in range(100):
-                if sock.exists():break
-                need(p.poll() is None,"ISOLATED_NATIVE_PROCESS_EXIT")
-                time.sleep(.03)
-            need(sock.exists(),"ISOLATED_NATIVE_SOCKET_TIMEOUT")
-            return [{"host":host,"case":name,"referrer_case":refcase,**request(sock,method,path,host,ref)} for host in ("bambodia.com","www.bambodia.com") for name,method,path in CASES for refcase,ref in (("absent",""),("approval","https://"+host+"/dashboard/social-media/mcp-approval?fixture=marker"))]
-        finally:
-            if p.poll() is None:
-                os.killpg(p.pid,signal.SIGTERM)
-                try:p.wait(timeout=5)
-                except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+        print("ISOLATED_NATIVE_CONFIG_TEST=PASS",flush=True)
+        print("ISOLATED_CONFIG_TEST_SOCKET_CLEANUP="+("REMOVED" if clear_test_socket(root) else "NOT_NEEDED"),flush=True)
+        # The config test may leave a private pid artifact too. The live
+        # instance is never addressed by pid, socket, signal or config path.
+        pidfile=root/"nginx.pid"
+        if os.path.lexists(pidfile):
+            st=pidfile.lstat();need(stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid(),"UNEXPECTED_TEST_PID_ARTIFACT")
+            pidfile.unlink()
+        with (root/"foreground.stderr").open("wb") as err:
+            p=subprocess.Popen(prefix+args,stdout=subprocess.DEVNULL,stderr=err,start_new_session=True)
+            try:
+                sock=root/"test.sock"
+                for _ in range(200):
+                    rc=p.poll()
+                    if rc is not None:
+                        print("ISOLATED_NATIVE_STARTUP_DIAGNOSTIC="+json.dumps(startup_diagnostic(root,rc),separators=(",",":")),flush=True)
+                        raise SystemExit("STOP=ISOLATED_NATIVE_PROCESS_EXIT")
+                    if sock.exists():
+                        # Socket creation alone is not evidence that the process
+                        # is still alive and listening.
+                        try:
+                            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as ready:
+                                ready.settimeout(.15);ready.connect(str(sock))
+                            break
+                        except (OSError,TimeoutError):pass
+                    time.sleep(.03)
+                else:
+                    print("ISOLATED_NATIVE_STARTUP_DIAGNOSTIC="+json.dumps(startup_diagnostic(root,p.poll()),separators=(",",":")),flush=True)
+                    raise SystemExit("STOP=ISOLATED_NATIVE_SOCKET_TIMEOUT")
+                print("ISOLATED_NATIVE_SOCKET_READY=PASS",flush=True)
+                return [{"host":host,"case":name,"referrer_case":refcase,**request(sock,method,path,host,ref)} for host in ("bambodia.com","www.bambodia.com") for name,method,path in CASES for refcase,ref in (("absent",""),("approval","https://"+host+"/dashboard/social-media/mcp-approval?fixture=marker"))]
+            finally:
+                if p.poll() is None:
+                    os.killpg(p.pid,signal.SIGTERM)
+                    try:p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
 def main():
     need(os.geteuid()==0 and len(sys.argv)==4,"ROOT_AND_PINNED_HELPERS")
     os.umask(0o077);review=load(sys.argv[1],REVIEW_BLOB);dep=load(sys.argv[2],DEPLOY_BLOB);prep=load(sys.argv[3],PREP_BLOB)

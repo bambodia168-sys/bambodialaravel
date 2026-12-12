@@ -53,3 +53,24 @@ if nginx:
     assert len(cases)==36
     assert all(x["normal"]==0 and x["safe"]==1 for x in cases if x["host"]=="bambodia.com" and x["case"]=="mcp")
     print("NATIVE_HEADER_AND_REFERRER_MAP_FIXTURE=PASS")
+
+# An nginx configuration test can leave a Unix socket on some builds.
+import socket,os,json
+with tempfile.TemporaryDirectory(prefix="b7h3a-fixture-") as td:
+    p=pathlib.Path(td)
+    assert not m.clear_test_socket(p)
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+        sock.bind(str(p/"test.sock"))
+    assert m.clear_test_socket(p) and not (p/"test.sock").exists()
+    (p/"test.sock").write_text("do not remove")
+    try:m.clear_test_socket(p)
+    except SystemExit as e:assert str(e)=="STOP=UNEXPECTED_TEST_SOCKET_ARTIFACT"
+    else:raise AssertionError("non-socket artifact removed")
+    assert (p/"test.sock").read_text()=="do not remove"
+    (p/"foreground.stderr").write_text('nginx: [emerg] bind() to unix:/private/secret-placeholder failed (98: Address already in use)')
+    (p/"error.log").write_text('nginx: [alert] init_process module failed (13: Permission denied)')
+    diagnostic=m.startup_diagnostic(p,1)
+    assert diagnostic["exit_code"]==1 and diagnostic["errno"]==[13,98]
+    assert {"ADDRESS_IN_USE","PERMISSION_DENIED","SOCKET_BIND","MODULE_INITIALIZATION"}<=set(diagnostic["categories"])
+    assert "secret-placeholder" not in json.dumps(diagnostic) and "/private/" not in json.dumps(diagnostic)
+print("ISOLATED_SOCKET_ARTIFACT_AND_STARTUP_REDACTION=PASS")
