@@ -6,7 +6,7 @@ PHP="/www/server/php/85/bin/php"
 REPORT=pathlib.Path("/var/tmp/bambodia-phase7g2-6nink7jh.json")
 REPORT_SHA="a6ab8b8946f0d2df83a36bd8be42629e7b9c6377cb980d377e9c587b17cf87df"
 CANDIDATE="6ab1d308888f7a58aa65ac1bb7c72cc4d4e94e72"
-HARNESS_COMMIT="d54ade3490a8b88bab11f6350230b6c6d145775e"
+HARNESS_COMMIT="8125c1783566b3de49c5aca9fb93390d4e664566"
 FILES={
 "app/Http/Controllers/Api/BambodiaMcpController.php":"ecd01b74613b0e45f3a78493ab6d946f81d3f240",
 "app/Support/Mcp/SocialMediaRegistry.php":"d09caadfaadf33471dfc604a7fb2c1eeb6197d62",
@@ -65,7 +65,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bambodia-phase7g3-fixture-",dir="/var/tmp") as directory:
         root=pathlib.Path(directory);root.chmod(0o755)
         for rel,h in FILES.items():write_fixture(root,rel,fetch(rel,CANDIDATE,h))
-        write_fixture(root,"fixture.php",fetch("support/operator/phase7g3-passport-fixture.php",HARNESS_COMMIT,"4df31f1047b1a404b198f76e5b389aa4f42a0665"))
+        write_fixture(root,"fixture.php",fetch("support/operator/phase7g3-passport-fixture.php",HARNESS_COMMIT,"47e488487571ee55fb0565fd99558c2c15475dd0"))
         print("PINNED_CANDIDATE_FILES=8/8_PASS",flush=True)
         launcher='''set -Eeuo pipefail
 mount --bind "$1" "$1"
@@ -83,7 +83,7 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp PHAS
             for line in p.stderr.decode("utf-8","replace").splitlines():
                 if re.fullmatch(r"FIXTURE_STAGE=[A-Z0-9_]+ TYPE=[A-Za-z_][A-Za-z0-9_\\]* LINE=[0-9]+",line):print(line,flush=True)
             raise SystemExit("STOP=ISOLATED_PASSPORT_FIXTURE_RC_"+str(p.returncode))
-        expected_lines=["AUTHORIZATION_FIXTURE_CASES=22/22_PASS","PASSPORT_SIGNATURE_EXPIRY_REVOCATION=PASS","SCOPE_AND_REGISTRY_GATES=PASS","FIXTURE_DB_AND_NO_HTTP=PASS"]
+        expected_lines=["AUTHORIZATION_FIXTURE_CASES=23/23_PASS","PASSPORT_SIGNATURE_EXPIRY_REVOCATION=PASS","SCOPE_AND_REGISTRY_GATES=PASS","FIXTURE_DB_AND_NO_HTTP=PASS"]
         need(p.stdout.decode().splitlines()==expected_lines,"FIXTURE_OUTPUT_MISMATCH")
         need(not p.stderr,"UNEXPECTED_FIXTURE_STDERR")
         for line in expected_lines:print(line)
