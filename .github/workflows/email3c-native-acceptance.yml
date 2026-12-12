@@ -1,0 +1,71 @@
+name: EMAIL.3C Native Overlay Acceptance
+on:
+  push:
+    branches: [qa/email3c-native-acceptance]
+permissions:
+  contents: read
+jobs:
+  native-overlay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: email
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e9d09d83b125e9943fc5a0a0d9d693f9f180372
+          path: native
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip
+          coverage: none
+      - name: Verify and stage exact isolated native overlay
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$(git -C native rev-parse HEAD)" == 4e9d09d83b125e9943fc5a0a0d9d693f9f180372 ]]
+          [[ "$(git -C native hash-object app/Support/Invoices/InvoiceDeliveryService.php)" == 0acdea1c637faaceaabaa387bf07347a6cab5f54 ]]
+          [[ "$(git -C email hash-object support/email3c/native-invoice-delivery.patch)" == 6a90eb6079322643e04c8120754a893c0ef7aab6 ]]
+          git -C native apply --check "$PWD/email/support/email3c/native-invoice-delivery.patch"
+          git -C native apply "$PWD/email/support/email3c/native-invoice-delivery.patch"
+          for p in app/Support/EmailTemplates.php app/Support/EmailTemplateLibrary.php app/Support/EmailActionLinks.php app/Support/EmailOutbox.php app/Support/InvoiceEventEmails.php app/Support/OrderPaymentEmails.php app/Support/LicenseLifecycleEmails.php app/Support/EmailLayout.php app/Support/BuilderContent.php app/Mail/PlatformEmail.php resources/views/mail/platform-email.blade.php resources/views/mail/platform-email-text.blade.php composer.json support/ci-email2b-composer-install.sh support/ci-email2b-advisory-preflight.php; do
+            [[ "$(git -C email hash-object "$p")" == "$(git -C email rev-parse "28e3ee49f9ee95dd936130f746e694750cd1d71b:$p")" ]]
+            install -D -m 0644 "email/$p" "native/$p"
+          done
+          install -m 0644 email/support/email3c/Email3cNativeBridgeAcceptanceTest.php native/tests/Feature/Email3cNativeBridgeAcceptanceTest.php
+          git -C native diff --check
+          php -l native/app/Support/Invoices/InvoiceDeliveryService.php
+          php -l native/tests/Feature/Email3cNativeBridgeAcceptanceTest.php
+          echo NATIVE_OVERLAY_STAGING=PASS
+      - name: Install audited email dependency baseline in isolated native tree
+        working-directory: native
+        run: |
+          bash support/ci-email2b-composer-install.sh --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: Execute new native bridge scenarios only
+        working-directory: native
+        run: |
+          set -Eeuo pipefail
+          vendor/bin/phpunit tests/Feature/Email3cNativeBridgeAcceptanceTest.php --log-junit /tmp/email3c-native.xml
+          echo EMAIL3C_NATIVE_OVERLAY_ACCEPTANCE=PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: email3c-native-acceptance
+          path: /tmp/email3c-native.xml
+          if-no-files-found: warn
