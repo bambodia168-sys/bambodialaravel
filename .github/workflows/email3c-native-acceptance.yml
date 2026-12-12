@@ -1,7 +1,10 @@
 name: EMAIL.3C Native Overlay Acceptance
 on:
-  push:
-    branches: [qa/email3c-native-acceptance]
+  pull_request:
+    branches: [feature/email3c-invoice-integration]
+    paths:
+      - '.github/workflows/email3c-native-acceptance.yml'
+      - 'support/email3c/Email3cNativeBridgeAcceptanceTest.php'
 permissions:
   contents: read
 jobs:
@@ -21,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: email
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@v4
