@@ -53,7 +53,7 @@ try {
         public function report(\Throwable $e):void {if($this->mode==='ci-fixture')fwrite(STDERR,'CI_PASSPORT_REJECTION='.get_class($e).' '.$e->getMessage()."\n");}
     });
     foreach([\Illuminate\Database\DatabaseServiceProvider::class,\Illuminate\Hashing\HashServiceProvider::class,
-        \Illuminate\Translation\TranslationServiceProvider::class,\Illuminate\Validation\ValidationServiceProvider::class] as $provider)$app->register($provider);
+        \Illuminate\Filesystem\FilesystemServiceProvider::class,\Illuminate\Translation\TranslationServiceProvider::class,\Illuminate\Validation\ValidationServiceProvider::class] as $provider)$app->register($provider);
     $app->boot();
     $db=$app['db']->connection();
     $need($db->getDriverName()==='sqlite'&&$db->getDatabaseName()===':memory:','fixture DB');
@@ -160,7 +160,7 @@ try {
             $rpc->attributes->add($r->attributes->all());
             $res=$app->make(\App\Http\Controllers\Api\BambodiaMcpController::class)->handle($rpc);
             $body=json_decode($res->getContent(),true,512,JSON_THROW_ON_ERROR)['result'];
-            $need(($body['isError']??false)===true&&str_contains($body['content'][0]['text'],'Social media tool is unavailable or not authorized'),'write denied');
+            $need(($body['isError']??false)===true&&str_contains($body['content'][0]['text'],'Social media tool is unavailable or not authorized'),'write denied'.($GLOBALS['mode']==='ci-fixture'?' '.json_encode($body):''));
         }
         return new \Illuminate\Http\JsonResponse(['ok'=>true]);
     });
