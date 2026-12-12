@@ -45,9 +45,8 @@ try {
     config([$issuerKey=>'https://bambodia.com']);
     $app->instance('request',\Illuminate\Http\Request::create('https://bambodia.com/mcp','POST'));
     $app->instance('url',new \Illuminate\Routing\UrlGenerator(new \Illuminate\Routing\RouteCollection,$app['request']));
-    $app->instance(\Illuminate\Contracts\Routing\ResponseFactory::class,new class {
-        public function json($data=[],$status=200,$headers=[],$options=0){return new \Illuminate\Http\JsonResponse($data,$status,$headers,$options);}
-    });
+    $views=new \Illuminate\View\Factory(new \Illuminate\View\Engines\EngineResolver,new \Illuminate\View\FileViewFinder(new \Illuminate\Filesystem\Filesystem,[]),$app['events']);
+    $app->instance(\Illuminate\Contracts\Routing\ResponseFactory::class,new \Illuminate\Routing\ResponseFactory($views,new \Illuminate\Routing\Redirector($app['url'])));
     // Passport's negative cases may report an exception; retain no raw exception text.
     $app->instance(\Illuminate\Contracts\Debug\ExceptionHandler::class,new class {
         public function report(\Throwable $e):void {}
@@ -194,5 +193,6 @@ try {
     echo "FIXTURE_DB_AND_NO_HTTP=PASS\n";
 }catch(\Throwable $e){
     // Stage is fixed by harness; exception text might include a synthetic bearer or SQL.
+    if(($mode??null)==='ci-fixture')fwrite(STDERR,"CI_SYNTHETIC_DIAGNOSTIC=".basename($e->getFile()).":".$e->getLine()." ".$e->getMessage()."\n");
     fwrite(STDERR,"FIXTURE_STAGE=".$stage." TYPE=".get_class($e)." LINE=".$e->getLine()."\n");exit(1);
 }
