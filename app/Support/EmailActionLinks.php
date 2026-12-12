@@ -73,6 +73,7 @@ final class EmailActionLinks
         'license.creator.review.requested' => ['dashboard.licenses.index', 'Open License Manager'],
         'license.support.requested' => ['dashboard.licenses.index', 'Open License Manager'],
         'vault.version.reviewed' => ['studio.products.index', 'View products'],
+        'support.customer_reply' => ['dashboard.support', 'Open support management'],
         'privacy.request.responded' => ['privacy.index', 'View privacy requests'],
         'detail.comment.received' => ['account.notifications', 'View notifications'],
         'security.alert.detected' => ['security.index', 'Open Security Dashboard'],
@@ -106,6 +107,7 @@ final class EmailActionLinks
             if ($event === 'commerce.payment.review_requested' && ! in_array($name, ['dashboard.orders.show', 'dashboard.orders.index'], true)) return null;
             if (in_array($event, OrderPaymentEmails::EVENTS, true) && $event !== 'commerce.payment.review_requested'
                 && ! in_array($name, ['account.orders.show', 'account.orders.index'], true)) return null;
+            if ($event && in_array($event, SupportConversationEmails::EVENTS, true) && ! SupportConversationEmails::routeAllowed($event, $name)) return null;
             if ($event && in_array($event, CollaborationEmails::EVENTS, true) && ! CollaborationEmails::routeAllowed($event, $name)) return null;
             if ($name === 'home' && ! in_array($event, [null, 'campaign.announcement', 'campaign.listing'], true)) return null;
             return $path;

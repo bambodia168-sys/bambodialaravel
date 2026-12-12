@@ -11,6 +11,7 @@ use App\Support\SupportMessageContent;
 use App\Support\SupportTicketTable;
 use App\Support\SupportTicketContext;
 use App\Support\SupportTicketFiles;
+use App\Support\SupportConversationEmails;
 use App\Support\SupportTicketSecrets;
 use Illuminate\Validation\Rule;
 use App\Support\UserManagementAccess;
@@ -81,6 +82,7 @@ class SupportController extends Controller
             }
             SupportTicketFiles::store($files, $firstMessage, $request->user(), $request);
             AuditEvent::record('support.ticket.created', $request->user(), $request);
+            SupportConversationEmails::ticketCreated($ticket, $request->user());
 
             return $ticket;
         });
@@ -198,7 +200,9 @@ class SupportController extends Controller
                 AccountNotification::deliver(
                     (int) $locked->assigned_to, 'support.replied', 'Customer replied to ticket',
                     'A support request assigned to you has a new response.',
-                    route('dashboard.support.show', $locked->public_id, false)
+                    route('dashboard.support.show', $locked->public_id, false),
+                    (int) $locked->assigned_to !== (int) $locked->user_id ? SupportConversationEmails::select('support.customer_reply') : null,
+                    ['source_id' => (int) $posted->id]
                 );
             }
             AuditEvent::record('support.customer.replied', $request->user(), $request);

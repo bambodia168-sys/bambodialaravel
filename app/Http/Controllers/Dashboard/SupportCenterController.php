@@ -9,6 +9,7 @@ use App\Models\AuditEvent;
 use App\Support\SupportMessageContent;
 use App\Support\SupportTicketTable;
 use App\Support\SupportTicketFiles;
+use App\Support\SupportConversationEmails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -144,7 +145,9 @@ class SupportCenterController extends Controller
             AccountNotification::deliver(
                 (int) $locked->user_id, 'support.replied', 'Support team replied',
                 'Your support request has a new response. Open the ticket to read it.',
-                route(($locked->owner?->supportTicketRoutePrefix() ?? 'account.support').'.show', $locked->public_id, false)
+                route(($locked->owner?->supportTicketRoutePrefix() ?? 'account.support').'.show', $locked->public_id, false),
+                (int) $request->user()->id !== (int) $locked->user_id ? SupportConversationEmails::select('support.staff_reply') : null,
+                ['source_id' => (int) $posted->id]
             );
             AuditEvent::record('support.staff.replied', $request->user(), $request);
         });
