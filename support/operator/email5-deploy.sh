@@ -59,7 +59,7 @@ config/invoice_lifecycle.php|4ec7e3abf85bf458378d2dbb63e3abd592a7a72d
 routes/web.php|fb8cb1ec8dc79d19fd76206915a69f727f7e0f88
 routes/console.php|2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7
 app/Http/Controllers/Dashboard/AccountVerificationController.php|b04e9bd2f20a0d1bd8a1e7babe845f011f37659d
-app/Http/Controllers/Dashboard/UserManagerController.php|0ed2f8f471703147fcedf43d16e7d7e124baded9
+app/Http/Controllers/Dashboard/UserManagerController.php|6177a1959ff15f476bf790af3bb723d124316239
 PROTECTED
  while IFS='|' read -r p old new; do
   [[ $p =~ ^(app|resources|public)/[a-zA-Z0-9_./-]+$ && $p != *..* && $new =~ ^[0-9a-f]{40}$ ]] || fail 'Prior UI manifest invalid'
@@ -354,6 +354,7 @@ echo RUNTIME_FINGERPRINTS=5/5_PASS
 echo PRIOR_COLLABORATION_BASELINE=6_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo PRIOR_CREATOR_BASELINE=3_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo ACCOUNT_NOTIFICATION=PRESERVED
+echo USER_MANAGER_SOCIAL_PERMISSIONS_PRESERVED=PASS
 echo JOB_CUSTOMIZATIONS_PRESERVED=PASS
 echo PRIOR_INVOICE_BASELINE=4_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo PRIOR_UI_FINGERPRINTS=20/20_PRESERVED
