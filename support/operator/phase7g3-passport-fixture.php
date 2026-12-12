@@ -48,8 +48,9 @@ try {
     $views=new \Illuminate\View\Factory(new \Illuminate\View\Engines\EngineResolver,new \Illuminate\View\FileViewFinder(new \Illuminate\Filesystem\Filesystem,[]),$app['events']);
     $app->instance(\Illuminate\Contracts\Routing\ResponseFactory::class,new \Illuminate\Routing\ResponseFactory($views,new \Illuminate\Routing\Redirector($app['url'])));
     // Passport's negative cases may report an exception; retain no raw exception text.
-    $app->instance(\Illuminate\Contracts\Debug\ExceptionHandler::class,new class {
-        public function report(\Throwable $e):void {}
+    $app->instance(\Illuminate\Contracts\Debug\ExceptionHandler::class,new class($mode) {
+        public function __construct(private string $mode){}
+        public function report(\Throwable $e):void {if($this->mode==='ci-fixture')fwrite(STDERR,'CI_PASSPORT_REJECTION='.get_class($e).' '.$e->getMessage()."\n");}
     });
     foreach([\Illuminate\Database\DatabaseServiceProvider::class,\Illuminate\Hashing\HashServiceProvider::class,
         \Illuminate\Translation\TranslationServiceProvider::class,\Illuminate\Validation\ValidationServiceProvider::class] as $provider)$app->register($provider);
@@ -111,12 +112,13 @@ try {
             $need($grant->allows('unknown')===false,'unknown scope');
             return $next?$next($r,$owner,$grant):new \Illuminate\Http\JsonResponse(['ok'=>true]);
         });
-        $need($response->getStatusCode()===$status,'HTTP status');
+        $need($response->getStatusCode()===$status,'HTTP status expected='.$status.' actual='.$response->getStatusCode());
         $need($called===($status===200),'continuation');
         if($status!==200)$need($response->headers->hasCacheControlDirective('no-store'),'no store');
         if($status===401||$status===403)$need($response->headers->has('WWW-Authenticate'),'challenge');
         $count++;
     };
+    $case('VALID_BASELINE',$token(),200,false);
     $case('MISSING_BEARER',null,401);
     $case('MALFORMED_BEARER','not-a-fixture-jwt',401);
     $case('INVALID_SIGNATURE',$token([],true),401);
@@ -187,7 +189,7 @@ try {
     $stage='FINAL_ISOLATION';
     $need($db->table('social_media_posts')->count()===0,'no posts');
     $need(\Illuminate\Support\Facades\Http::recorded()->isEmpty(),'no HTTP');
-    echo "AUTHORIZATION_FIXTURE_CASES=".$count."/22_PASS\n";
+    echo "AUTHORIZATION_FIXTURE_CASES=".$count."/23_PASS\n";
     echo "PASSPORT_SIGNATURE_EXPIRY_REVOCATION=PASS\n";
     echo "SCOPE_AND_REGISTRY_GATES=PASS\n";
     echo "FIXTURE_DB_AND_NO_HTTP=PASS\n";
