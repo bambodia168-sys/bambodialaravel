@@ -16,7 +16,11 @@ final class SocialMediaSchedulePreview
 
     public function preview(array $args,User $actor,bool $mayRead): array
     {
-        return DB::transaction(fn()=>$this->build($args,$actor,$mayRead,false));
+        return DB::transaction(function()use($args,$actor,$mayRead){
+            $fresh=User::query()->find($actor->id);
+            if(!$fresh||!$mayRead)$this->reject('access','Schedule preview is unavailable.');
+            return $this->build($args,$fresh,$mayRead,false);
+        });
     }
 
     /** Approval service uses locks in its enclosing transaction; no write here. */

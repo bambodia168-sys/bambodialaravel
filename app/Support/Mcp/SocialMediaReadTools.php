@@ -14,7 +14,8 @@ final class SocialMediaReadTools
 
     public function call(string $name,array $args,User $owner,bool $mayRead): array
     {
-        if(config('social_media.enabled')!==true || !$mayRead || $owner->role!=='super_admin'
+        $owner=User::query()->find($owner->id);
+        if(config('social_media.enabled')!==true || !$mayRead || !$owner || $owner->role!=='super_admin'
             || !UserManagementAccess::allows($owner,'social_media_manager')){
             throw ValidationException::withMessages(['access'=>'Social media MCP reads are unavailable.']);
         }

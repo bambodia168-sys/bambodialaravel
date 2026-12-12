@@ -1,0 +1,48 @@
+name: MCP Phase 7F security and native regression acceptance
+on:
+  push:
+    branches:
+      - feature/mcp-phase7f-social-security-20261212
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated dependencies
+        run: |
+          set -Eeuo pipefail
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          npm ci
+          npm run build
+      - name: All ten MCP tools and cross-tool security
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          for file in app/Support/Mcp/SocialMedia*.php app/Http/Controllers/Dashboard/McpSocialApprovalController.php; do php -l "$file"; done
+          php artisan test tests/Feature/McpSocialMediaPhase7ATest.php tests/Feature/McpSocialMediaPhase7BTest.php tests/Feature/McpSocialMediaPhase7CTest.php tests/Feature/McpSocialMediaPhase7DTest.php tests/Feature/McpSocialMediaPhase7ETest.php tests/Feature/McpSocialMediaPhase7FSecurityTest.php
+      - name: Targeted native Social Media Manager regressions
+        run: |
+          set -Eeuo pipefail
+          php artisan test tests/Feature/SocialMediaAuthorizationTest.php tests/Feature/SocialMediaPublicationTest.php tests/Feature/SocialMediaMediaTest.php tests/Feature/SocialMediaMemberPublishingTest.php tests/Feature/SocialMediaShortLinkIntegrationTest.php tests/Feature/SocialMediaPreviewInterfaceTest.php
