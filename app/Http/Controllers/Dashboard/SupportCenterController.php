@@ -10,6 +10,7 @@ use App\Support\SupportMessageContent;
 use App\Support\SupportTicketTable;
 use App\Support\SupportTicketFiles;
 use App\Support\SupportConversationEmails;
+use App\Support\SupportTransitionEmails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -104,7 +105,13 @@ class SupportCenterController extends Controller
                     ->whereNotNull('ciphertext')->where('expires_at', '>', now())->exists()) {
                 abort(403, 'An administrator must assign tickets containing temporary credentials.');
             }
+            $previousAssignee = $locked->assigned_to === null ? null : (int) $locked->assigned_to;
+            // Recheck eligibility under the ticket lock, without changing credential rules.
+            abort_if($assigneeId !== null && ! SupportTicketTable::assignees()->contains('id', $assigneeId), 422);
             $locked->update(['assigned_to' => $assigneeId]);
+            if ($previousAssignee !== $assigneeId) {
+                SupportTransitionEmails::assigned($locked);
+            }
             AccountNotification::deliver(
                 (int) $locked->user_id, 'support.status_changed', 'Support ticket assigned',
                 'Your support request assignment was updated.',
@@ -138,16 +145,20 @@ class SupportCenterController extends Controller
             $locked = SupportTicket::query()->lockForUpdate()->findOrFail($record->id);
             $posted = $locked->messages()->create(['user_id' => $request->user()->id, 'body' => $message]);
             SupportTicketFiles::store($files, $posted, $request->user(), $request);
+            $previousStatus = $locked->status;
             $locked->update(['status' => $data['status']]);
             if ($data['status'] === 'closed') {
                 $locked->eraseSharedCredentials();
             }
+            $transition = SupportTransitionEmails::selectStatus($previousStatus, $locked->status);
+            $specialized = $transition ?? ((int) $request->user()->id !== (int) $locked->user_id
+                ? SupportConversationEmails::select('support.staff_reply') : null);
             AccountNotification::deliver(
                 (int) $locked->user_id, 'support.replied', 'Support team replied',
                 'Your support request has a new response. Open the ticket to read it.',
                 route(($locked->owner?->supportTicketRoutePrefix() ?? 'account.support').'.show', $locked->public_id, false),
-                (int) $request->user()->id !== (int) $locked->user_id ? SupportConversationEmails::select('support.staff_reply') : null,
-                ['source_id' => (int) $posted->id]
+                $specialized,
+                ['source_id' => (int) ($transition !== null ? $locked->id : $posted->id)]
             );
             AuditEvent::record('support.staff.replied', $request->user(), $request);
         });
@@ -165,6 +176,7 @@ class SupportCenterController extends Controller
             if ($locked->status === $data['status']) {
                 return;
             }
+            $previousStatus = $locked->status;
             $locked->update(['status' => $data['status']]);
             if ($data['status'] === 'closed') {
                 $locked->eraseSharedCredentials();
@@ -172,7 +184,9 @@ class SupportCenterController extends Controller
             AccountNotification::deliver(
                 (int) $locked->user_id, 'support.status_changed', 'Support ticket updated',
                 'The status of your support request is now '.str_replace('_', ' ', $data['status']).'.',
-                route(($locked->owner?->supportTicketRoutePrefix() ?? 'account.support').'.show', $locked->public_id, false)
+                route(($locked->owner?->supportTicketRoutePrefix() ?? 'account.support').'.show', $locked->public_id, false),
+                SupportTransitionEmails::selectStatus($previousStatus, $locked->status),
+                ['source_id' => (int) $locked->id]
             );
             AuditEvent::record('support.status.changed', $request->user(), $request);
         });
