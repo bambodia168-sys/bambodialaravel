@@ -1,0 +1,247 @@
+<?php
+
+$stage='START';$subject=null;$mode=getenv('PHASE7H_MODE');$writing=$mode==='migration';
+$allowedMigrations=json_decode(getenv('PHASE7H_MIGRATIONS'),true,512,JSON_THROW_ON_ERROR);
+if(!in_array($mode,['pre','post','migration'],true)||count($allowedMigrations)!==3)exit(70);
+try{
+    $stage='AUTOLOAD';
+    require "vendor/autoload.php";
+    $stage='APPLICATION_CONSTRUCTION';
+    $app=require "bootstrap/app.php";
+    // Apply the read-only session option before providers boot or open PDO.
+    // This alters this CLI process's in-memory configuration only.
+    $stage='BOOTSTRAP_GUARD_REGISTRATION';
+    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\LoadConfiguration::class,function($app)use($writing){
+        if($app->configurationIsCached())throw new \RuntimeException('Cached configuration requires reconciliation');
+        $config=$app->make('config');
+        $config->set(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
+        if($writing)return;
+        $connections=$config->get('database.connections',[]);
+        if(($connections[$config->get('database.default')]['driver']??null)!=='mysql')throw new \RuntimeException('Expected MySQL');
+        $attr=class_exists(\Pdo\Mysql::class)?\Pdo\Mysql::ATTR_INIT_COMMAND:constant('PDO::MYSQL_ATTR_INIT_COMMAND');
+        $guard=function(array $connection)use($attr):array{
+            $options=$connection['options']??[];
+            if(!is_array($options)||isset($options[$attr])&&$options[$attr]!=='SET SESSION TRANSACTION READ ONLY')
+                throw new \RuntimeException('Unexpected PDO initialization option');
+            $connection['options']=array_replace($options,[$attr=>'SET SESSION TRANSACTION READ ONLY']);
+            return $connection;
+        };
+        foreach($connections as $name=>$connection){
+            if(($connection['driver']??null)!=='mysql')continue;
+            $connection=$guard($connection);
+            foreach(['read','write'] as $side)
+                if(isset($connection[$side])&&is_array($connection[$side])&&array_key_exists('options',$connection[$side]))
+                    $connection[$side]=$guard($connection[$side]);
+            $config->set('database.connections.'.$name,$connection);
+        }
+    });
+    $httpAttempts=0;
+    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\RegisterProviders::class,function()use(&$httpAttempts){
+        // BEGIN_HTTP_GUARD
+        \Illuminate\Support\Facades\Http::fake(function()use(&$httpAttempts){
+            ++$httpAttempts;
+            throw new \RuntimeException('Outbound HTTP disabled in inventory');
+        });
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        // END_HTTP_GUARD
+    });
+    $stage='CONSOLE_BOOTSTRAP';
+    $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    if(!$app->environment('production')||$app->configurationIsCached())exit(40);
+    config(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
+    // Do not reset the HTTP fake or recorded history after provider boot.
+    $stage='MYSQL_CONNECTION';
+    $db=\Illuminate\Support\Facades\DB::connection();
+    if($db->getDriverName()!=='mysql')exit(41);
+    $stage='MYSQL_READ_ONLY_SESSION';
+    $pdo=$db->getPdo();$reader=$db->getReadPdo();
+    foreach($pdo===$reader?[$pdo]:[$pdo,$reader] as $conn){
+        if(!$writing)$conn->exec('SET SESSION TRANSACTION READ ONLY');
+        if((int)$conn->query('SELECT @@session.transaction_read_only')->fetchColumn()!==($writing?0:1))exit(42);
+    }
+    $db->setReconnector(function(){throw new \RuntimeException('Reconnection disabled');});
+    $stage='MCP_CONFIGURATION';
+    if(config('mcp.production_enabled')!==true||config('mcp.production_writes_enabled')!==true||
+       config('mcp_operational_read.enabled')!==true||config('mcp_social.registry_enabled',false)!==false||
+       \App\Support\Mcp\McpResource::issuer()!=='https://bambodia.com')exit(43);
+
+    $stage='DEPLOYMENT_GATES';
+    if(hash('sha256',$db->getDatabaseName())!==getenv('PHASE7H_DB_HASH'))exit(71);
+    foreach(['registry','read','draft','preview','approval','schedule','change'] as $flag)
+        if(config('mcp_social.'.$flag.'_enabled',false)!==false)exit(72);
+    if($writing){
+        $stage='PINNED_MIGRATION';
+        $path=getenv('PHASE7H_MIGRATION');
+        if(!array_key_exists($path,$allowedMigrations)||!str_starts_with($path,'database/migrations/'))exit(73);
+        $full=base_path($path);
+        $data=file_get_contents($full);
+        if(sha1('blob '.strlen($data)."\0".$data)!==$allowedMigrations[$path])exit(73);
+        $migration=basename($path,'.php');
+        $table=substr($migration,strpos($migration,'create_')+7);
+        $schema=$db->getSchemaBuilder();
+        if(!$schema->hasTable('migrations')||$schema->hasTable($table)||$db->table('migrations')->where('migration',$migration)->exists())exit(74);
+        if($httpAttempts!==0||\Illuminate\Support\Facades\Http::recorded()->isNotEmpty())exit(48);
+        $migrator=app('migrator');
+        if(!$migrator->repositoryExists())exit(74);
+        // Only this exact file; never run a broad artisan migrate.
+        $migrator->run([$full],['step'=>true]);
+        if(!$schema->hasTable($table)||$db->table('migrations')->where('migration',$migration)->count()!==1||$db->table($table)->count()!==0)exit(75);
+        if($httpAttempts!==0||\Illuminate\Support\Facades\Http::recorded()->isNotEmpty())exit(48);
+        echo json_encode(['migration'=>$migration,'table'=>$table,'empty'=>true],JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+    $stage='ROUTE_INVENTORY';
+    $router=$app->make('router');$routes=[];
+    foreach($router->getRoutes() as $route)
+        if($route->uri()==='mcp'&&in_array('POST',$route->methods(),true))$routes[]=$route;
+    if(count($routes)!==1||$routes[0]->getActionName()!==\App\Http\Controllers\Api\BambodiaMcpController::class.'@handle')exit(44);
+    $route=$routes[0];
+    // Laravel configures HTTP middleware aliases when the HTTP kernel is resolved.
+    // Do this BEFORE gathering route middleware in a console-bootstrapped app.
+    // Construct the kernel only; never handle an HTTP request.
+    $stage='HTTP_KERNEL_CONSTRUCTION';
+    $kernel=$app->make(\Illuminate\Contracts\Http\Kernel::class);
+    $router=$app->make('router');
+    $stage='ROUTE_MIDDLEWARE_RESOLUTION';
+    $resolved=$router->gatherRouteMiddleware($route);
+    $classes=[\App\Http\Controllers\Api\BambodiaMcpController::class,\App\Support\Mcp\McpAccessGrant::class,\App\Support\Mcp\McpResource::class];
+    $stage='GLOBAL_MIDDLEWARE_INVENTORY';
+    $global=method_exists($kernel,'getGlobalMiddleware')?$kernel->getGlobalMiddleware():[];
+    $middlewareClasses=[];
+    $diagnostic=function(string $reason,string $group,int $index,?string $name=null):never{
+        // Never return middleware argument values or arbitrary source strings.
+        $safe=$name!==null&&preg_match('/^[A-Za-z_][A-Za-z0-9_.\\\\-]{0,159}$/D',$name)?$name:'REDACTED';
+        echo json_encode(['middleware_diagnostic'=>['reason'=>$reason,'group'=>$group,'index'=>$index,'name'=>$safe]],JSON_THROW_ON_ERROR);
+        exit(45);
+    };
+    $stage='MIDDLEWARE_CLASS_VALIDATION';
+    foreach(['route'=>$resolved,'global'=>$global] as $group=>$entries){
+        foreach(array_values($entries) as $index=>$entry){
+            if(!is_string($entry))$diagnostic('NON_STRING_ENTRY',$group,$index);
+            $name=explode(':',$entry,2)[0];
+            if(!class_exists($name))$diagnostic('UNRESOLVED_CLASS',$group,$index,$name);
+            $middlewareClasses[]=$name;
+            $classes[]=$name;
+        }
+    }
+    $sources=[];$authCandidates=[];
+    $stage='SOURCE_REFLECTION';
+    foreach(array_unique($classes) as $class){
+        $subject=$class;
+        $file=(new \ReflectionClass($class))->getFileName();
+        if(!$file||!str_starts_with($file,base_path().'/'))exit(46);
+        $sources[$class]=['path'=>substr($file,strlen(base_path())+1),'sha256'=>hash_file('sha256',$file)];
+        if(in_array($class,$middlewareClasses,true)){
+            $source=file_get_contents($file);
+            if($source===false)exit(46);
+            $owner=str_contains($source,'bambodia_api_owner');
+            $token=str_contains($source,'bambodia_api_token');
+            $grant=str_contains($source,'McpAccessGrant');
+            if($owner||$token||$grant)$authCandidates[$class]=['owner_attribute'=>$owner,'token_attribute'=>$token,'grant_reference'=>$grant];
+        }
+    }
+    $subject=null;
+    $stage='CONTROLLER_CONSTRUCTION';
+    $c=app(\App\Http\Controllers\Api\BambodiaMcpController::class);
+    $stage='LEGACY_51_DISCOVERY';
+    $base=(new \ReflectionMethod($c,'definitions'))->invoke($c,true);
+    // BEGIN_OPERATIONAL_DISCOVERY (exercised by the isolated operator regression)
+    $extra=[];$eligibleCount=0;$bestCount=-1;$bestAdapterCounts=[];
+    $stage='ELIGIBLE_ACTOR_QUERY';
+    foreach(\App\Models\User::query()->where('role','super_admin')->where('account_status','active')->lazyById(100) as $actor){
+        $eligibleCount++;
+        $candidate=[];$adapterCounts=[];
+        foreach([\App\Support\Mcp\OperationalReviewQueueTools::class,\App\Support\Mcp\OperationalSupportTools::class,
+          \App\Support\Mcp\OperationalInvoicePdfStatusTools::class,\App\Support\Mcp\OperationalContractTools::class] as $adapter){
+            $stage='OPERATIONAL_READ_DISCOVERY';$subject=$adapter;
+            $part=$adapter::definitions($actor,true);
+            $adapterCounts[]=count($part);
+            $candidate=array_merge($candidate,$part);
+        }
+        if(count($candidate)>$bestCount){$bestCount=count($candidate);$bestAdapterCounts=$adapterCounts;}
+        if(count($candidate)===6){$extra=$candidate;break;}
+    }
+    if(count($base)!==51||count($extra)!==6){
+        // Counts only; never expose actor identities or definition payloads.
+        echo json_encode(['registry_count_diagnostic'=>[
+            'base_count'=>count($base),'extra_count'=>count($extra),
+            'eligible_actors_examined'=>$eligibleCount,'best_candidate_count'=>max(0,$bestCount),
+            'adapter_counts'=>$bestAdapterCounts
+        ]],JSON_THROW_ON_ERROR);
+        exit(47);
+    }
+    // END_OPERATIONAL_DISCOVERY
+    $subject=null;
+    $stage='REGISTRY_AUTHORIZATION_METADATA';
+    $defs=(new \ReflectionMethod($c,'authorizeDefinitions'))->invoke($c,array_merge($base,$extra));
+
+    $stage='DEPLOYMENT_REGISTRY_RPC';
+    // Local controller dispatch with real grant class, no OAuth token or HTTP.
+    $rpc=function(string $method,array $params=[])use($actor,$c){
+        $request=\Illuminate\Http\Request::create('https://bambodia.com/mcp','POST',[],[],[],['CONTENT_TYPE'=>'application/json'],
+            json_encode(['jsonrpc'=>'2.0','id'=>1,'method'=>$method,'params'=>$params],JSON_THROW_ON_ERROR));
+        $request->attributes->set('bambodia_api_owner',$actor);
+        $request->attributes->set('bambodia_api_token',new \App\Support\Mcp\McpAccessGrant(true));
+        $response=$c->handle($request);
+        if($response->getStatusCode()!==200||!$response->headers->hasCacheControlDirective('no-store'))exit(76);
+        return json_decode($response->getContent(),true,512,JSON_THROW_ON_ERROR)['result']??null;
+    };
+    $listed=$rpc('tools/list')['tools']??null;
+    if(!is_array($listed)||count($listed)!==57)exit(76);
+    $stage='SOCIAL_ROUTE_CHECK';
+    $nativeRoutes=[];$approvalRoutes=[];
+    foreach($router->getRoutes() as $r){
+        $n=$r->getName();
+        if(!is_string($n)||!str_starts_with($n,'dashboard.social-media.'))continue;
+        $item=[$r->methods(),$r->uri(),$r->getActionName(),$router->gatherRouteMiddleware($r)];
+        if(str_starts_with($n,'dashboard.social-media.mcp.'))$approvalRoutes[$n]=$item;
+        else $nativeRoutes[$n]=$item;
+    }
+    if($mode==='post'){
+        if(count($approvalRoutes)!==3)exit(77);
+        foreach(\App\Support\Mcp\SocialMediaToolContracts::definitions() as $definition){
+            $out=$rpc('tools/call',['name'=>$definition['name'],'arguments'=>[]]);
+            if(($out['isError']??false)!==true||!str_contains($out['content'][0]['text']??'','Social media tool is unavailable or not authorized'))exit(78);
+        }
+    }elseif(count($approvalRoutes)!==0)exit(77);
+    $stage='DATABASE_SCHEMA_AND_GRANTS';
+    $schema=$db->getSchemaBuilder();
+    if(!$schema->hasTable('users')||!$schema->hasTable('migrations'))exit(79);
+    $tables=[];
+    foreach($allowedMigrations as $path=>$h){
+        $migration=basename($path,'.php');$table=substr($migration,strpos($migration,'create_')+7);
+        $exists=$schema->hasTable($table);
+        $rows=$db->table('migrations')->where('migration',$migration)->count();
+        $tables[$table]=['exists'=>$exists,'ledger_rows'=>$rows,'count'=>$exists?$db->table($table)->count():null,
+           'ddl'=>$exists?(array)$db->selectOne('SHOW CREATE TABLE '.$table):null];
+    }
+    $ledger=$db->table('migrations')->orderBy('id')->get(['id','migration','batch'])->all();
+    $usersDDL=(array)$db->selectOne('SHOW CREATE TABLE users');
+    $migrationDDL=(array)$db->selectOne('SHOW CREATE TABLE migrations');
+    $grants=array_map(fn($r)=>array_values((array)$r)[0],$db->select('SHOW GRANTS FOR CURRENT_USER'));
+    $schemaName=$db->getDatabaseName();
+    $stage='HTTP_SIDE_EFFECT_CHECK';
+    // BEGIN_HTTP_CHECK
+    // Do not depend on PHPUnit (a development-only package).
+    if($httpAttempts!==0||\Illuminate\Support\Facades\Http::recorded()->isNotEmpty())exit(48);
+    // END_HTTP_CHECK
+    $stage='REPORT_SERIALIZATION';
+    echo json_encode(['database_identity_sha256'=>hash('sha256',$db->getDatabaseName()),
+       'mcp_route'=>['action'=>$route->getActionName(),'middleware'=>$route->gatherMiddleware()],
+       'resolved_middleware'=>$resolved,'global_middleware_classes'=>array_values(array_unique(array_map(fn($m)=>explode(':',$m,2)[0],$global))),
+       'auth_source_candidates'=>$authCandidates,'sources'=>$sources,'definitions'=>$defs,'listed'=>$listed,
+       'native_routes'=>$nativeRoutes,'approval_routes'=>$approvalRoutes,'tables'=>$tables,'ledger'=>$ledger,
+       'users_ddl'=>$usersDDL,'migration_ddl'=>$migrationDDL,'grants'=>$grants,'schema_name'=>$schemaName],JSON_THROW_ON_ERROR);
+}catch(\Throwable $e){
+    // Never output exception messages, trace, arguments, request data or SQL.
+    // Report only stage, exception class, vetted class subject and numeric line.
+    $safeClass=function($value){
+        return is_string($value)&&preg_match('/^[A-Za-z_][A-Za-z0-9_\\\\]{0,199}$/D',$value)?$value:'REDACTED';
+    };
+    echo json_encode(['exception_diagnostic'=>[
+        'stage'=>$stage,'type'=>$safeClass(get_class($e)),
+        'subject'=>$subject===null?'NONE':$safeClass($subject),
+        'line'=>$e->getLine()
+    ]],JSON_THROW_ON_ERROR);
+    exit(49);
+}
