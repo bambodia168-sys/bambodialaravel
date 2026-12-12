@@ -1,0 +1,23 @@
+name: MCP Phase 7H.3A read activation rehearsal
+on:
+  push:
+    branches: [ops/mcp-phase7h3a-read-activation-20261212]
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - run: |
+          set -Eeuo pipefail
+          php -l support/operator/phase7h3a-read-probe.php
+          python3 -m py_compile support/operator/phase7h3a-rehearse.py
+          python3 -I support/operator/tests/phase7h3a-rehearse-test.py
