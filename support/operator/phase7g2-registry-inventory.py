@@ -139,17 +139,32 @@ try{
     $c=app(\App\Http\Controllers\Api\BambodiaMcpController::class);
     $stage='LEGACY_51_DISCOVERY';
     $base=(new \ReflectionMethod($c,'definitions'))->invoke($c,true);
-    $extra=[];
+    // BEGIN_OPERATIONAL_DISCOVERY (exercised by the isolated operator regression)
+    $extra=[];$eligibleCount=0;$bestCount=-1;$bestAdapterCounts=[];
     $stage='ELIGIBLE_ACTOR_QUERY';
     foreach(\App\Models\User::query()->where('role','super_admin')->where('account_status','active')->lazyById(100) as $actor){
-        $candidate=[];
+        $eligibleCount++;
+        $candidate=[];$adapterCounts=[];
         foreach([\App\Support\Mcp\OperationalReviewQueueTools::class,\App\Support\Mcp\OperationalSupportTools::class,
-          \App\Support\Mcp\OperationalInvoicePdfStatusTools::class,\App\Support\Mcp\OperationalContractTools::class] as $adapter)
+          \App\Support\Mcp\OperationalInvoicePdfStatusTools::class,\App\Support\Mcp\OperationalContractTools::class] as $adapter){
             $stage='OPERATIONAL_READ_DISCOVERY';$subject=$adapter;
-            $candidate=array_merge($candidate,$adapter::definitions($actor,true));
+            $part=$adapter::definitions($actor,true);
+            $adapterCounts[]=count($part);
+            $candidate=array_merge($candidate,$part);
+        }
+        if(count($candidate)>$bestCount){$bestCount=count($candidate);$bestAdapterCounts=$adapterCounts;}
         if(count($candidate)===6){$extra=$candidate;break;}
     }
-    if(count($base)!==51||count($extra)!==6)exit(47);
+    if(count($base)!==51||count($extra)!==6){
+        // Counts only; never expose actor identities or definition payloads.
+        echo json_encode(['registry_count_diagnostic'=>[
+            'base_count'=>count($base),'extra_count'=>count($extra),
+            'eligible_actors_examined'=>$eligibleCount,'best_candidate_count'=>max(0,$bestCount),
+            'adapter_counts'=>$bestAdapterCounts
+        ]],JSON_THROW_ON_ERROR);
+        exit(47);
+    }
+    // END_OPERATIONAL_DISCOVERY
     $subject=null;
     $stage='REGISTRY_AUTHORIZATION_METADATA';
     $defs=(new \ReflectionMethod($c,'authorizeDefinitions'))->invoke($c,array_merge($base,$extra));
@@ -220,6 +235,20 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
                 print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
         except (ValueError,KeyError,TypeError):
             print("MIDDLEWARE_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+    if proc.returncode==47:
+        try:
+            d=json.loads(proc.stdout)["registry_count_diagnostic"]
+            keys=("base_count","extra_count","eligible_actors_examined","best_candidate_count")
+            counts=d["adapter_counts"]
+            if (all(type(d[k]) is int and 0<=d[k]<=1000000 for k in keys)
+                and isinstance(counts,list) and len(counts) in (0,4)
+                and all(type(n) is int and 0<=n<=1000000 for n in counts)):
+                print("REGISTRY_COUNT_DIAGNOSTIC="+" ".join(k.upper()+"="+str(d[k]) for k in keys)
+                      +" ADAPTER_COUNTS="+",".join(map(str,counts)),flush=True)
+            else:
+                print("REGISTRY_COUNT_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+        except (ValueError,KeyError,TypeError):
+            print("REGISTRY_COUNT_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
     if proc.returncode==49:
         import re
         allowed_stages=["START","AUTOLOAD","APPLICATION_CONSTRUCTION","BOOTSTRAP_GUARD_REGISTRATION","CONSOLE_BOOTSTRAP","MYSQL_CONNECTION","MYSQL_READ_ONLY_SESSION","MCP_CONFIGURATION","ROUTE_INVENTORY","HTTP_KERNEL_CONSTRUCTION","ROUTE_MIDDLEWARE_RESOLUTION","GLOBAL_MIDDLEWARE_INVENTORY","MIDDLEWARE_CLASS_VALIDATION","SOURCE_REFLECTION","CONTROLLER_CONSTRUCTION","LEGACY_51_DISCOVERY","ELIGIBLE_ACTOR_QUERY","REGISTRY_AUTHORIZATION_METADATA","HTTP_SIDE_EFFECT_CHECK","REPORT_SERIALIZATION","OPERATIONAL_READ_DISCOVERY"]

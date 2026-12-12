@@ -48,3 +48,4 @@ jobs:
           print("OPERATOR_STATIC_GUARDS=PASS")
           PY
           php -l "$RUNNER_TEMP/phase7g2-probe.php"
+          python3 support/operator/tests/phase7g2-operational-discovery-test.py
