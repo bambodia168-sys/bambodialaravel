@@ -105,6 +105,6 @@ class AccountNotification extends Model
         ]);
         EmailOutbox::queue($emailTemplate ?? $event, $userId, 'notification-'.$notification->id, [
             'title' => $title, 'message' => $message,
-        ] + array_intersect_key($emailContext, ['source_id' => true]), $path);
+        ] + ($emailTemplate === null ? [] : array_intersect_key($emailContext, ['source_id' => true])), $path);
     }
 }
