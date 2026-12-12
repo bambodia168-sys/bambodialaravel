@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\CreatorApplication;
 use App\Models\User;
+use App\Support\CreatorApplicationEmails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,7 @@ class CreatorReviewController extends Controller
             ]);
 
             AuditEvent::record('creator.application.'.$data['decision'], $request->user(), $request);
+            CreatorApplicationEmails::decided($application);
         });
 
         return back()->with('status', 'Creator application '.$data['decision'].'.');
