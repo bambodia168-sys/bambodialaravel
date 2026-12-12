@@ -29,9 +29,32 @@ def sealed(dep,root,name,expected):
     st=root.lstat();need(root.resolve()==root and st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o700,"SEALED_ROOT")
     b,st=dep.read(root/name);need(st.st_uid==0 and stat.S_IMODE(st.st_mode)==0o600 and sha(b)==expected,"SEALED_REPORT")
     return json.loads(b)
+def safe_variable(var):
+    return var if re.fullmatch(r"\$[A-Za-z_][A-Za-z0-9_]{0,100}",var) else "REDACTED"
+def variables(expr):
+    return {"$"+(a or b) for a,b in re.findall(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))",expr)}
+NATIVE_REQUEST_VARS={"$host","$http_host","$server_name","$request_uri","$uri","$request_method",
+    "$scheme","$https","$args","$is_args","$request","$request_length","$content_type","$content_length",
+    "$remote_addr","$remote_port","$server_addr","$server_port","$server_protocol"}
+def native_request_var(var):
+    return var in NATIVE_REQUEST_VARS or re.fullmatch(r"\$(?:http_|arg_|cookie_)[A-Za-z0-9_]{1,90}",var) is not None
+def dependency_stop(owner,var,reason,declared):
+    print("MAP_DEPENDENCY_DIAGNOSTIC="+json.dumps({"map":safe_variable(owner),"variable":safe_variable(var),
+          "reason":reason,"declarations":declared.get(var,[])},separators=(",",":")),flush=True)
+    raise SystemExit("STOP=MAP_SOURCE_VARIABLE_REVIEW")
 def extracts(review,text):
     parts=re.split(r"(?m)^# configuration file ([^\n]+):[ \t]*\r?$",text)
-    found={}
+    found={};declared={}
+    for file,nodes in review.parse(None,text).items():
+        for n in review.all_nodes(nodes):
+            a=n["args"]
+            if not a:continue
+            var=None
+            if a[0]=="map" and len(a)==3:var=a[2]
+            elif a[0] in ("set","set_by_lua","set_by_lua_block","set_by_lua_file","js_set","auth_request_set") and len(a)>=2:var=a[1]
+            elif a[0]=="geo" and len(a)>=2:var=a[-1]
+            if var and safe_variable(var)!="REDACTED":
+                declared.setdefault(var,[]).append({"kind":a[0],"file_id":sha(file.encode())[:12],"line":n["line"]})
     for file,source in zip(parts[1::2],parts[2::2]):
         source=source.removeprefix("\r\n").removeprefix("\n")
         lines=source.splitlines(keepends=True)
@@ -71,17 +94,21 @@ def extracts(review,text):
     def visit(var):
         if var in seen:return
         need(var not in visiting,"MAP_DEPENDENCY_CYCLE")
-        need(var in found,"MAP_SOURCE_NOT_EXTRACTABLE")
+        if var not in found:dependency_stop(var,var,"TARGET_MAP_NOT_EXTRACTABLE",declared)
         visiting.add(var)
         source,raw,rows=found[var]
-        variables=set(re.findall(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))",source))
-        deps={"$"+(a or b) for a,b in variables}
+        deps=variables(source)
         for row in rows:
-            if row[1].startswith("$"):deps.add(row[1])
+            if row[1].startswith("$"):
+                refs=variables(row[1])
+                need(bool(refs) and re.fullmatch(r"\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)",row[1]) is not None,"MAP_RESULT_EXPRESSION_REVIEW")
+                deps.update(refs)
             else:need(row[1] in ("0","1"),"NON_BOOLEAN_MAP_RESULT")
         for dep in sorted(deps):
             if dep in found:visit(dep)
-            else:need(dep in {"$host","$http_host","$server_name","$request_uri","$uri","$request_method","$scheme","$args","$is_args"},"MAP_SOURCE_VARIABLE_REVIEW")
+            elif dep in declared:dependency_stop(var,dep,"DECLARED_BUT_NOT_EXTRACTABLE",declared)
+            elif not native_request_var(dep):dependency_stop(var,dep,"UNRECOGNIZED_NATIVE_OR_CUSTOM_VARIABLE",declared)
+        print("MAP_DEPENDENCIES="+json.dumps({"map":safe_variable(var),"variables":[safe_variable(x) for x in sorted(deps)]},separators=(",",":")),flush=True)
         visiting.remove(var);seen.add(var);selected.append(raw)
     for var in TARGETS:visit(var)
     return selected
@@ -89,9 +116,9 @@ def isolated_config(root,maps):
     # No production includes, upstreams, Lua, credentials, external sockets or real application.
     path=str(root)
     return "pid "+path+"/nginx.pid;\nerror_log "+path+"/error.log crit;\nlock_file "+path+"/nginx.lock;\nevents { worker_connections 32; }\nhttp {\naccess_log off;\n" + "".join(" "+k+" "+path+"/"+k+";\n" for k in ("client_body_temp_path","proxy_temp_path","fastcgi_temp_path","uwsgi_temp_path","scgi_temp_path"))+"\n".join(maps)+"\nserver { listen unix:"+path+"/test.sock; server_name bambodia.com www.bambodia.com; location / { return 200 \"$bambodia_smm_log_normal|$bambodia_smm_log_safe\"; } }\n}\n"
-def request(sock,method,path,host):
+def request(sock,method,path,host,referer=""):
     body=b"fixture-body" if method=="POST" else b""
-    msg=(method+" "+path+" HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\nAuthorization: Bearer synthetic-marker\r\nCookie: fixture=synthetic-marker\r\nContent-Length: "+str(len(body))+"\r\n\r\n").encode()+body
+    msg=(method+" "+path+" HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\nAuthorization: Bearer synthetic-marker\r\nCookie: fixture=synthetic-marker\r\nX-Forwarded-Proto: https\r\n"+("Referer: "+referer+"\r\n" if referer else "")+"Content-Length: "+str(len(body))+"\r\n\r\n").encode()+body
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
         s.settimeout(4);s.connect(str(sock));s.sendall(msg)
         data=b""
@@ -109,7 +136,11 @@ def native(nginx,maps):
         # Real nginx in a fresh network namespace. Only a temporary Unix socket is reachable.
         prefix=["unshare","--net","--"]
         p=subprocess.run(prefix+args+["-t"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
-        need(p.returncode==0,"ISOLATED_NATIVE_CONFIG_TEST_RC_"+str(p.returncode))
+        if p.returncode:
+            msg=p.stderr.decode("utf-8","replace")
+            m=re.search(r'unknown "([A-Za-z_][A-Za-z0-9_]{0,100})" variable',msg)
+            if m:print("NATIVE_UNKNOWN_VARIABLE="+safe_variable("$"+m.group(1)),flush=True)
+            need(False,"ISOLATED_NATIVE_CONFIG_TEST_RC_"+str(p.returncode))
         p=subprocess.Popen(prefix+args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
         try:
             sock=root/"test.sock"
@@ -118,7 +149,7 @@ def native(nginx,maps):
                 need(p.poll() is None,"ISOLATED_NATIVE_PROCESS_EXIT")
                 time.sleep(.03)
             need(sock.exists(),"ISOLATED_NATIVE_SOCKET_TIMEOUT")
-            return [{"host":host,"case":name,**request(sock,method,path,host)} for host in ("bambodia.com","www.bambodia.com") for name,method,path in CASES]
+            return [{"host":host,"case":name,"referrer_case":refcase,**request(sock,method,path,host,ref)} for host in ("bambodia.com","www.bambodia.com") for name,method,path in CASES for refcase,ref in (("absent",""),("approval","https://"+host+"/dashboard/social-media/mcp-approval?fixture=marker"))]
         finally:
             if p.poll() is None:
                 os.killpg(p.pid,signal.SIGTERM)
@@ -156,7 +187,7 @@ def main():
         map_pass=all(x["normal"]==0 and x["safe"]==1 for x in sensitive)
         receipt={"review_sha256":REVIEW_SHA,"rehearsal_sha256":REHEARSAL_SHA,"map_sha256":[sha(x.encode()) for x in maps],"synthetic_native_results":results,
                  "all_sensitive_map_cases_protected":map_pass,"gateway_executable_sha256":exe_sha,"gateway_argv_indicators":flags,"gateway_logging":"REVIEW_REQUIRED",
-                 "effective_route_logging":"REVIEW_REQUIRED","live_activation":False}
+                 "effective_route_logging":"REVIEW_REQUIRED","context":"SYNTHETIC_HTTP_UNIX_SOCKET_NOT_EFFECTIVE_HTTPS_OR_GATEWAY","live_activation":False}
         dest=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-phase7h3a-native-map-",dir="/var/backups"))
         b=dep.canonical(receipt)+b"\n";dep.private_save(dest,"receipt.json",b);dep.fsync_dir(dest)
         print("SEALED_REHEARSAL_AND_LOG_REVIEW=PASS")

@@ -32,3 +32,24 @@ if nginx:
     assert cases[("bambodia.com","home")]==(1,0)
     assert cases[("www.bambodia.com","mcp")]==(1,0)
     print("NATIVE_NGINX_SYNTHETIC_MAP_FIXTURE=PASS")
+
+# Native header variables and braced dependency references.
+f2=fixture.replace('"$host:$request_uri"','"$http_host:$request_uri:$http_referer"').replace('(?:/|[?]|$)','(?:/|[?]|:|$)').replace('map $bambodia_smm_log_normal $bambodia_smm_log_safe','map "$'+'{bambodia_smm_log_normal}" $bambodia_smm_log_safe')
+assert len(m.extracts(r,f2))==2
+assert m.native_request_var("$http_referer") and m.native_request_var("$request") and m.native_request_var("$arg_fixture")
+assert not m.native_request_var("$custom_unresolved")
+import contextlib,io
+for bad,reason in [(fixture.replace("$host:$request_uri","$custom_unresolved:$request_uri"),"UNRECOGNIZED_NATIVE_OR_CUSTOM_VARIABLE"),
+                   (fixture.replace("http {","http {\n set $custom_unresolved secret-placeholder;").replace("$host:$request_uri","$custom_unresolved:$request_uri"),"DECLARED_BUT_NOT_EXTRACTABLE")]:
+    out=io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):m.extracts(r,bad)
+    except SystemExit as e:assert str(e)=="STOP=MAP_SOURCE_VARIABLE_REVIEW"
+    else:raise AssertionError("unknown variable silently substituted")
+    assert reason in out.getvalue() and "$custom_unresolved" in out.getvalue() and "secret-placeholder" not in out.getvalue()
+print("MAP_VARIABLE_DEPENDENCY_DIAGNOSTICS=2/2_PASS")
+if nginx:
+    cases=m.native(nginx,m.extracts(r,f2))
+    assert len(cases)==36
+    assert all(x["normal"]==0 and x["safe"]==1 for x in cases if x["host"]=="bambodia.com" and x["case"]=="mcp")
+    print("NATIVE_HEADER_AND_REFERRER_MAP_FIXTURE=PASS")
