@@ -34,6 +34,16 @@ final class SocialMediaReadTools
             $q=$this->visible($owner)->whereNotNull('access_token')->whereNotNull('verified_at')->whereNull('disconnected_at')
                 ->where(fn($q)=>$q->whereNull('expires_at')->orWhere('expires_at','>',now()));
             if(isset($v['provider']))$q->where('provider',$v['provider']);
+            // Exclude connections whose owner no longer holds native publication authority.
+            // Filter before pagination, using the existing permission policy.
+            $connectors=$q->clone()->distinct()->pluck('connected_by');
+            $authorized=[];
+            foreach($connectors->chunk(100) as $chunk){
+                foreach(User::query()->whereIn('id',$chunk->all())->get() as $connector){
+                    if(UserManagementAccess::allows($connector,'social_media_manager')&&UserManagementAccess::allows($connector,'social_media_publish'))$authorized[]=$connector->id;
+                }
+            }
+            $q->whereIn('connected_by',$authorized);
             $rows=$q->orderBy('id')->paginate($limit,['id','name','provider','verified_at','expires_at','token_expiry_verified'],'page',$page);
             return ['items'=>$rows->getCollection()->map(fn($p)=>$this->destination($p))->all(),'page'=>$page,'has_more'=>$rows->hasMorePages()];
         }
