@@ -1,0 +1,30 @@
+name: MCP Phase 7H.3 activation preparation
+on:
+  push:
+    branches:
+      - ops/mcp-phase7h3-activation-preparation-20261212
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, fileinfo, xml, xmlwriter, curl, zip
+          coverage: none
+      - name: Static and synthetic preparation checks
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile support/operator/phase7h3-prepare.py
+          python3 -I support/operator/tests/phase7h3-prepare-test.py
+      - name: Validate staged dotenv semantics with actual parser
+        run: |
+          set -Eeuo pipefail
+          composer install --no-dev --no-scripts --prefer-dist --no-interaction --no-progress
+          python3 -I support/operator/tests/phase7h3-prepare-test.py
