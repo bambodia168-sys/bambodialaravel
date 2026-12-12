@@ -50,13 +50,31 @@ final class IdentityReviewEmailsTest extends TestCase
             $this->assertFalse(EmailOutbox::template($event)['enabled']);
             $this->assertNull(EmailOutbox::queue($event,$target->id,'fixture',[],'/account'));
         }
+        // Preserve the existing enabled legacy decision template when both
+        // specialized identity templates are disabled.
+        $this->assertTrue(EmailTemplates::defaults('account.profile_verified')['enabled']);
+        $this->assertTrue(EmailOutbox::template('account.profile_verified')['enabled']);
         $this->actingAs($admin);
         $this->verify($target)->assertRedirect();
         $this->assertSame('verified',$target->fresh()->account_review_status);
-        $this->assertDatabaseCount('email_deliveries',0);
+        $this->assertDatabaseCount('email_deliveries',1);
+        $this->assertDatabaseHas('email_deliveries',['event'=>'account.profile_verified','user_id'=>$target->id]);
         $this->revoke($target)->assertRedirect();
         $this->assertSame('revoked',$target->fresh()->account_review_status);
-        $this->assertDatabaseCount('email_deliveries',0);
+        $this->assertDatabaseCount('email_deliveries',2);
+        $this->assertSame(2,EmailDelivery::query()->where('event','account.profile_verified')->where('user_id',$target->id)->count());
+        foreach (IdentityReviewEmails::EVENTS as $event) {
+            $this->assertDatabaseMissing('email_deliveries',['event'=>$event]);
+        }
+        foreach (EmailDelivery::query()->get() as $delivery) {
+            $this->assertArrayNotHasKey('source_id',$delivery->context);
+            $this->assertStringNotContainsString('Private synthetic',json_encode($delivery->context));
+        }
+        // An administrator's explicit legacy disable must also remain effective.
+        EmailTemplate::query()->create(['event'=>'account.profile_verified','enabled'=>false]);
+        $this->verify($target)->assertRedirect();
+        $this->assertSame('verified',$target->fresh()->account_review_status);
+        $this->assertDatabaseCount('email_deliveries',2);
         Mail::assertNothingSent();
     }
 
