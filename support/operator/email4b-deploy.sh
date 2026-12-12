@@ -77,7 +77,7 @@ manifest=(
 'app/Support/EmailOutbox.php|19c832658bdac950a4067ed812b72777e9edec8a|7114f5dc28e15d5908f14c4c6b91c96a01da3a5f'
 'app/Support/EmailTemplateLibrary.php|d2346d33b80f9827b033a242ba036a7c489fcd9e|491b726702bee78d4faa701fc5566a27579b016e'
 'app/Support/EmailActionLinks.php|bdf7f8ce1f70457b98e9927b5859e41a7c241ffd|5182458da18eb54a69b16256e6e77aaf695a1e7f'
-'app/Http/Controllers/JobBoardController.php|31c509c22d063085fb4d777ebc0eca78b8de338c|3fd83196aae22073aa072a65aa86e9e3e8a6f816'
+'app/Http/Controllers/JobBoardController.php|b3170a731023030bb3c09b7ec302eda1905b6b3f|b6dad867479127af8de2daf487efe4e8a12ed940'
 'app/Http/Controllers/ServiceInquiryController.php|80fdaf99fa83bef61bf4a45c1a54d21303491b63|485fd6c170a53d9d260481cd0801e7ebe11dacc3'
 'app/Http/Controllers/ContractCommunicationController.php|e1c8199f6892390eadca0dd88016b42f2ea5a678|2bb41b0e0127684a8da875959420a0fd19ed98d9'
 'app/Http/Controllers/ContractMilestoneController.php|e5a27836678ac9a51bc12414d6607e776883d252|324dd46e8a1bd07eb0edb1d9e776390d93f232c6'
@@ -141,10 +141,41 @@ echo "RECOVERY=$REC"
 blob(){ gh api "repos/$REPO/git/blobs/$1" --jq .content | base64 --decode > "$2"; check "$2" "$1"; }
 for item in "${manifest[@]}"; do
  IFS='|' read -r p old new <<< "$item"
- [[ "$(gh api "repos/$REPO/contents/$p?ref=$HEAD" --jq .sha)" == "$new" ]] || fail "Candidate mismatch $p"
  mkdir -p "$REC/original/$(dirname "$p")" "$REC/staged/$(dirname "$p")"
  [[ $old == NEW ]] || cp -a -- "$p" "$REC/original/$p"
- blob "$new" "$REC/staged/$p"
+ if [[ $p == app/Http/Controllers/JobBoardController.php ]]; then
+  base_blob=31c509c22d063085fb4d777ebc0eca78b8de338c
+  candidate_blob=3fd83196aae22073aa072a65aa86e9e3e8a6f816
+  [[ "$(gh api "repos/$REPO/contents/$p?ref=$BASE" --jq .sha)" == "$base_blob" ]] || fail 'Job repository baseline changed'
+  [[ "$(gh api "repos/$REPO/contents/$p?ref=$HEAD" --jq .sha)" == "$candidate_blob" ]] || fail 'Job repository candidate changed'
+  check "$REC/original/$p" "$old"
+  blob "$base_blob" "$REC/job-repository-base.php"
+  blob "$candidate_blob" "$REC/job-repository-candidate.php"
+  git merge-file -p "$REC/original/$p" "$REC/job-repository-base.php" "$REC/job-repository-candidate.php" > "$REC/staged/$p" || fail 'Job reconciliation conflict'
+  check "$REC/staged/$p" "$new"
+  # Independently verify the four exact, already-tested additions and no other change.
+  python3 -I - "$REC/original/$p" "$REC/staged/$p" <<'PY'
+import sys
+from pathlib import Path
+live = Path(sys.argv[1]).read_bytes()
+merged = Path(sys.argv[2]).read_bytes()
+pairs = [
+    (b'use App\\Models\\AccountNotification;\n', b'use App\\Models\\AccountNotification;\nuse App\\Support\\CollaborationEmails;\n'),
+    (b"            JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,", b"            $proposal = JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,"),
+    (b"            AuditEvent::record('job.proposal.submitted',$request->user(),$request);\n", b"            AuditEvent::record('job.proposal.submitted',$request->user(),$request);\n            CollaborationEmails::proposalSubmitted($proposal);\n"),
+    (b"                '/my-proposals'\n            );", b"                '/my-proposals', CollaborationEmails::select('job.proposal.'.$locked->status), ['source_id'=>(int)$locked->id]\n            );"),
+]
+for before, after in pairs:
+    assert live.count(before) == 1, "Reconciliation anchor mismatch"
+    live = live.replace(before, after, 1)
+assert live == merged, "Reconciled file includes unexpected changes"
+print("JOB_EXACT_FOUR_EMAIL_EDITS=PASS")
+PY
+  echo JOB_RECONCILED_FINGERPRINT=PASS
+ else
+  [[ "$(gh api "repos/$REPO/contents/$p?ref=$HEAD" --jq .sha)" == "$new" ]] || fail "Candidate mismatch $p"
+  blob "$new" "$REC/staged/$p"
+ fi
 done
 printf '%s\n' "${manifest[@]}" > "$REC/manifest.txt"
 for item in "${manifest[@]}"; do
@@ -191,6 +222,18 @@ foreach (['creator.apply'=>'/creator/apply','creator'=>'/creator','dashboard.cre
  gate(route($name,absolute:false)===$path,'creator route: '.$name);
 }
 $routes=Illuminate\Support\Facades\Route::getRoutes();
+gate(is_callable([App\Support\MarketplaceLifecycle::class,'assertAvailable']),'live lifecycle dependency');
+gate(is_callable([App\Support\BuilderGallery::class,'attachedImages']),'live gallery dependency');
+gate(method_exists(App\Http\Controllers\JobBoardController::class,'changeStatus'),'live job status action');
+$jobStatusRoutes=[];
+foreach ($routes as $r) {
+ if ($r->getActionName() === App\Http\Controllers\JobBoardController::class.'@changeStatus'
+     && array_intersect(['POST','PUT','PATCH'],$r->methods())) {
+  $jobStatusRoutes[]=$r;
+ }
+}
+gate(count($jobStatusRoutes)>0,'live job status route');
+echo "JOB_CUSTOMIZATION_DEPENDENCIES_AND_ROUTE=PASS\n";
 foreach (['dashboard.creator-applications','dashboard.creator-applications.decide'] as $name) {
  $r=$routes->getByName($name);
  gate($r!==null && (in_array('role:super_admin,admin',$r->gatherMiddleware(),true)||in_array('role:admin,super_admin',$r->gatherMiddleware(),true)),'review role parity: '.$name);
@@ -299,6 +342,7 @@ echo EMAIL4B_DEPLOYMENT=PASS
 echo RUNTIME_FINGERPRINTS=9/9_PASS
 echo PRIOR_CREATOR_BASELINE=3_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo ACCOUNT_NOTIFICATION=ACCEPTED_ADDITIVE_SUCCESSOR
+echo JOB_CUSTOMIZATIONS_PRESERVED=PASS
 echo PRIOR_INVOICE_BASELINE=4_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo PRIOR_UI_FINGERPRINTS=20/20_PRESERVED
 echo TEMPLATE_DISABLED_CHECKS=30/30_PASS
