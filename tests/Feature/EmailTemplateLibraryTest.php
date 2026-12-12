@@ -11,6 +11,7 @@ use App\Support\EmailTemplates;
 use App\Support\OrderPaymentEmails;
 use App\Support\LicenseLifecycleEmails;
 use App\Support\CreatorApplicationEmails;
+use App\Support\CollaborationEmails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -25,7 +26,7 @@ final class EmailTemplateLibraryTest extends TestCase
         $catalog = EmailTemplates::catalog();
         $this->assertCount(149, $catalog);
         $this->assertCount(76, EmailTemplateLibrary::planned());
-        $this->assertCount(57, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
+        $this->assertCount(48, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
         foreach ($audit['existing'] as $row) {
             $this->assertArrayHasKey($row['key'], $catalog);
             $this->assertSame($row['default_enabled'], $catalog[$row['key']]['enabled']);
@@ -58,7 +59,7 @@ final class EmailTemplateLibraryTest extends TestCase
 
         foreach ($audit['proposed'] as $row) {
             $key = $row['key'];
-            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS], true);
+            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS], true);
             $this->assertSame($connected ? 'connected' : 'not_connected', $catalog[$key]['connection']);
             $this->assertFalse($catalog[$key]['enabled']);
             foreach (EmailTemplates::EDITABLE as $field) {

@@ -10,6 +10,7 @@ use App\Support\BuilderFeaturedMedia;
 use App\Support\BambodiaTaxonomy;
 use App\Models\AuditEvent;
 use App\Models\AccountNotification;
+use App\Support\CollaborationEmails;
 use App\Models\FreelancerResume;
 use App\Models\JobProposal;
 use App\Models\MarketplaceJob;
@@ -182,13 +183,14 @@ class JobBoardController extends Controller
             abort_unless($locked->status==='published' && (int)$locked->client_id !== (int)$request->user()->id,409);
             abort_if(JobProposal::query()->where('marketplace_job_id',$locked->id)
                 ->where('freelancer_id',$request->user()->id)->exists(),409,'Already applied to this job.');
-            JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,
+            $proposal = JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,
                 'freelancer_id'=>$request->user()->id,'status'=>'submitted']);
             AccountNotification::deliver(
                 (int)$locked->client_id,'job.proposal.received','New job application',
                 'A freelancer submitted a proposal for your job.','/my-jobs/'.$locked->id.'/proposals'
             );
             AuditEvent::record('job.proposal.submitted',$request->user(),$request);
+            CollaborationEmails::proposalSubmitted($proposal);
         });
         return back()->with('status','Your proposal was submitted to the job owner.');
     }
@@ -205,7 +207,7 @@ class JobBoardController extends Controller
             AccountNotification::deliver(
                 (int)$locked->freelancer_id,'job.proposal.decision','Job application reviewed',
                 'The client has '.($data['decision']==='shortlisted'?'shortlisted':'declined').' your proposal.',
-                '/my-proposals'
+                '/my-proposals', CollaborationEmails::select('job.proposal.'.$locked->status), ['source_id'=>(int)$locked->id]
             );
             AuditEvent::record('job.proposal.reviewed',$request->user(),$request);
         });
