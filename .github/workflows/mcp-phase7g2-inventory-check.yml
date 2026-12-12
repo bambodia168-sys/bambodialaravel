@@ -8,7 +8,7 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +17,7 @@ jobs:
         with:
           php-version: '8.5'
           coverage: none
+          extensions: mbstring, dom, fileinfo, xml, xmlwriter, curl, zip
       - name: Validate inventory Python and embedded PHP only
         run: |
           set -Eeuo pipefail
@@ -44,8 +45,18 @@ jobs:
           assert "FULL_DEFINITION_DRIFT" in source
           assert "HISTORICAL_ROUTE_RECONCILIATION_REQUIRED" in source
           assert "AUTH_SOURCE_REVIEW=REQUIRED" in source
+          assert "Http::assertNothingSent()" not in php
+          assert "Http::recorded()->isNotEmpty()" in php
+          assert "++$httpAttempts;" in php
+          assert php.count("Http::fake(")==1
+          assert "Http::preventStrayRequests()" in php
           pathlib.Path(os.environ["RUNNER_TEMP"],"phase7g2-probe.php").write_text("<?php\n"+php)
           print("OPERATOR_STATIC_GUARDS=PASS")
           PY
           php -l "$RUNNER_TEMP/phase7g2-probe.php"
           python3 support/operator/tests/phase7g2-operational-discovery-test.py
+      - name: Production dependency HTTP guard regression
+        run: |
+          set -Eeuo pipefail
+          composer install --no-dev --no-scripts --prefer-dist --no-interaction --no-progress
+          python3 support/operator/tests/phase7g2-http-production-test.py

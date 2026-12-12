@@ -60,16 +60,21 @@ try{
             $config->set('database.connections.'.$name,$connection);
         }
     });
-    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\RegisterProviders::class,function(){
-        \Illuminate\Support\Facades\Http::fake([]);
+    $httpAttempts=0;
+    $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\RegisterProviders::class,function()use(&$httpAttempts){
+        // BEGIN_HTTP_GUARD
+        \Illuminate\Support\Facades\Http::fake(function()use(&$httpAttempts){
+            ++$httpAttempts;
+            throw new \RuntimeException('Outbound HTTP disabled in inventory');
+        });
         \Illuminate\Support\Facades\Http::preventStrayRequests();
+        // END_HTTP_GUARD
     });
     $stage='CONSOLE_BOOTSTRAP';
     $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     if(!$app->environment('production')||$app->configurationIsCached())exit(40);
     config(['cache.default'=>'array','session.driver'=>'array','logging.default'=>'stderr']);
-    \Illuminate\Support\Facades\Http::fake([]);
-    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    // Do not reset the HTTP fake or recorded history after provider boot.
     $stage='MYSQL_CONNECTION';
     $db=\Illuminate\Support\Facades\DB::connection();
     if($db->getDriverName()!=='mysql')exit(41);
@@ -169,7 +174,10 @@ try{
     $stage='REGISTRY_AUTHORIZATION_METADATA';
     $defs=(new \ReflectionMethod($c,'authorizeDefinitions'))->invoke($c,array_merge($base,$extra));
     $stage='HTTP_SIDE_EFFECT_CHECK';
-    \Illuminate\Support\Facades\Http::assertNothingSent();
+    // BEGIN_HTTP_CHECK
+    // Do not depend on PHPUnit (a development-only package).
+    if($httpAttempts!==0||\Illuminate\Support\Facades\Http::recorded()->isNotEmpty())exit(48);
+    // END_HTTP_CHECK
     $stage='REPORT_SERIALIZATION';
     echo json_encode(['database_identity_sha256'=>hash('sha256',$db->getDatabaseName()),
        'mcp_route'=>['action'=>$route->getActionName(),'middleware'=>$route->gatherMiddleware()],
@@ -263,6 +271,8 @@ exec runuser -u bambodia-invoice -- env -i PATH=/usr/bin:/bin HOME=/var/tmp "$2"
                 print("PROBE_EXCEPTION_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
         except (ValueError,KeyError,TypeError):
             print("PROBE_EXCEPTION_DIAGNOSTIC=INVALID_OR_UNAVAILABLE",flush=True)
+    if proc.returncode==48:
+        print("HTTP_SIDE_EFFECT_CHECK=FAIL",flush=True)
     need(proc.returncode==0,"LOCAL_READ_ONLY_PROBE_RC_"+str(proc.returncode))
     try:out=json.loads(proc.stdout)
     except ValueError:raise SystemExit("STOP=INVALID_PROBE_OUTPUT") from None
