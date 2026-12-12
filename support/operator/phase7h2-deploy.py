@@ -61,7 +61,7 @@ PACKAGE=pathlib.Path("/var/tmp/bambodia-phase7h1-package-tgmq3eg7")
 MANIFEST_SHA="637c03d5cefee72e90a00e75ccfd0eea1db52a1700866b5bc02f65bbe403d8f2"
 REGISTRY_SHA="e0bfff70316cef32707a47a1f6ac6f196d538fa765fd1e2c19291e9243e4158a"
 AUTH="PHASE7H2_16_FILES_3_MIGRATIONS_ALL_FLAGS_OFF"
-PROBE_BLOB="1a7f7e49b522331658c32de7bfffdfd8ab5bebb8"
+PROBE_BLOB="72d49cc1f3ebf7005433b3eeae2898bda4bb2f83"
 MIGRATIONS={k:v for k,v in FILES.items() if k.startswith("database/migrations/")}
 KEYS=[("MCP_SOCIAL_"+k+"_ENABLED").encode() for k in FLAGS]
 SERVICES=("bambodia-php-fpm.service","bambodia-http-gateway.service","bambodia-invoice-renderer.service","bambodia-invoice-worker.timer")
@@ -163,7 +163,15 @@ def privileges(grants,schema):
 def verify_registry(out,report):
     for key in ("definitions","listed"):
         defs=out[key]
-        need(len(defs)==57 and [d["name"] for d in defs]==report["ordered_names"] and sha(canonical(defs))==REGISTRY_SHA,"LEGACY_REGISTRY_DRIFT:"+key)
+        valid=len(defs)==57 and [d["name"] for d in defs]==report["ordered_names"] and sha(canonical(defs))==REGISTRY_SHA
+        if not valid:
+            # Only counts and names from the already sealed registry, never schema content.
+            expected=report["definition_sha256"]
+            seen={d["name"]:sha(canonical(d)) for d in defs}
+            changed=[n for n in report["ordered_names"] if seen.get(n)!=expected[n]]
+            print("REGISTRY_DIAGNOSTIC="+key+" COUNT="+str(len(defs))+" ORDER_MATCH="+str([d["name"] for d in defs]==report["ordered_names"]).upper(),flush=True)
+            for n in changed:print("REGISTRY_DEFINITION_MISMATCH="+n,flush=True)
+        need(valid,"LEGACY_REGISTRY_DRIFT:"+key)
     need(out["mcp_route"]==report["runtime"]["mcp_route"] and out["resolved_middleware"]==report["runtime"]["resolved_middleware"],"MCP_ROUTE_DRIFT")
 def check_db(out,post=False):
     need(len(out["tables"])==3 and len(out["ledger"])>0,"MIGRATION_REPOSITORY_MISSING")

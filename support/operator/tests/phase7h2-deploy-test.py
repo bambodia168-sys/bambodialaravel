@@ -40,3 +40,35 @@ assert "Http::assertNothingSent" not in php
 assert "Social media tool is unavailable or not authorized" in php
 assert "PHASE7H_MIGRATION" in php and "array_key_exists($path,$allowedMigrations)" in php
 print("EXACT_RELEASE_MANIFEST_AND_PROBE=PASS")
+
+# Exercise the exact decoder block embedded in the probe, including both reply paths.
+block=php.split("// BEGIN_RPC_WIRE_DECODER\n",1)[1].split("// END_RPC_WIRE_DECODER",1)[0]
+fixture=r"""
+class FixtureResponse {
+    function __construct(private string $wire){}
+    function getContent(){return $this->wire;}
+}
+function decode($response){
+"""+block+r"""
+}
+$schema=['name'=>'fixture','inputSchema'=>['type'=>'object','properties'=>new stdClass(),'required'=>[]]];
+$wire=json_encode(['result'=>['tools'=>[$schema]]],JSON_THROW_ON_ERROR);
+$listed=decode(new FixtureResponse($wire))->tools;
+if(json_encode($listed,JSON_THROW_ON_ERROR)!==json_encode([$schema],JSON_THROW_ON_ERROR))exit(10);
+if(!($listed[0]->inputSchema->properties instanceof stdClass)||$listed[0]->inputSchema->required!==[])exit(11);
+$out=decode(new FixtureResponse('{"result":{"isError":true,"content":[{"text":"Social media tool is unavailable or not authorized"}]}}'));
+if(($out->isError??false)!==true||!str_contains($out->content[0]->text??'','Social media tool is unavailable or not authorized'))exit(12);
+echo json_encode($listed,JSON_THROW_ON_ERROR);
+"""
+p=subprocess.run(["php","-r",fixture],capture_output=True,text=True,check=True)
+assert json.loads(p.stdout)==[{"name":"fixture","inputSchema":{"type":"object","properties":{},"required":[]}}]
+print("RPC_OBJECT_ARRAY_WIRE_PARITY=PASS")
+# Keep the sealed fingerprint strict: empty object to array mutation is still rejected.
+defs=[{"name":"fixture_"+str(i),"inputSchema":{"type":"object","properties":{}}} for i in range(57)]
+report={"ordered_names":[d["name"] for d in defs],"definition_sha256":{d["name"]:m.sha(m.canonical(d)) for d in defs},"runtime":{"mcp_route":[],"resolved_middleware":[]}}
+m.REGISTRY_SHA=m.sha(m.canonical(defs))
+out={"definitions":defs,"listed":json.loads(json.dumps(defs)),"mcp_route":[],"resolved_middleware":[]}
+m.verify_registry(out,report)
+out["listed"][0]["inputSchema"]["properties"]=[]
+denied(lambda:m.verify_registry(out,report))
+print("STRICT_REGISTRY_DRIFT_REJECTION=PASS")
