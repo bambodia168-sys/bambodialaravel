@@ -68,6 +68,25 @@ PINNED = {
     "app/Support/InvoiceEventEmails.php": "bdf3bb744b2a66bc3cc83a9916a6b1f7919f7463",
     "resources/views/dashboard/email-templates.blade.php": "3ba058733aeba5d599141fc3ba4544fcd0a2c4c7"
 }
+MCP_PINNED = {
+    "app/Http/Controllers/Api/BambodiaMcpController.php": "ecd01b74613b0e45f3a78493ab6d946f81d3f240",
+    "app/Http/Controllers/Dashboard/McpSocialApprovalController.php": "b2467100dac539f2972c81c86f549325179d26dc",
+    "app/Support/Mcp/SocialMediaDraftTools.php": "7c0d5ab23e6ca04f13a7a645c2ceccf7c2be624c",
+    "app/Support/Mcp/SocialMediaReadTools.php": "b0c580dfa9caa3ee51fcb02e36550c908b917c9b",
+    "app/Support/Mcp/SocialMediaRegistry.php": "d09caadfaadf33471dfc604a7fb2c1eeb6197d62",
+    "app/Support/Mcp/SocialMediaScheduleApproval.php": "5319650f594fd61c07cfb1593b70fdf58b59398a",
+    "app/Support/Mcp/SocialMediaScheduleChangeTools.php": "4269b846fdd1de8ea0b8e7f003c1b45433241600",
+    "app/Support/Mcp/SocialMediaSchedulePreview.php": "ca92b1f106e883aaa53fab71ba8d9945874ed789",
+    "app/Support/Mcp/SocialMediaScheduleTools.php": "6721153966bdf9fdaadbcf49d022b422f4b20c8c",
+    "app/Support/Mcp/SocialMediaToolContracts.php": "d20392737830d0f6729db2d08f0f01a84df9044a",
+    "config/mcp_social.php": "c9475bd188a2e2e7ee1edd7e746f25f71082da62",
+    "database/migrations/2026_12_11_230000_create_mcp_social_draft_operations.php": "de3fbed6420667c62d9cfc942adb79430ae942b1",
+    "database/migrations/2026_12_11_231000_create_mcp_social_schedule_approvals.php": "19bdb234d209319233c3944800093bc42a873a1b",
+    "database/migrations/2026_12_12_020000_create_mcp_social_schedule_operations.php": "2a2c8106b6a38a0b4fa7f797cb34c123bb893cd4",
+    "resources/views/dashboard/social-media/mcp-approval.blade.php": "7d44fe35ab52ce30f14c1888559f979f2b8388bb",
+    "routes/social-media.php": "45ae216c765cc12c771dfb43a0f176dace8d9ebc"
+}
+MCP_RECOVERY = Path("/var/backups/bambodia-phase7h2-9ftpf2xm")
 UI = Path("/var/backups/bambodia-email3b-ui.ljWlISvH")
 INVOICE = Path("/var/backups/bambodia-email3c.L9ls0bb6")
 HEX = re.compile(r"^[0-9a-f]{40}$")
@@ -164,6 +183,13 @@ require(native in inv and inv[native][0] == "0acdea1c637faaceaabaa387bf07347a6ca
 require(digest(INVOICE / "original" / native, INVOICE) == inv[native][0], "native recovery original")
 require(digest(INVOICE / "staged" / native, INVOICE) == inv[native][1], "native bridge staged")
 add_pin(native, inv[native][1])
+mcp_manifest = MCP_RECOVERY / "manifest.json"
+require(digest(mcp_manifest, MCP_RECOVERY, "sha256") == "637c03d5cefee72e90a00e75ccfd0eea1db52a1700866b5bc02f65bbe403d8f2", "MCP sealed package manifest")
+mcp = json.loads(mcp_manifest.read_text())
+require(mcp.get("candidate") == PLATFORM and set(mcp.get("files", {})) == set(MCP_PINNED), "MCP package scope")
+for p, h in MCP_PINNED.items():
+    require(mcp["files"][p]["blob"] == h, "MCP package pin")
+    add_pin(p, h)
 deps = {}
 for line in (UI / "dependencies.sha256").read_text().splitlines():
     match = re.fullmatch(r"([a-f0-9]{64}) [ *](composer\.json|composer\.lock|vendor/composer/installed\.php)", line)
@@ -199,7 +225,7 @@ for path in paths:
 # Repository-only files (tests, CI, docs etc.) are not compared to production.
 repo_only = []
 for path in sorted(set(base)|set(email)|set(common)):
-    if runtime(path) or not valid_path(path):
+    if runtime(path) or not (valid_path(path) or (path.startswith('.github/') and valid_path(path[len('.github/'):]))):
         continue
     b,e,o = (x.get(path, ("ABSENT","")) for x in (base,email,common))
     if e != o and e != b:

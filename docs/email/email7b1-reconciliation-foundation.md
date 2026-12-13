@@ -19,3 +19,6 @@ Operator script hashes three exact recursive GitHub trees and compares tracked r
 
 ## Decision
 Foundation branch and inventory operator prepared. Complete reconciled runtime candidate blocked pending live inventory; no claim of application acceptance. No production changes and no new runtime tests. The phase is not yet complete.
+
+## Additional inventory safeguards
+The operator includes all 16 exact Phase 7H.2 file pins (13 application files and three previously applied migrations) extracted from the accepted deployment operator. Verify the sealed recovery package manifest SHA-256 637c03d5cefee72e90a00e75ccfd0eea1db52a1700866b5bc02f65bbe403d8f2 before comparing these paths; no database or migration operation. Includes `.github/` repository-only changes for CI reconciliation without reading them on production. 49 explicit prior email/native pins + 19 additional UI manifest paths + one native bridge + 16 Phase 7H.2 pins = 85 expected distinct runtime pins, subject to live manifest verification. Missing or mismatched evidence blocks completion. The inventory is not a full application candidate or proof of current effective flags. Operator syntax and live inventory still pending.
