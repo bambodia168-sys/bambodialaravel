@@ -10,8 +10,8 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CommerceSettlementController;
 use App\Http\Controllers\CommerceOrderController;
 use App\Http\Controllers\MarketplaceInvoiceController;
-use App\Http\Controllers\MarketplaceOrderReviewController;
 use App\Http\Controllers\CommerceCartController;
+use App\Http\Controllers\MarketplaceOrderReviewController;
 use App\Http\Controllers\CommercePaymentMethodController;
 use App\Http\Controllers\CommercePaymentController;
 use App\Http\Controllers\StripeRefundController;
@@ -39,6 +39,8 @@ use App\Http\Controllers\Dashboard\SiteSettingsController;
 use App\Http\Controllers\Dashboard\VideoPlayerSettingsController;
 use App\Http\Controllers\Dashboard\SmtpSettingsController;
 use App\Http\Controllers\Dashboard\EmailTemplateController;
+use App\Http\Controllers\Dashboard\PreviewVisibilityController;
+use App\Http\Controllers\Dashboard\EmailLayoutController;
 use App\Http\Controllers\Dashboard\EmailCampaignController;
 use App\Http\Controllers\MarketingPreferenceController;
 use App\Http\Controllers\Dashboard\SiteBrandingController;
@@ -89,7 +91,6 @@ use App\Http\Controllers\Creator\CreatorApplicationController;
 use App\Http\Controllers\Dashboard\CreatorReviewController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Dashboard\ReviewQueueController;
-use App\Http\Controllers\Dashboard\PreviewVisibilityController;
 use App\Http\Controllers\Dashboard\UserManagerController;
 use App\Http\Controllers\Dashboard\AccountVerificationController;
 use App\Http\Controllers\Dashboard\UserOwnershipTransferController;
@@ -183,9 +184,6 @@ Route::middleware('auth')->prefix('detail')->group(function (): void {
         ->whereNumber('resource')->middleware('throttle:12,1')->name('detail.support.resources.destroy');
 });
 
-Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
-    ->whereIn('provider', ['google', 'facebook', 'linkedin', 'github'])
-    ->middleware('throttle:15,1,social-callback:')->block()->name('social.callback');
 Route::get('/cart', [CommerceCartController::class, 'cart'])->block()->name('cart');
 Route::post('/cart/{listing}', [CommerceCartController::class, 'add'])->where('listing', '[0-9]{9}')
     ->middleware('throttle:40,1')->block()->name('cart.add');
@@ -211,6 +209,10 @@ Route::middleware('auth')->prefix('checkout')->name('checkout.')->group(function
     Route::post('/{listing}', [CommerceOrderController::class, 'placeFromCart'])->where('listing', '[0-9]{9}')
         ->middleware('throttle:10,1')->name('place');
 });
+
+Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
+    ->whereIn('provider', ['google', 'facebook', 'linkedin', 'github'])
+    ->middleware('throttle:15,1,social-callback:')->block()->name('social.callback');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/auth/google/registration', [SocialGoogleRegistrationController::class, 'show'])
@@ -264,6 +266,12 @@ Route::middleware('auth')->group(function (): void {
     Route::middleware('role:super_admin')->group(function (): void {
         Route::get('/developer', [DeveloperController::class, 'index'])->name('developer.index');
         Route::get('/developer/docs', [DeveloperController::class, 'documentation'])->name('developer.docs');
+        Route::get('/developer/mcp-connection', [\App\Http\Controllers\Developer\McpConnectionCenterController::class, 'index'])
+            ->name('developer.mcp.index');
+        Route::get('/developer/oauth-connections', [\App\Http\Controllers\Developer\OAuthConnectionController::class, 'index'])
+            ->name('developer.oauth.index');
+        Route::delete('/developer/oauth-connections/{token}', [\App\Http\Controllers\Developer\OAuthConnectionController::class, 'destroy'])
+            ->name('developer.oauth.revoke')->middleware('throttle:8,1');
         Route::post('/developer/tokens', [DeveloperController::class, 'store'])->name('developer.store')->middleware('throttle:5,1');
         Route::delete('/developer/tokens/{token}', [DeveloperController::class, 'revoke'])->name('developer.revoke')->middleware('throttle:10,1');
         Route::get('/security-dashboard', [SecurityDashboardController::class, 'index'])->name('security.index');
@@ -458,6 +466,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/contracts/{contract}/disputes', [ContractCommunicationController::class,'dispute'])
         ->name('contracts.disputes.store')->middleware('throttle:2,1');
     Route::get('/my-jobs', [JobBoardController::class, 'mine'])->name('jobs.mine');
+    Route::patch('/my-jobs/{job}/status', [JobBoardController::class, 'changeStatus'])
+        ->middleware('throttle:15,1')->name('jobs.status');
     Route::post('/my-jobs', [JobBoardController::class, 'store'])->name('jobs.store')->middleware('throttle:5,1');
     Route::patch('/my-jobs/{job}/close', [JobBoardController::class, 'close'])->name('jobs.close');
     Route::get('/my-jobs/{job}/proposals', [JobBoardController::class, 'proposals'])->name('jobs.proposals');
@@ -474,6 +484,7 @@ Route::middleware('auth')->group(function (): void {
         ->name('account.licenses.support.request')->middleware('throttle:3,1');
     // Every signed-in member can manage only their own Media Library.
     Route::get('/account/media-library', [MediaLibraryController::class, 'index'])->name('account.media.index');
+    Route::get('/account/media-library/upload', [MediaLibraryController::class, 'create'])->name('account.media.create');
     Route::post('/account/media-library', [MediaLibraryController::class, 'store'])
         ->name('account.media.store')->middleware('throttle:10,1');
     Route::patch('/account/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('account.media.update');
@@ -586,6 +597,7 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/products', [CreatorProductController::class, 'store'])->name('studio.products.store')->middleware('throttle:10,1');
         Route::patch('/products/{product}', [CreatorProductController::class, 'update'])->name('studio.products.update')->middleware('throttle:10,1');
         Route::get('/media-library', [MediaLibraryController::class, 'index'])->name('studio.media.index');
+        Route::get('/media-library/upload', [MediaLibraryController::class, 'create'])->name('studio.media.create');
         Route::post('/media-library', [MediaLibraryController::class, 'store'])->name('studio.media.store')->middleware('throttle:10,1');
         Route::patch('/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('studio.media.update');
         Route::delete('/media-library/{asset}', [MediaLibraryController::class, 'destroy'])->name('studio.media.destroy');
@@ -728,6 +740,12 @@ Route::middleware('auth')->group(function (): void {
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');
+                    Route::prefix('layout/{section}')->where(['section' => 'header|footer'])->name('layout.')->group(function (): void {
+                        Route::get('/', [EmailLayoutController::class, 'edit'])->name('edit');
+                        Route::post('/', [EmailLayoutController::class, 'save'])->middleware('throttle:15,1,email-layout-save:')->name('save');
+                        Route::match(['get', 'post'], '/preview', [EmailLayoutController::class, 'preview'])->middleware('throttle:30,1,email-layout-preview:')->name('preview');
+                        Route::delete('/', [EmailLayoutController::class, 'reset'])->middleware('throttle:8,1,email-layout-reset:')->name('reset');
+                    });
                     Route::post('/delivery/{delivery}/retry', [EmailTemplateController::class, 'retry'])->whereNumber('delivery')
                         ->middleware('throttle:8,1,email-delivery-retry:')->name('retry');
                     Route::get('/{event}/edit', [EmailTemplateController::class, 'edit'])->name('edit');
@@ -802,6 +820,8 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/license-manager', [LicenseManagerController::class, 'index'])->name('dashboard.licenses.index');
             Route::post('/license-manager', [LicenseManagerController::class, 'store'])->name('dashboard.licenses.store');
             Route::patch('/license-manager/{license}', [LicenseManagerController::class, 'update'])->name('dashboard.licenses.update');
+            Route::delete('/license-manager/{license}', [LicenseManagerController::class, 'destroy'])
+                ->name('dashboard.licenses.destroy')->middleware('throttle:10,1');
             Route::post('/license-manager/issue', [IssuedLicenseController::class,'issue'])
                 ->name('dashboard.licenses.issue')->middleware('throttle:5,1');
             Route::patch('/license-manager/issued/{license}/status', [IssuedLicenseController::class,'status'])
@@ -824,6 +844,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/player-settings', [VideoPlayerSettingsController::class, 'show'])->name('dashboard.player-settings');
             Route::patch('/player-settings', [VideoPlayerSettingsController::class, 'update'])
                 ->name('dashboard.player-settings.update')->middleware('throttle:20,1');
+            Route::get('/media-library/upload', [MediaLibraryController::class, 'create'])->name('dashboard.media.create');
             Route::post('/media-library', [MediaLibraryController::class, 'store'])->name('dashboard.media.store')->middleware('throttle:10,1');
             Route::patch('/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('dashboard.media.update');
             Route::delete('/media-library/{asset}', [MediaLibraryController::class, 'destroy'])->name('dashboard.media.destroy');
@@ -935,8 +956,40 @@ foreach (\App\Http\Middleware\SetLocale::SUPPORTED as $languageCode) {
         if ($originalRoute->locksFor() !== null) {
             $localizedRoute->block($originalRoute->locksFor(), $originalRoute->waitsFor());
         }
+        if ($originalRoute->locksFor() !== null) {
+            $localizedRoute->block($originalRoute->locksFor(), $originalRoute->waitsFor());
+        }
         foreach ($originalRoute->wheres as $parameter => $constraint) {
             $localizedRoute->where($parameter, $constraint);
         }
     }
 }
+
+
+// Native main-domain MCP routes; registered outside locale cloning.
+Route::post('/mcp', [\App\Http\Controllers\Api\BambodiaMcpController::class, 'handle'])
+    ->middleware(['mcp.auth', 'throttle:30,1'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class])
+    ->name('mcp');
+
+Route::middleware('throttle:10,1')->group(function (): void {
+    // Both discovery paths advertise precisely one OAuth resource identifier.
+    // Register the exact root route before the vendor SDK route factory.
+    $metadata = static fn () => response()->json([
+        'resource' => \App\Support\Mcp\McpResource::uri(),
+        'authorization_servers' => [\App\Support\Mcp\McpResource::issuer()],
+        'scopes_supported' => ['mcp:use', 'mcp.write'],
+    ])->header('Cache-Control', 'no-store');
+
+    Route::get('/.well-known/oauth-protected-resource', $metadata)
+        ->name('mcp.oauth.protected-resource');
+    Route::get('/.well-known/oauth-protected-resource/mcp', $metadata)
+        ->name('mcp.oauth.protected-resource.mcp');
+
+    \Laravel\Mcp\Facades\Mcp::oauthRoutes(registration: false);
+
+    Route::post('/oauth/register',
+        \App\Http\Controllers\Api\BambodiaOAuthRegisterController::class)
+        ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class])
+        ->name('mcp.oauth.register');
+});

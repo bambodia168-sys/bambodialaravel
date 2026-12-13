@@ -17,6 +17,7 @@ use App\Support\SupportConversationEmails;
 use App\Support\SupportTransitionEmails;
 use App\Support\AccountSecurityEmails;
 use App\Support\AdministrativeAccountEmails;
+use App\Support\InvoiceEventEmails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -31,7 +32,7 @@ final class EmailTemplateLibraryTest extends TestCase
         $catalog = EmailTemplates::catalog();
         $this->assertCount(149, $catalog);
         $this->assertCount(76, EmailTemplateLibrary::planned());
-        $this->assertCount(30, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
+        $this->assertCount(28, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
         foreach ($audit['existing'] as $row) {
             $this->assertArrayHasKey($row['key'], $catalog);
             $this->assertSame($row['default_enabled'], $catalog[$row['key']]['enabled']);
@@ -64,7 +65,7 @@ final class EmailTemplateLibraryTest extends TestCase
 
         foreach ($audit['proposed'] as $row) {
             $key = $row['key'];
-            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS, ...AdministrativeAccountEmails::STATUS_EVENTS], true);
+            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS, ...AdministrativeAccountEmails::STATUS_EVENTS], true) || InvoiceEventEmails::connected($key);
             $this->assertSame($connected ? 'connected' : 'not_connected', $catalog[$key]['connection']);
             $this->assertFalse($catalog[$key]['enabled']);
             foreach (EmailTemplates::EDITABLE as $field) {
@@ -74,6 +75,13 @@ final class EmailTemplateLibraryTest extends TestCase
             foreach ($tokens[1] as $token) {
                 $this->assertContains($token, EmailTemplates::variables($key));
                 $this->assertContains($token, EmailTemplates::VARIABLES);
+            }
+            if (InvoiceEventEmails::connected($key)) {
+                $this->assertFalse(EmailOutbox::template($key)['enabled']);
+                EmailTemplate::query()->create(['event' => $key, 'enabled' => true]);
+                $this->assertTrue(EmailOutbox::template($key)['enabled']);
+                $this->assertNull(EmailOutbox::queue($key, $user->id, 'fixture', [], '/account/invoices'));
+                continue;
             }
             if ($connected) {
                 $this->assertFalse(EmailOutbox::template($key)['enabled']);
