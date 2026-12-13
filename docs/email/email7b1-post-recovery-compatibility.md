@@ -1,0 +1,15 @@
+# EMAIL.7B.1 post-recovery compatibility review
+
+All 36 private-review sources recovered on f5c4872f56d4e826bf5454b52f6d583938b1a5c3. Adopt exact live composer.json 3196a90bc09cb9fcb6789805dcdacbdacf1fe784 on separate reconciliation branch: Laravel 13.46.0, MCP ^1.1 and Passport ^13.10. No dependency installation or update. Composer.lock lookup on prior branch returned 404; audited live composer.json, composer.lock and vendor/composer/installed.php checks previously passed. Exact graph parity is not established. Require reviewed lockfile or isolated audited resolution before combined acceptance; do not waive new advisories.
+
+## Native invoice route conflict
+Accepted live controller 2bf546984470f632737f7466ab6808206bc77060 has accountIndex/accountShow, studioIndex/studioShow, preview, store/update/discard but lacks accountPdf/studioPdf, issueReview/issue, voidReview/voidInvoice, deliveryReview/deliverInvoice. All eight advanced handlers are registered by platform web routes 5cf334b1e336e056fd6de97870484ecf2c8b036c. Exact live web fb8cb1ec8dc79d19fd76206915a69f727f7e0f88 omits them and adds actual MCP and other routes. Live console 2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7 omits three advanced invoice commands. Preserve native services and five absent views in repository. Need explicit disposition and authorization/controller/route compatibility review: reconcile advanced feature on a compatible candidate only when authorized, or retain dormant native source with actual live route parity. No assertion that advanced functionality is presently reachable. Historical 5 tests/113 assertions are not current route acceptance. No restore, removal, activation or worker invocation. Candidate retains platform routes pending review and is not deployable.
+
+## Preview Visibility
+Six absent preview-visibility paths include migration, config, controller, service, model and view. Preserve source/history; do not run or deploy. Exact live PreviewContentReview ccb907313edb23ace6d84a191a43e48b2882837c lacks record() and several fingerprint fields. Review with MarketplaceLifecycle and existing repository helper. No automatic deletion or weaker access protections.
+
+## CI review
+Five workflows compared. Browser differs in composer helper call; installer, isolated journeys and operational must retain disposable MySQL trigger preflight and environment/container safeguards; quality must retain ubuntu-24.04 and approved multilingual invoice renderer. Review email composer helper integration against exact dependency graph; historical advisory fallback not blanket authorization. No workflow edits or test execution here.
+
+## Open disposition
+Three recovered route/preview sources plus Composer graph verification; 11 absent paths retained; five workflows still pending. Frontend asset and untracked source completeness, MCP effective registry/grants and full combined compatibility must be checked. Preserve prior historical evidence. No production changes, merge, deploy, migration, activation, dependency installation, repeated tests or real emails.
