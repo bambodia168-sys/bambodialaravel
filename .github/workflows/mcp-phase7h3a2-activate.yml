@@ -1,0 +1,22 @@
+name: MCP Phase 7H.3A.2 live READ activation
+on:
+  push:
+    branches: [ops/mcp-phase7h3a2-read-activation-20261213]
+    paths: ['support/operator/phase7h3a2-activate.py','support/operator/tests/phase7h3a2-activate-test.py','.github/workflows/mcp-phase7h3a2-activate.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: |
+          set -Eeuo pipefail
+          python3 -m py_compile support/operator/phase7h3a2-activate.py
+          python3 -I support/operator/tests/phase7h3a2-activate-test.py
