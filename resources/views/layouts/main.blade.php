@@ -8,8 +8,6 @@
   <script>document.documentElement.dataset.theme = localStorage.getItem('bambodia-theme') || @json(\App\Models\SiteSetting::setting('site.default_theme'));</script>
   @vite(['resources/css/app.css','resources/js/app.js'])
   @include('layouts.partials.site-typography')
-  <link rel="stylesheet" href="{{ asset('css/page-backgrounds.css') }}?v=1">
-  @stack('page-styles')
   <link rel="stylesheet" href="{{ asset('css/marketplace-pricing.css') }}?v=1">
   <link rel="stylesheet" href="{{ asset('css/save-star.css') }}?v=2">
   <link rel="stylesheet" href="{{ asset('css/featured-media-labels.css') }}?v=3">
@@ -29,6 +27,8 @@
     <link rel="stylesheet" href="{{ asset('css/creator-profile-v3.css') }}?v=2">
     <script defer src="{{ asset('js/creator-profile-v3.js') }}?v=3"></script>
   @endif
+  <link rel="stylesheet" href="{{ asset('css/page-backgrounds.css') }}?v=1">
+  @stack('page-styles')
 @php
   $contentControls = array_keys(array_filter(\App\Support\SystemSecurity::states(['right_click', 'content_protector', 'selection_protector'])));
 @endphp

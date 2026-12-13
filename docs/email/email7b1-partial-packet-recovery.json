@@ -1,0 +1,271 @@
+{
+  "status": "PARTIAL_PACKET_RECOVERY",
+  "packetExpectedSha256": "5ee6b614e1d4dae298a300e3f14f9babd7f371171f12197ec3f0f0f71d0ffdcf",
+  "packetComplete": false,
+  "completeEntries": 11,
+  "missingEntries": 25,
+  "recovered": [
+    {
+      "path": "resources/views/jobs/mine.blade.php",
+      "sha": "21032a788c002f646d8056d674ce5289eaab41dc",
+      "reviewFile": "053.patch",
+      "reviewSha256": "e98a09993e82f27077f26054a662b8f3968c56253b9bd4769147c80ce38f5968",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/layouts/main.blade.php",
+      "sha": "e2a7c693c1c2892680a15823660d5e424b909adf",
+      "reviewFile": "054.patch",
+      "reviewSha256": "b70f45f8f8365d059bbbb29b6c3343588ee20c9d2e72b1ff3e46726b831cbda7",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/layouts/partials/site-brand-head.blade.php",
+      "sha": "843529da5bd3762fe7de50c71f0c88ef84f25d12",
+      "reviewFile": "055.patch",
+      "reviewSha256": "79da007f3a1899b85bab8bad208534d41773804252586f350f557a873cb284af",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/layouts/workspace.blade.php",
+      "sha": "e369935cfd94b752d376cdbf99e041697f8d8b2f",
+      "reviewFile": "057.patch",
+      "reviewSha256": "f4b46121450764e3961a76c6bf3af277dd5797b92b5d98bd20e102d1e5ac49ca",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/marketplace/detail.blade.php",
+      "sha": "215afeb821a62a90d204be754df565adc9909399",
+      "reviewFile": "059.patch",
+      "reviewSha256": "b8b9c53849bd3e42a373caca07eec68aa1e7bd4c7fa904c05b4e38a7e50ff022",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/media/index.blade.php",
+      "sha": "b531edc6fb179db1eb2082f7b309eac481d3846e",
+      "reviewFile": "060.patch",
+      "reviewSha256": "80703229de7c00c3479a34777d6f5fd93b089f09c820f39260a804aa70237047",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "routes/console.php",
+      "sha": "2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7",
+      "reviewFile": "061.patch",
+      "reviewSha256": "6bb1b8ebfb74500569b352a75d846282f6bd8d81c91f45307880b1276c6b2c96",
+      "decision": "exact live blob recovered; pending route/command reconciliation"
+    },
+    {
+      "path": "routes/web.php",
+      "sha": "fb8cb1ec8dc79d19fd76206915a69f727f7e0f88",
+      "reviewFile": "062.patch",
+      "reviewSha256": "cf91fcab48a9fbc1ac1d42622286f414f1f11c1b333b0fb5fe4cc803d4566c1e",
+      "decision": "exact live blob recovered; pending route/command reconciliation"
+    },
+    {
+      "path": "resources/views/auth/oauth/authorize.blade.php",
+      "sha": "6fbb1cd7ee2f04a2a5889a69c1bb97f701ef3c05",
+      "reviewFile": "087.source.txt",
+      "reviewSha256": "b0cfbae2afc1799c958ff0d23a181569f0972e3ee3103c3f1e4747f8be06ca96",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/components/freelancer-card.blade.php",
+      "sha": "cbe2619da64a8951693c0397a6baf51fd6877910",
+      "reviewFile": "089.source.txt",
+      "reviewSha256": "781789ed0bafa0f117a57684dc211dc5b5566f66f67d27c5179dc4e724ddd2ec",
+      "decision": "exact live source staged; combined functional review pending"
+    },
+    {
+      "path": "resources/views/media/upload.blade.php",
+      "sha": "1c2ed6303beea5030323d8d9f96579ead16f2415",
+      "reviewFile": "110.source.txt",
+      "reviewSha256": "0a0de4db7c8c2ebaed9d2c8ff65d39388bf0b4524a1aa2179eeb47acf97a9e00",
+      "decision": "exact live source staged; combined functional review pending"
+    }
+  ],
+  "missing": [
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/BuilderController.php",
+      "sha": "41e7bbb4948374275dcf0ff9dec19c6071436bcf",
+      "reviewFile": "002.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/CommerceOrderController.php",
+      "sha": "37df5866fb9f7184c020719072b98fe699229f0c",
+      "reviewFile": "003.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/CreatorProfileController.php",
+      "sha": "c3fe52567c082a5748c5a380328208417307ef45",
+      "reviewFile": "004.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/ListingController.php",
+      "sha": "2f54467631d34894fd7c12a7f7aa1d4103c2e72c",
+      "reviewFile": "005.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/ProductController.php",
+      "sha": "d8246af9a81a4f0e4b8a1065a22bacba02cdb537",
+      "reviewFile": "006.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Dashboard/SiteBrandingController.php",
+      "sha": "5d1051ec05840560f5ed5ac73f9cafdd7aa0b915",
+      "reviewFile": "010.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/HomeController.php",
+      "sha": "0572e8a02fdb32b8efe7565a2341f1e244d1fd93",
+      "reviewFile": "013.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Marketplace/ListingController.php",
+      "sha": "aeaab59488c8ccb0fce41910af54a158c6a6c0cd",
+      "reviewFile": "015.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/MediaLibraryController.php",
+      "sha": "607f2a8d07b92ff402cc46521690498612cc0f68",
+      "reviewFile": "016.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/SiteManifestController.php",
+      "sha": "01154071f12d91d84493b7984ecad6983529eea1",
+      "reviewFile": "017.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Models/PolicyPublication.php",
+      "sha": "6ccdd8f2f4ba23c665d25a6bdaff27782f482ad6",
+      "reviewFile": "021.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Models/User.php",
+      "sha": "d55b2eb8f64abfa242fe612ed772e723201682ca",
+      "reviewFile": "023.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Providers/AppServiceProvider.php",
+      "sha": "40120b21988c7d554a4d65231cd26a62707e3046",
+      "reviewFile": "024.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Support/MarketplaceManagement.php",
+      "sha": "9a47b2a50eab5ca43008c1f5b6d49f4ce059082d",
+      "reviewFile": "028.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Support/PreviewContentReview.php",
+      "sha": "ccb907313edb23ace6d84a191a43e48b2882837c",
+      "reviewFile": "029.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "bootstrap/app.php",
+      "sha": "07e661cb5b51c2522c59fe3fbcfe8054ccbfc0de",
+      "reviewFile": "032.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "composer.json",
+      "sha": "3196a90bc09cb9fcb6789805dcdacbdacf1fe784",
+      "reviewFile": "033.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/account/listings.blade.php",
+      "sha": "9e496dc081720e831ac23535917a6267db327dce",
+      "reviewFile": "037.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/account/products.blade.php",
+      "sha": "3684a6be2b7037c57c44ce9cab38c4c28a6d7cba",
+      "reviewFile": "038.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/auth/partials/register-form.blade.php",
+      "sha": "47a84bf682d798564699bcd05c14ff5991bf9036",
+      "reviewFile": "039.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/builder/index.blade.php",
+      "sha": "62be2c8d03ad80ba096585b00d976245619029e9",
+      "reviewFile": "040.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/creators/index.blade.php",
+      "sha": "22a2c2c1138c08f34469c3e1612b2488ea7bb0e3",
+      "reviewFile": "042.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/creators/show.blade.php",
+      "sha": "d5db8a1e6b4715a39b4562c0377ee99c48305ef3",
+      "reviewFile": "043.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/dashboard/site-identity.blade.php",
+      "sha": "b5548be1a96991971ce5a1d4676ac07a6ff831cd",
+      "reviewFile": "048.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/home.blade.php",
+      "sha": "e85aa7b35acfd67bbe5f9bd41c455e8a9706ebc1",
+      "reviewFile": "050.patch",
+      "kind": "overlay"
+    }
+  ],
+  "counts": {
+    "priorRuntimeDecisions": 144,
+    "newStaged": 9,
+    "stagedTotal": 153,
+    "sourceRecoveredPendingReconciliation": 2,
+    "absentPathsPending": 11,
+    "workflowPathsPending": 5
+  }
+}
