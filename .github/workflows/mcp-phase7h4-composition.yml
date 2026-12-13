@@ -1,0 +1,38 @@
+name: MCP Phase 7H.4 restored runtime composition
+on:
+  push:
+    branches: [ops/mcp-phase7h4-reconciliation-20261213]
+    paths: ['composer.lock']
+permissions:
+  contents: read
+jobs:
+  composition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_URL: https://bambodia.com
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd, openssl
+          coverage: none
+      - name: Locked dependency and runtime composition
+        run: |
+          set -Eeuo pipefail
+          test "$(git hash-object --no-filters composer.lock)" = 0737013512004982086e1a1bb6c42514c347430c
+          test "$(git hash-object --no-filters composer.json)" = 3196a90bc09cb9fcb6789805dcdacacf1fe784
+          composer validate --no-check-publish
+          cp .env.example .env
+          composer install --prefer-dist --no-interaction --no-progress
+          php artisan key:generate
+          php artisan test tests/Feature/McpPhase7H4CompositionTest.php
