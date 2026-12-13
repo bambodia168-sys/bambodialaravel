@@ -264,12 +264,66 @@ for item in "${manifest[@]}"; do
  "$PHP" -l "$REC/staged/$p"
 done
 echo STAGED_8_OF_8_AND_LINT=PASS
+# Verify the exact staged audit class without bootstrapping the application or
+# invoking record(). Use a root-owned, group-readable temporary directory.
+(
+ probe=$(mktemp -d /var/tmp/bambodia-email6c1-contract.XXXXXXXX)
+ trap 'rm -rf -- "$probe"' EXIT
+ group=$(id -gn "$APPUSER")
+ chown "root:$group" "$probe"
+ chmod 0750 "$probe"
+ install -o root -g "$group" -m 0640 "$REC/staged/app/Models/AuditEvent.php" "$probe/AuditEvent.php"
+ check "$probe/AuditEvent.php" 3284cdd6086884ba62eae0a230ccc14238c23173
+ runuser -u "$APPUSER" -- env -i PATH=/usr/bin:/bin HOME=/var/tmp AUDIT_PROBE_PATH="$probe/AuditEvent.php" "$PHP" -d opcache.enable_cli=0 -d display_errors=0 <<'AUDITPHP'
+<?php
+require 'vendor/autoload.php';
+function gate(bool $ok,string $name):void { if(!$ok){fwrite(STDERR,"BLOCKED: ".$name.PHP_EOL);exit(1);} }
+function verifyAuditRecordContract(string $expectedFile): void {
+    $record = new ReflectionMethod(App\Models\AuditEvent::class, 'record');
+    $type = $record->getReturnType();
+    $name = $type instanceof ReflectionNamedType ? $type->getName() : null;
+    $declaring = $record->getDeclaringClass()->getName();
+    $resolved = $name === 'self' ? $declaring : ltrim((string) $name, '\\');
+    echo 'AUDIT_RECORD_RETURN_TYPE='.($name ?? 'missing_or_non_named').PHP_EOL;
+    echo 'AUDIT_RECORD_PUBLIC_STATIC='.($record->isPublic() && $record->isStatic() ? 'YES' : 'NO').PHP_EOL;
+    gate($record->isPublic() && $record->isStatic()
+        && $declaring === App\Models\AuditEvent::class
+        && $type instanceof ReflectionNamedType && !$type->isBuiltin() && !$type->allowsNull()
+        && strcasecmp($resolved, App\Models\AuditEvent::class) === 0
+        && realpath((string) $record->getFileName()) === realpath($expectedFile),
+        'audit persisted return contract');
+    echo "AUDIT_PERSISTED_RETURN_CONTRACT=PASS\n";
+}
+$expected = getenv('AUDIT_PROBE_PATH');
+gate(is_string($expected) && is_file($expected),'staged audit probe path');
+gate(!class_exists(App\Models\AuditEvent::class,false),'audit class not preloaded');
+require $expected;
+verifyAuditRecordContract($expected);
+AUDITPHP
+)
+echo STAGED_AUDIT_RETURN_CONTRACT=PASS
 cat > "$REC/check.php" <<'PHP'
 <?php
 require 'vendor/autoload.php';
 $app=require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 function gate(bool $ok,string $name):void { if(!$ok){fwrite(STDERR,"BLOCKED: ".$name.PHP_EOL);exit(1);} }
+function verifyAuditRecordContract(string $expectedFile): void {
+    $record = new ReflectionMethod(App\Models\AuditEvent::class, 'record');
+    $type = $record->getReturnType();
+    $name = $type instanceof ReflectionNamedType ? $type->getName() : null;
+    $declaring = $record->getDeclaringClass()->getName();
+    $resolved = $name === 'self' ? $declaring : ltrim((string) $name, '\\');
+    echo 'AUDIT_RECORD_RETURN_TYPE='.($name ?? 'missing_or_non_named').PHP_EOL;
+    echo 'AUDIT_RECORD_PUBLIC_STATIC='.($record->isPublic() && $record->isStatic() ? 'YES' : 'NO').PHP_EOL;
+    gate($record->isPublic() && $record->isStatic()
+        && $declaring === App\Models\AuditEvent::class
+        && $type instanceof ReflectionNamedType && !$type->isBuiltin() && !$type->allowsNull()
+        && strcasecmp($resolved, App\Models\AuditEvent::class) === 0
+        && realpath((string) $record->getFileName()) === realpath($expectedFile),
+        'audit persisted return contract');
+    echo "AUDIT_PERSISTED_RETURN_CONTRACT=PASS\n";
+}
 $post=getenv('EMAIL6C1_PHASE')==='post';
 gate(parse_url(config('app.url'),PHP_URL_HOST)==='bambodia.com','application host');
 gate(config('app.maintenance.driver','file')==='file','maintenance driver');
@@ -487,14 +541,13 @@ if($post){
   gate(App\Support\EmailActionLinks::resolve($event,'/account/security')==='/account/security','security destination: '.$event);
   gate(App\Support\EmailActionLinks::resolve($event,'/account')===null && App\Support\EmailActionLinks::resolve($event,'https://example.test/')===null,'security unrelated destination: '.$event);
  }
- $record=new ReflectionMethod(App\Models\AuditEvent::class,'record');
- gate($record->isPublic() && $record->isStatic() && (string)$record->getReturnType()==='self','audit persisted return contract');
+ verifyAuditRecordContract(base_path('app/Models/AuditEvent.php'));
  echo "SECURITY_AUDIT_MAPPING_AND_DISABLED_PREVIEWS=PASS\n";
 }
 echo 'CATALOG=149 DISCONNECTED='.$disconnected.' DISABLED_CHECKS=46/46_PASS SECURITY_SUPPORT_IDENTITY_COLLABORATION_CREATOR_INVOICE_ROUTES=PASS'.PHP_EOL;
 echo "NO_ACTIVE_AFFECTED_DELIVERIES=PASS\n";
 PHP
-appcheck(){ runuser -u "$APPUSER" -- env -i PATH=/usr/bin:/bin HOME=/var/tmp EMAIL6C1_PHASE="$1" "$PHP" -d display_errors=0 < "$REC/check.php"; }
+appcheck(){ runuser -u "$APPUSER" -- env -i PATH=/usr/bin:/bin HOME=/var/tmp EMAIL6C1_PHASE="$1" "$PHP" -d opcache.enable_cli=0 -d display_errors=0 < "$REC/check.php"; }
 no_worker(){ if pgrep -f '[a]rtisan[[:space:]]+(invoices:deliver|mail:deliver-platform|mail:queue-reminders)' >/dev/null; then fail 'Affected mail worker is running'; fi; }
 no_worker
 appcheck pre | tee "$REC/preflight.txt"
@@ -575,6 +628,7 @@ if ! curl -fsS --max-time 20 -o /dev/null https://bambodia.com/; then maintenanc
 committed=1
 echo EMAIL6C1_DEPLOYMENT=PASS
 echo EMAIL6C1_RECONCILIATION=3/3_PASS
+echo AUDIT_RETURN_CONTRACT_STAGED_AND_LIVE=PASS
 echo RUNTIME_FINGERPRINTS=8/8_PASS
 echo PRIOR_SUPPORT_TRANSITION_BASELINE=4_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo PRIOR_SUPPORT_CONVERSATION_BASELINE=1_UNCHANGED_5_ACCEPTED_SUCCESSORS
