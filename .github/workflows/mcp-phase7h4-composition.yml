@@ -49,7 +49,7 @@ jobs:
             echo "EXACT_DEPENDENCY_PIN_PASS=$file"
           }
           verify_exact_blob composer.lock 0737013512004982086e1a1bb6c42514c347430c
-          verify_exact_blob composer.json 3196a90bc09cb9fcb6789805dcdacacf1fe784
+          verify_exact_blob composer.json 3196a90bc09cb9fcb6789805dcdacbdacf1fe784
           composer validate --no-check-publish
           cp .env.example .env
           composer install --prefer-dist --no-interaction --no-progress
