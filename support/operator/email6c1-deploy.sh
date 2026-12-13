@@ -74,9 +74,9 @@ PROTECTED
  sha256sum --strict -c "$PRIOR/dependencies.sha256"
 }
 manifest=(
-'app/Models/AuditEvent.php|478ab1fd7d6ed75028aca3e64ced4a572f286a27|bf6ecd43af2dc60cbad2fb7a8b60a28c6d624f7b'
-'app/Http/Controllers/Auth/AuthController.php|96f0994d93d165fc1194b2b181899b25781374bc|d1d3266ceec58fcde049c30cfb3bca5b3c7a715f'
-'app/Http/Controllers/Auth/TwoFactorController.php|a866f5f8c8035095be8d0bfa4c6bb8b237803ef1|3f63cb9d52ad16804b07167470b18b5a133e9737'
+'app/Models/AuditEvent.php|f4266d61948cdf62ac7d5815dc2bbddbb6d2431f|3284cdd6086884ba62eae0a230ccc14238c23173'
+'app/Http/Controllers/Auth/AuthController.php|5a3da525fc9aa6993ceb0c3819d11e7882baebba|36267a36853a0e9fe3454632bcaae161614e0507'
+'app/Http/Controllers/Auth/TwoFactorController.php|0281ecca2af07ec89b185540d1df7240136d81e6|65a6bfc876459d34a3ca8c22d6dd674024c3e05a'
 'app/Http/Controllers/Auth/PasskeyController.php|8ba50034210daa480b14ca8c40830f757b47b4eb|583acb407145ce2f56b0f161840dd7f25d498cac'
 'app/Support/EmailOutbox.php|b015a920e1227906ab1a2d6364e149b4567c2d3a|987181f95255a67a809d1351cdc9d12f6327e449'
 'app/Support/EmailTemplateLibrary.php|f96e95e73c6c6119425627aec5674e6746036ad4|7a0ef6fdd9431cded28a24bece61ca0e89ac6bdb'
@@ -229,13 +229,34 @@ REC=$(mktemp -d /var/backups/bambodia-email6c1.XXXXXXXX)
 mkdir -p "$REC/original" "$REC/staged"
 echo "RECOVERY=$REC"
 blob(){ gh api "repos/$REPO/git/blobs/$1" --jq .content | base64 --decode > "$2"; check "$2" "$1"; }
+reconciled=0
 for item in "${manifest[@]}"; do
  IFS='|' read -r p old new <<< "$item"
  mkdir -p "$REC/original/$(dirname "$p")" "$REC/staged/$(dirname "$p")"
  [[ $old == NEW ]] || cp -a -- "$p" "$REC/original/$p"
- [[ "$(gh api "repos/$REPO/contents/$p?ref=$HEAD" --jq .sha)" == "$new" ]] || fail "Candidate mismatch $p"
- blob "$new" "$REC/staged/$p"
+ case "$p" in
+  app/Models/AuditEvent.php) repository_base=478ab1fd7d6ed75028aca3e64ced4a572f286a27; repository_candidate=bf6ecd43af2dc60cbad2fb7a8b60a28c6d624f7b;;
+  app/Http/Controllers/Auth/AuthController.php) repository_base=96f0994d93d165fc1194b2b181899b25781374bc; repository_candidate=d1d3266ceec58fcde049c30cfb3bca5b3c7a715f;;
+  app/Http/Controllers/Auth/TwoFactorController.php) repository_base=a866f5f8c8035095be8d0bfa4c6bb8b237803ef1; repository_candidate=3f63cb9d52ad16804b07167470b18b5a133e9737;;
+  *) repository_base=; repository_candidate=$new;;
+ esac
+ [[ "$(gh api "repos/$REPO/contents/$p?ref=$HEAD" --jq .sha)" == "$repository_candidate" ]] || fail "Candidate mismatch $p"
+ if [[ -n "$repository_base" ]]; then
+  [[ "$(gh api "repos/$REPO/contents/$p?ref=$BASE" --jq .sha)" == "$repository_base" ]] || fail "Repository baseline mismatch $p"
+  check "$REC/original/$p" "$old"
+  mkdir -p "$REC/repository-base/$(dirname "$p")" "$REC/repository-candidate/$(dirname "$p")"
+  blob "$repository_base" "$REC/repository-base/$p"
+  blob "$repository_candidate" "$REC/repository-candidate/$p"
+  git merge-file -p -L live-production -L repository-baseline -L accepted-email6c1 "$REC/original/$p" "$REC/repository-base/$p" "$REC/repository-candidate/$p" > "$REC/staged/$p" || fail "Reconciliation conflict $p"
+  check "$REC/staged/$p" "$new"
+  echo "RECONCILED_EXACT_FINGERPRINT=$p|$new"
+  reconciled=$((reconciled+1))
+ else
+  blob "$new" "$REC/staged/$p"
+ fi
 done
+[[ $reconciled == 3 ]] || fail "Reconciliation scope"
+echo RECONCILED_AUTHENTICATION_FILES=3/3_PASS
 printf '%s\n' "${manifest[@]}" > "$REC/manifest.txt"
 for item in "${manifest[@]}"; do
  IFS='|' read -r p old new <<< "$item"
@@ -383,6 +404,18 @@ foreach (['account.passkeys.register'=>['register','POST','throttle:6,1,passkey-
 gate(Illuminate\Support\Facades\Password::broker() instanceof Illuminate\Contracts\Auth\PasswordBroker,'native broker contract');
 gate(App\Support\EmailActionLinks::previewPath('account.password.reset')===null && App\Support\EmailActionLinks::resolve('account.password.reset','/account/security')===null,'native reset request excluded');
 echo "NATIVE_PASSWORD_BROKER_AND_SECURITY_ROUTES=PASS\n";
+$preservedEvents=['listing.review.archived','listing.review.deleted','social_media.publication.confirmed','social_media.publication.rescheduled','social_media.publication.cancelled','social_media.publication.checked','social_media.page.connected','social_media.page.disconnected','social_media.attachment.added','social_media.attachment.removed','social_media.draft.created','social_media.draft.updated','social_media.draft.deleted','social_media.draft.duplicated','social_media.short_link.created','social_media.short_link.disabled','social_media.short_link.restored','license.definition.archived','license.definition.deleted','job.review.archived','job.review.deleted','job.owner.archived','job.owner.deleted','job.owner.draft','contract.milestone.updated','mcp.phase5a.contract_milestone_update','mcp.phase5a.contract_milestone_delete','mcp.draft.created','mcp.draft.updated','mcp.draft.deleted','mcp.media.attached','mcp.media.detached','invoice.draft.create','invoice.draft.update','invoice.draft.discard','mcp.invoice.draft.create','mcp.invoice.draft.update','mcp.invoice.draft.discard','invoice.issue','invoice.void','mcp.invoice.issue','mcp.invoice.void','invoice.delivery.requested','invoice.delivery.accepted'];
+gate(count($preservedEvents)===44 && count(array_diff($preservedEvents,App\Models\AuditEvent::EVENTS))===0,'all 44 production-specific audit events');
+$events=App\Models\AuditEvent::EVENTS;
+gate(count(array_keys($events,'auth.password.reset.completed',true))===($post?1:0),'reset completion event scope');
+$originalEvents=array_values(array_filter($events,fn($event)=>$event!=='auth.password.reset.completed'));
+echo 'ORIGINAL_AUDIT_EVENTS_FINGERPRINT='.hash('sha256',serialize($originalEvents)).PHP_EOL;
+gate(count(array_unique($events))===count($events),'duplicate audit event definition');
+gate(route('login.two-factor',absolute:false)==='/two-factor-challenge','existing two-factor challenge route');
+gate($routes->getByName('login.two-factor')->getActionName()===App\Http\Controllers\Auth\TwoFactorController::class.'@challenge','two-factor challenge action');
+gate(defined(App\Support\CheckoutCart::class.'::SESSION') && defined(App\Support\CheckoutCart::class.'::INTENT'),'preserved checkout session dependencies');
+echo "CUSTOM_AUDIT_EVENTS=44/44_PASS\n";
+echo "LIVE_TWO_FACTOR_CHECKOUT_DEPENDENCIES=PASS\n";
 $authLegacy=[];
 foreach(['account.sign_in','account.social_sign_in','account.two_factor_changed','account.details_changed','security.alert.detected'] as $event) $authLegacy[$event]=App\Support\EmailOutbox::template($event)['enabled']??null;
 echo 'AUTH_LEGACY_STATE_FINGERPRINT='.hash('sha256',serialize($authLegacy)).PHP_EOL;
@@ -526,6 +559,9 @@ appcheck post | tee "$REC/post-switch.txt"
 [[ "$(grep '^IDENTITY_LEGACY_STATE_FINGERPRINT=' "$REC/pre-switch.txt")" == "$(grep '^IDENTITY_LEGACY_STATE_FINGERPRINT=' "$REC/post-switch.txt")" ]] || fail 'Identity legacy email state changed'
 [[ "$(grep '^SUPPORT_SECURITY_LEGACY_STATE_FINGERPRINT=' "$REC/pre-switch.txt")" == "$(grep '^SUPPORT_SECURITY_LEGACY_STATE_FINGERPRINT=' "$REC/post-switch.txt")" ]] || fail 'Support/security legacy email state changed'
 [[ "$(grep '^AUTH_LEGACY_STATE_FINGERPRINT=' "$REC/pre-switch.txt")" == "$(grep '^AUTH_LEGACY_STATE_FINGERPRINT=' "$REC/post-switch.txt")" ]] || fail 'Authentication legacy email state changed'
+[[ "$(grep '^ORIGINAL_AUDIT_EVENTS_FINGERPRINT=' "$REC/pre-switch.txt")" == "$(grep '^ORIGINAL_AUDIT_EVENTS_FINGERPRINT=' "$REC/post-switch.txt")" ]] || fail 'Original audit event definitions changed'
+echo ORIGINAL_AUDIT_EVENTS=PRESERVED
+echo LIVE_AUTHENTICATION_CUSTOMIZATIONS=PRESERVED
 echo AUTH_LEGACY_STATE=PRESERVED
 echo SUPPORT_SECURITY_LEGACY_STATE=PRESERVED
 echo IDENTITY_LEGACY_STATE=PRESERVED
@@ -538,6 +574,7 @@ maintenance=0
 if ! curl -fsS --max-time 20 -o /dev/null https://bambodia.com/; then maintenance=1; artisan down --retry=60; fail 'HTTP health'; fi
 committed=1
 echo EMAIL6C1_DEPLOYMENT=PASS
+echo EMAIL6C1_RECONCILIATION=3/3_PASS
 echo RUNTIME_FINGERPRINTS=8/8_PASS
 echo PRIOR_SUPPORT_TRANSITION_BASELINE=4_UNCHANGED_3_ACCEPTED_SUCCESSORS
 echo PRIOR_SUPPORT_CONVERSATION_BASELINE=1_UNCHANGED_5_ACCEPTED_SUCCESSORS
