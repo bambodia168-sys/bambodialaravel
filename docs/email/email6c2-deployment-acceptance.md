@@ -1,0 +1,11 @@
+# EMAIL.6C.2 guarded incremental installation
+
+Exact accepted candidate c4e8b29ba7ec862c75e8ee7c3fde7103c63251bd, parent 38529ec562f1c2b6b865d4f40ff9169681896031. All five CI passed; Quality 718 tests/13,165 assertions, AdministrativeAccountEmailsTest PASS; native invoice 5/113 and QA 6/6 reused. Two test-only corrections preserve production throttles and refresh stale fixture. Six runtime files pinned:
+app/Http/Controllers/Dashboard/UserManagerController.php|6177a1959ff15f476bf790af3bb723d124316239|d2febd585a660536d29db5c5a42ebcca26ec7774
+app/Support/EmailTemplateLibrary.php|7a0ef6fdd9431cded28a24bece61ca0e89ac6bdb|2585fc79f5ab25e44ff1d0d29fc597dde6fb1965
+app/Support/EmailActionLinks.php|e47a63b77ca4af1bd7a54b88c5d374f203e7b39f|753008dc93627d54ec11cd3d2ea5d7123561acfd
+app/Support/EmailOutbox.php|987181f95255a67a809d1351cdc9d12f6327e449|9219a15aaa834974ca078170012768be5cd07406
+app/Support/AccountSecurityEmails.php|055ecc509dd23cb35fe641ff0a1ad31118df3357|5836e6de4ae575d6fdc88b699b396b70f92fa370
+app/Support/AdministrativeAccountEmails.php|NEW|91c6bb20d0b3c8993c29e0d7cdbddc3913a0239d
+
+UserManager previous live hash pinned; accepted candidate includes exact prior social permission omission guard. Previous EMAIL.6C.1 successful recovery /var/backups/bambodia-email6c1.rnrR9Gvk: 4 unchanged authentication/audit files, 4 accepted successors; prior support/identity/collaboration/creator/invoice, 20 UI, JobBoard, dependencies, 44 audit events, six state fingerprints, security mapping/return contract retained. 46 prior disabled checks, 48 new total. Catalog 149, 30 -> 28 explicitly disconnected. Read-only management schema, route role/throttling, exact preview paths, synthetic unbound/archived negative guards and ledger read query. No real administrative action, password reset, user/permission changes, real email, merge, schema or migration. Installer syntax/live compatibility pending operator execution. Rollback restores exact previous files. Existing queued/sending affected deliveries and active workers block before switch. Already claimed mail cannot reliably be recalled. No independent full CI on reconciled live variant; runtime preflight ensures unchanged accepted customizations.
