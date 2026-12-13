@@ -62,6 +62,9 @@ final class AdministrativeAccountEmailsTest extends TestCase
         $this->assertSame('skipped',$restored->fresh()->status);
         $latest=EmailDelivery::query()->where('event','account.suspended')->latest('id')->firstOrFail();
         $this->assertTrue(AdministrativeAccountEmails::stillApplies($latest,$user->fresh()));
+        // Restore/archive share the authenticated throttle bucket. Keep middleware
+        // enabled and advance beyond its real one-minute window.
+        $this->travel(61)->seconds();
         $this->delete(route('dashboard.users.archive',$user),['confirmation'=>'ARCHIVE','reason'=>'Synthetic archive reason'])->assertRedirect();
         $this->assertSame('skipped',$latest->fresh()->status);
         $this->assertFalse(AdministrativeAccountEmails::stillApplies($latest,$user->fresh()));
@@ -115,8 +118,14 @@ final class AdministrativeAccountEmailsTest extends TestCase
         $this->assertSame('skipped',$forged->fresh()->status);
         $this->assertSame('skipped',EmailDelivery::query()->where('event','account.details_changed')->sole()->status);
         // Simulate a retry against a mailbox which has since lost verification.
+        // The worker changed the database row through a different model instance.
+        // Reload before resetting the test delivery, otherwise queued is not dirty.
+        $real->refresh();
         $real->update(['status'=>'queued']);
+        $this->assertSame('queued',$real->fresh()->status);
         $user->forceFill(['email_verified_at'=>null])->save();
+        $this->assertNull($user->fresh()->email_verified_at);
+        $this->assertFalse(AdministrativeAccountEmails::stillApplies($real->fresh(),$user->fresh()));
         (new EmailOutbox())->run();
         $this->assertSame('skipped',$real->fresh()->status);
         Mail::assertSent(PlatformEmail::class,1);
