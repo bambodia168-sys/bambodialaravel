@@ -10,6 +10,7 @@ use App\Models\MarketplaceListing;
 use App\Models\SavedListing;
 use App\Models\SavedJob;
 use App\Models\User;
+use App\Support\CreatorBadgeAwards;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,7 +22,7 @@ class HomeController extends Controller
         $searchEnabled=FeatureFlag::isEnabled('marketplace_search');
         $recentListings=new Collection();
         $freelancers=collect();
-        $badgeCatalog=collect();
+        $freelancerBadges = collect();
         $listingTotals=collect();
         $savedIds=[];
 
@@ -59,7 +60,8 @@ class HomeController extends Controller
             $listingTotals=MarketplaceListing::query()->publiclyAvailable()
                 ->selectRaw('type, COUNT(*) as total')->groupBy('type')->pluck('total','type');
 
-            // Give published work priority while keeping new public portfolios discoverable.
+            // Ratings are not stored yet; do not invent a top-rated ranking.
+            // Prioritize approved work and still show new opted-in freelancers.
             $freelancers=User::query()
                 ->select(['id','public_id','name','email','role','created_at'])
                 ->discoverableCreator()
@@ -74,7 +76,10 @@ class HomeController extends Controller
                 ->limit(8)->get();
 
             if ($freelancers->isNotEmpty()) {
-                $badgeCatalog=CreatorBadge::query()->where('enabled', true)->orderBy('sort_order')->get();
+                $badgeCatalog = CreatorBadge::query()->where('enabled', true)->orderBy('sort_order')->get();
+                $freelancerBadges = $freelancers->mapWithKeys(fn (User $creator) => [
+                    $creator->id => CreatorBadgeAwards::earned($creator, $badgeCatalog),
+                ]);
             }
 
             if($request->user()){
@@ -101,7 +106,7 @@ class HomeController extends Controller
             : [];
 
         return view('home',compact(
-            'searchEnabled','recentListings','freelancers','badgeCatalog','listingTotals','savedIds','recentJobs','savedJobIds','recentPosts'
+            'searchEnabled','recentListings','freelancers','freelancerBadges','listingTotals','savedIds','recentJobs','savedJobIds','recentPosts'
         ));
     }
 }

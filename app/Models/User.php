@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
@@ -13,9 +15,9 @@ use Illuminate\Support\Facades\Storage;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
 use Spatie\LaravelPasskeys\Models\Concerns\InteractsWithPasskeys;
 
-class User extends Authenticatable implements HasPasskeys
+class User extends Authenticatable implements OAuthenticatable, HasPasskeys
 {
-    use HasFactory, Notifiable, InteractsWithPasskeys;
+    use HasApiTokens, HasFactory, Notifiable, InteractsWithPasskeys;
 
     public const ROLES = ['super_admin', 'admin', 'staff', 'customer', 'freelancer', 'subscriber'];
 
@@ -65,7 +67,7 @@ class User extends Authenticatable implements HasPasskeys
             ->where('kind', 'expertise')
             ->where('is_visible', true)
             ->whereNull('profile_section_id')
-            ->whereHas('owner.creatorProfile', fn (Builder $profile) => $profile->where('is_public', true))
+            ->whereHas('owner.creatorProfile', fn ($profile) => $profile->where('is_public', true))
             ->whereNotExists(fn ($section) => $section->selectRaw('1')
                 ->from('creator_profile_sections')
                 ->whereColumn('creator_profile_sections.user_id', 'creator_profile_items.user_id')
