@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as td:
       " access_log "+str(p/"normal")+" combined if=$bambodia_smm_log_normal;\n"
       " access_log "+str(p/"safe")+" bambodia_smm_safe if=$bambodia_smm_log_safe;\n"
       " error_log "+str(p/"error")+" error;\n }\n}\n").encode()
+    (p/"site").touch()  # production monitor preflight expects an existing destination
     logs,names,pattern,monitor=m.public_logs(r,raw,p)
     assert len(logs)==4 and names=={"bambodia.com","www.bambodia.com"}
     logs["gateway_error"]=p/"gateway"
