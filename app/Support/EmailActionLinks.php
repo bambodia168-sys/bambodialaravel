@@ -14,6 +14,8 @@ final class EmailActionLinks
         'account.sign_in' => 'account.security',
         'account.two_factor_changed' => 'account.security',
         'account.password.changed' => 'account.security',
+        'account.suspended' => 'support',
+        'account.restored' => 'account',
         'account.two_factor.enabled' => 'account.security',
         'account.two_factor.disabled' => 'account.security',
         'account.passkey.added' => 'account.security',
@@ -95,6 +97,10 @@ final class EmailActionLinks
         if ($event && InvoiceEventEmails::reserved($event)) {
             $collection = self::routePath('account.invoices.index');
             return $collection !== null && $path === $collection ? $collection : null;
+        }
+        if ($event && in_array($event, AdministrativeAccountEmails::STATUS_EVENTS, true)) {
+            $destination = self::routePath(self::FIXED[$event]);
+            return $destination !== null && $path === $destination ? $destination : null;
         }
         if ($event && in_array($event, AccountSecurityEmails::EVENTS, true)) {
             $security = self::routePath('account.security');

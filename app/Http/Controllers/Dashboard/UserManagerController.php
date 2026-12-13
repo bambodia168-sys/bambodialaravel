@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Support\EmailOutbox;
+use App\Support\AdministrativeAccountEmails;
 use App\Models\AuditEvent;
 use App\Models\MarketplaceJob;
 use App\Models\MarketplaceListing;
@@ -114,7 +115,8 @@ class UserManagerController extends Controller
             $this->guardProtected($locked,$data,$request->user());
             $changedEmail=strcasecmp($locked->email,$data['email'])!==0;
             $changedRole=$locked->role!==$data['role'];
-            $changedStatus=$locked->account_status!==$data['account_status'];
+            $previousStatus=$locked->account_status;
+            $changedStatus=$previousStatus!==$data['account_status'];
             $previousProfile=$locked->userProfile;
             $changedIdentity=$locked->name!==$data['name']
                 || strcasecmp($locked->email,$data['email'])!==0
@@ -137,6 +139,7 @@ class UserManagerController extends Controller
                 DB::table('sessions')->where('user_id',$locked->id)->delete();
             }
             $locked->save();
+            $changedPassword=$locked->wasChanged('password');
             $this->saveProfile($locked,$data);
             $this->savePermissions($locked,$data['permissions']??[]);
             AuditEvent::record('user.updated',$request->user(),$request);
@@ -148,6 +151,13 @@ class UserManagerController extends Controller
             if ($changedRole) AuditEvent::record('user.role.changed',$request->user(),$request);
             if ($changedStatus) AuditEvent::record('user.status.changed',$request->user(),$request);
             if (!empty($data['password'])) AuditEvent::record('user.password.reset',$request->user(),$request);
+            if ($changedStatus) {
+                $this->recordSecurityStatus($request,$locked,$previousStatus);
+            }
+            if ($changedPassword) {
+                $source=$this->recordAction($request,$locked,'security.password_changed',['password']);
+                AdministrativeAccountEmails::queue($source,$locked);
+            }
         });
         return redirect()->route('dashboard.users.show',$user)->with('status','User details and access settings saved.');
     }
@@ -158,12 +168,14 @@ class UserManagerController extends Controller
         DB::transaction(function()use($user,$request,$data){
             $locked=User::query()->lockForUpdate()->findOrFail($user->id);
             $this->guardProtected($locked,['role'=>$locked->role,'email'=>$locked->email,'account_status'=>'archived'],$request->user());
+            $previousStatus=$locked->account_status;
             $locked->account_status='archived';
             $locked->remember_token=Str::random(60);
             $locked->save();
             DB::table('sessions')->where('user_id',$locked->id)->delete();
             AuditEvent::record('user.archived',$request->user(),$request);
             $this->recordAction($request,$locked,'archived',['account_status'],$data['reason']);
+            $this->recordSecurityStatus($request,$locked,$previousStatus);
         });
         return redirect()->route('dashboard.users.show',$user)
             ->with('status','Account archived (reversible). Records, licenses, contracts and audit history are retained.');
@@ -174,9 +186,12 @@ class UserManagerController extends Controller
         abort_unless($user->account_status!=='active',409);
         DB::transaction(function()use($user,$request){
             $locked=User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($locked->account_status!=='active',409);
+            $previousStatus=$locked->account_status;
             $locked->update(['account_status'=>'active']);
             AuditEvent::record('user.restored',$request->user(),$request);
             $this->recordAction($request,$locked,'restored',['account_status']);
+            $this->recordSecurityStatus($request,$locked,$previousStatus);
         });
         return redirect()->route('dashboard.users.show',$user)->with('status','Account restored.');
     }
@@ -237,6 +252,9 @@ class UserManagerController extends Controller
     private function savePermissions(User $user,array $permissions): void
     {
         foreach(UserManagementAccess::CAPABILITIES as $key=>$label) {
+            if (in_array($key, ['social_media_manager','social_media_publish'], true) && ! array_key_exists($key, $permissions)) {
+                continue;
+            }
             if ($key === 'commerce_orders' && (! config('commerce.enabled') || ! array_key_exists($key, $permissions))) {
                 continue;
             }
@@ -257,9 +275,25 @@ class UserManagerController extends Controller
         }
     }
 
-    private function recordAction(Request $request,User $user,string $action,array $fields=[],?string $reason=null): void
+    private function recordSecurityStatus(Request $request,User $user,string $previous): void
     {
-        DB::table('user_management_events')->insert([
+        if ($previous===$user->account_status) return;
+        $action=match($user->account_status) {
+            'suspended'=>'security.suspended',
+            'active'=>'security.restored',
+            'archived'=>'security.archived',
+            default=>null,
+        };
+        if ($action===null) return;
+        // Record even disabled transitions so earlier cycles cannot be revived.
+        $source=$this->recordAction($request,$user,$action,['account_status']);
+        AdministrativeAccountEmails::invalidateOlderStatus($user);
+        AdministrativeAccountEmails::queue($source,$user);
+    }
+
+    private function recordAction(Request $request,User $user,string $action,array $fields=[],?string $reason=null): int
+    {
+        return (int) DB::table('user_management_events')->insertGetId([
             'actor_id'=>$request->user()->id,'user_id'=>$user->id,
             'action'=>$action,'changed_fields'=>json_encode($fields,JSON_THROW_ON_ERROR),
             'reason'=>$reason,'created_at'=>now(),

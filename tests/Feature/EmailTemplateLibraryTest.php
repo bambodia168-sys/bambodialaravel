@@ -16,6 +16,7 @@ use App\Support\IdentityReviewEmails;
 use App\Support\SupportConversationEmails;
 use App\Support\SupportTransitionEmails;
 use App\Support\AccountSecurityEmails;
+use App\Support\AdministrativeAccountEmails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -30,7 +31,7 @@ final class EmailTemplateLibraryTest extends TestCase
         $catalog = EmailTemplates::catalog();
         $this->assertCount(149, $catalog);
         $this->assertCount(76, EmailTemplateLibrary::planned());
-        $this->assertCount(32, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
+        $this->assertCount(30, array_filter(EmailTemplateLibrary::planned(), fn ($row) => $row['connection'] === 'not_connected'));
         foreach ($audit['existing'] as $row) {
             $this->assertArrayHasKey($row['key'], $catalog);
             $this->assertSame($row['default_enabled'], $catalog[$row['key']]['enabled']);
@@ -63,7 +64,7 @@ final class EmailTemplateLibraryTest extends TestCase
 
         foreach ($audit['proposed'] as $row) {
             $key = $row['key'];
-            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS], true);
+            $connected = in_array($key, [...OrderPaymentEmails::EVENTS, ...LicenseLifecycleEmails::EVENTS, ...CreatorApplicationEmails::EVENTS, ...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS, ...AdministrativeAccountEmails::STATUS_EVENTS], true);
             $this->assertSame($connected ? 'connected' : 'not_connected', $catalog[$key]['connection']);
             $this->assertFalse($catalog[$key]['enabled']);
             foreach (EmailTemplates::EDITABLE as $field) {
