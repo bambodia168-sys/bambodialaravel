@@ -51,11 +51,12 @@ final class ManualAccountReview
             $locked->account_review_status = $decision;
             $locked->account_review_note = $note;
             $locked->save();
-            self::event($locked, $actor, $decision, $method, $note);
-            EmailOutbox::queue('account.profile_verified', $locked->id, (string) Str::uuid(), [
+            $reviewId = self::event($locked, $actor, $decision, $method, $note);
+            $specialized = IdentityReviewEmails::select($decision);
+            EmailOutbox::queue($specialized ?? 'account.profile_verified', $locked->id, $specialized === null ? (string) Str::uuid() : 'identity-review-'.$reviewId, [
                 'title' => $decision === 'verified' ? 'Your profile was verified' : 'Your profile verification was revoked',
                 'message' => 'Open your account to review the current verification status.',
-            ], route('account', absolute: false));
+            ] + ($specialized === null ? [] : ['source_id' => $reviewId]), route('account', absolute: false));
             AuditEvent::record(
                 $decision === 'verified' ? 'user.account.verified' : 'user.account.revoked',
                 $actor, $request
@@ -75,9 +76,9 @@ final class ManualAccountReview
         AuditEvent::record('user.account.invalidated',$request->user(),$request);
     }
 
-    private static function event(User $user, ?User $actor, string $decision, ?string $method, string $note): void
+    private static function event(User $user, ?User $actor, string $decision, ?string $method, string $note): int
     {
-        DB::table('user_account_review_events')->insert([
+        return (int) DB::table('user_account_review_events')->insertGetId([
             'user_id'=>$user->id,'reviewer_id'=>$actor?->id,
             'decision'=>$decision,'method'=>$method,
             'note'=>$note,'created_at'=>now(),

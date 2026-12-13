@@ -1,0 +1,1221 @@
+{
+  "status": "PARTIAL_RECONCILIATION_NOT_DEPLOYABLE",
+  "sourceReport": "/var/tmp/bambodia-email7b1-inventory-hnpinudq/inventory.json",
+  "reportSha256": "af0ddd06b94ad167fe7731d14091c22bfffcf95fb3ee143ab3aada4c5b58302c",
+  "counts": {
+    "runtime": 893,
+    "matched": 814,
+    "pins": 85,
+    "dependencies": 3
+  },
+  "resolved": [
+    {
+      "path": "app/Http/Controllers/Auth/PasskeyController.php",
+      "sha": "583acb407145ce2f56b0f161840dd7f25d498cac",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/CommercePaymentController.php",
+      "sha": "33b3899868023ac5e7b5875c0cad8852821f57ec",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/ContractCommunicationController.php",
+      "sha": "2bb41b0e0127684a8da875959420a0fd19ed98d9",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/ContractMilestoneController.php",
+      "sha": "324dd46e8a1bd07eb0edb1d9e776390d93f232c6",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Creator/CreatorApplicationController.php",
+      "sha": "2436fdc23dbdef079e2ac2833cdb63e927cb87ee",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/CreatorReviewController.php",
+      "sha": "3b4dfdf1bf254a64b023fd3fcf7bc7406124b47c",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/EmailLayoutController.php",
+      "sha": "795081a3417d94999ceae43fdb3c940866672f09",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/EmailTemplateController.php",
+      "sha": "e17722beb64a554d75a053be00647d5ea78db566",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/IssuedLicenseController.php",
+      "sha": "965d062e008b046adc47f1693bb7630d7d974a83",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/SupportCenterController.php",
+      "sha": "bce117008aeff01f7d6935642bd36353eab0adcc",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/UserManagerController.php",
+      "sha": "d2febd585a660536d29db5c5a42ebcca26ec7774",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/ServiceInquiryController.php",
+      "sha": "485fd6c170a53d9d260481cd0801e7ebe11dacc3",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/SupportController.php",
+      "sha": "feba76d467461e8af51f22feb8408aab72921d0f",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Models/SupportTicket.php",
+      "sha": "b36dca729c7142920ce916321a87de6e07291090",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/AccountSecurityEmails.php",
+      "sha": "5836e6de4ae575d6fdc88b699b396b70f92fa370",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/AdministrativeAccountEmails.php",
+      "sha": "91c6bb20d0b3c8993c29e0d7cdbddc3913a0239d",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/CollaborationEmails.php",
+      "sha": "e0a35b67d40e4fc35e13b7fd62cb4f2ed9089a4d",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/CreatorApplicationEmails.php",
+      "sha": "c1e90fb590e80c580604bbc50dcc118fedd58608",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailActionLinks.php",
+      "sha": "753008dc93627d54ec11cd3d2ea5d7123561acfd",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailLayout.php",
+      "sha": "ad1fb44056b0707f37235b909da877dffb80b5a6",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailLogo.php",
+      "sha": "7c6798a4cf31f46e4a91aa808ddb9d1989c2d632",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailOutbox.php",
+      "sha": "9219a15aaa834974ca078170012768be5cd07406",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailTemplateLibrary.php",
+      "sha": "2585fc79f5ab25e44ff1d0d29fc597dde6fb1965",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/EmailTemplates.php",
+      "sha": "5d5dd1d6f61b8c41c1c7e65f9cd37ce9a940a5d2",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/IdentityReviewEmails.php",
+      "sha": "08605583420106717655ac91dffefd87e4f28e6e",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/InvoiceEventEmails.php",
+      "sha": "bdf3bb744b2a66bc3cc83a9916a6b1f7919f7463",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/LicenseLifecycleEmails.php",
+      "sha": "240871c84456e6e9c8561f386769d6f46e7217a8",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/ManualAccountReview.php",
+      "sha": "82f0976ac1b22dcadb789d2917def56b6920f59b",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/OrderPaymentEmails.php",
+      "sha": "34ae26ccab62a88996547ee8fe889b330e16dc70",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/ProductLicenseLifecycle.php",
+      "sha": "860ddda189d6e83ec72ec2cd479c5d47ad600aca",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/ProductLicenseSupport.php",
+      "sha": "89ea6bc8cea237e225b84d0df6373021f95ec267",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/SupportConversationEmails.php",
+      "sha": "5ccc11b8b970393b102b93c915c4d0fadcf311f8",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Support/SupportTransitionEmails.php",
+      "sha": "d36974725f08131ccb63df99b55defc7a3481091",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/css/email-configuration.css",
+      "sha": "c397a306d854824cb9380c4b7050fc37dffef104",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/css/email-layout-builder.css",
+      "sha": "7ac599ac94c69e2776c8ede31dad7857981d2bcf",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/home.png",
+      "sha": "3003d03327bd438dde254e0b302a798654db8a0d",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/home.svg",
+      "sha": "23f0749d51d2e291281c29720cd18b665e76f19c",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/link.png",
+      "sha": "578515fc44acebed6f39ec42e37a3edf4b2ce4a1",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/link.svg",
+      "sha": "c13b1163817aab743ac2ed1eca91abb88ddb27a6",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/marketplace.png",
+      "sha": "86db974c5a397f06f45bbc0667d8b78b7d6b7be2",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/marketplace.svg",
+      "sha": "dca6c39dd344f54f3b6b379de9c03d6451871a41",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/policies.png",
+      "sha": "0bc315a5fce407d656b0298428efa0cc2c90afaa",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/policies.svg",
+      "sha": "8c0eeaed289460458d5336f9229ac860b19431d0",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-facebook.png",
+      "sha": "7d3f83fe1303f447f4a8a96161f44bf337e77ab1",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-facebook.svg",
+      "sha": "55ce13e44c46ab13db7cafe85e6f1fa77470c09c",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-instagram.png",
+      "sha": "7d69c0f3cb4a675d1675ecf5b204c0c9f58e351a",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-instagram.svg",
+      "sha": "d0f2ff85060991dd887f7b89227462755efe0b68",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-linkedin.png",
+      "sha": "0a85acd000d58407ffe13f0148c07c533607ee58",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-linkedin.svg",
+      "sha": "22e841aa8b12a423cfd324e78bee97c9cba8c623",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-telegram.png",
+      "sha": "d023012a7b463554eb0e745aa741d128364e6740",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-telegram.svg",
+      "sha": "e25bbe4a79287fa814e79cbcca8840de2b5c9a93",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-x.png",
+      "sha": "4ee6fe47040de4d17943b089df1aa9e220e4b535",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-x.svg",
+      "sha": "4d862cfa435379a65bda92163db341e76dc782d2",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-youtube.png",
+      "sha": "19ed337f0ca76466fe9d59af4c616825c04e2fb2",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/social-youtube.svg",
+      "sha": "405d2695af1b90c388b526904e34389c458edea1",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/support.png",
+      "sha": "bd4868ca06a2ab559c5a61d02e79e6c60d52c80b",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/images/email-icons/support.svg",
+      "sha": "f45ba322473effabfaf99031ab6767442b367b5a",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "public/js/email-layout-builder.js",
+      "sha": "e387b2ba120f0ede4a3df61d9656221eec2e75fd",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "resources/views/dashboard/email-builder.blade.php",
+      "sha": "19c76b0a02ce28d698d389a157288e822c8af07f",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "resources/views/dashboard/email-layout-builder.blade.php",
+      "sha": "084b46302cd942fe920bfeb69be40b04169cc779",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "resources/views/dashboard/email-templates.blade.php",
+      "sha": "3ba058733aeba5d599141fc3ba4544fcd0a2c4c7",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "resources/views/mail/platform-email-text.blade.php",
+      "sha": "02c379eabdf7efe34f4ede37bb5c64c21a752e78",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "resources/views/mail/platform-email.blade.php",
+      "sha": "8f08b7315501f614aac4017afdf237880c745e2e",
+      "decision": "exact email/live source"
+    },
+    {
+      "path": "app/Http/Controllers/Auth/AuthController.php",
+      "sha": "36267a36853a0e9fe3454632bcaae161614e0507",
+      "decision": "previously accepted live overlay, retrieved exact blob"
+    },
+    {
+      "path": "app/Http/Controllers/Auth/TwoFactorController.php",
+      "sha": "65a6bfc876459d34a3ca8c22d6dd674024c3e05a",
+      "decision": "previously accepted live overlay, retrieved exact blob"
+    },
+    {
+      "path": "app/Http/Controllers/JobBoardController.php",
+      "sha": "b6dad867479127af8de2daf487efe4e8a12ed940",
+      "decision": "previously accepted live overlay, retrieved exact blob"
+    },
+    {
+      "path": "app/Http/Controllers/MarketplaceInvoiceController.php",
+      "sha": "2bf546984470f632737f7466ab6808206bc77060",
+      "decision": "previously accepted live overlay, retrieved exact blob"
+    },
+    {
+      "path": "app/Models/AuditEvent.php",
+      "sha": "3284cdd6086884ba62eae0a230ccc14238c23173",
+      "decision": "previously accepted live overlay, retrieved exact blob"
+    },
+    {
+      "path": "app/Support/Invoices/InvoiceDeliveryService.php",
+      "sha": "5f6b3285411190d0e6e0a1d6e551a4456a3a77fc",
+      "decision": "reconstructed exact accepted bridge using pinned patch"
+    },
+    {
+      "path": "app/Models/AccountNotification.php",
+      "sha": "1263c4b8fc5c6265cf25a7e6362118ddf2696475",
+      "decision": "reviewed candidate successor: restore two native invoice allowlist entries; live remains eb8dcd28..."
+    }
+  ],
+  "unresolved": [
+    {
+      "path": "app/Http/Controllers/Account/ProductLicenseController.php",
+      "common": "f492a8a9effc0e58219c63489019fe28f3628d2f",
+      "platform": "f492a8a9effc0e58219c63489019fe28f3628d2f",
+      "email": "f492a8a9effc0e58219c63489019fe28f3628d2f",
+      "live": "bc647ae972b1ff9a9ac4631cee3ae89ce98b716a",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/BuilderController.php",
+      "common": "282833418de5bd3414104b221151b33f7d248e4d",
+      "platform": "282833418de5bd3414104b221151b33f7d248e4d",
+      "email": "282833418de5bd3414104b221151b33f7d248e4d",
+      "live": "41e7bbb4948374275dcf0ff9dec19c6071436bcf",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/CommerceOrderController.php",
+      "common": "8c2a76edb2221dac0aeb47b406c1dcf70ed32a0f",
+      "platform": "8c2a76edb2221dac0aeb47b406c1dcf70ed32a0f",
+      "email": "6cfa0618988e3f4a5af9a73739d786974367e609",
+      "live": "37df5866fb9f7184c020719072b98fe699229f0c",
+      "accepted": "37df5866fb9f7184c020719072b98fe699229f0c",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Creator/CreatorProfileController.php",
+      "common": "317566e7e14cccee65e61ae349a3a0bbda2ceeab",
+      "platform": "317566e7e14cccee65e61ae349a3a0bbda2ceeab",
+      "email": "317566e7e14cccee65e61ae349a3a0bbda2ceeab",
+      "live": "c3fe52567c082a5748c5a380328208417307ef45",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Creator/ListingController.php",
+      "common": "e4c35c9824a8d818a4aea4e93a14da9f0a1e0599",
+      "platform": "e4c35c9824a8d818a4aea4e93a14da9f0a1e0599",
+      "email": "e4c35c9824a8d818a4aea4e93a14da9f0a1e0599",
+      "live": "2f54467631d34894fd7c12a7f7aa1d4103c2e72c",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Creator/ProductController.php",
+      "common": "3832dfc5340f0bd5f11a08a2d4fbd99f16e84010",
+      "platform": "3832dfc5340f0bd5f11a08a2d4fbd99f16e84010",
+      "email": "3832dfc5340f0bd5f11a08a2d4fbd99f16e84010",
+      "live": "d8246af9a81a4f0e4b8a1065a22bacba02cdb537",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Creator/ProductLicensesController.php",
+      "common": "69685f049673898813fd22c23d740440fb1ba85a",
+      "platform": "69685f049673898813fd22c23d740440fb1ba85a",
+      "email": "69685f049673898813fd22c23d740440fb1ba85a",
+      "live": "92ae9446d271cfed753f327a6c1f6eaef884c3ba",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/LicenseManagerController.php",
+      "common": "41a3e80207ffd5b7d70620f7348732a43276ec5d",
+      "platform": "41a3e80207ffd5b7d70620f7348732a43276ec5d",
+      "email": "41a3e80207ffd5b7d70620f7348732a43276ec5d",
+      "live": "3a4f684b8e78e486da3740cf587de59013bd5bc3",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/MarketplaceActionController.php",
+      "common": "ccde9236c50871e94912b716d15420ac626975c8",
+      "platform": "ccde9236c50871e94912b716d15420ac626975c8",
+      "email": "ccde9236c50871e94912b716d15420ac626975c8",
+      "live": "59020f318b86946c9a4170f57048eaefdfbb1fff",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/SiteBrandingController.php",
+      "common": "07eeb17c6f01dac00e31f154e9fce3517c79b3fd",
+      "platform": "07eeb17c6f01dac00e31f154e9fce3517c79b3fd",
+      "email": "07eeb17c6f01dac00e31f154e9fce3517c79b3fd",
+      "live": "5d1051ec05840560f5ed5ac73f9cafdd7aa0b915",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/UserOwnershipTransferController.php",
+      "common": "0d0b1c3e8fe4aee52980140496069814b81b5e55",
+      "platform": "0d0b1c3e8fe4aee52980140496069814b81b5e55",
+      "email": "0d0b1c3e8fe4aee52980140496069814b81b5e55",
+      "live": "ff0c4cbcd5294eb76de70d16ec2c307d4cc0dfb0",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/DeveloperController.php",
+      "common": "ea566833851f7b9a081d6be4a19da2b5a0f19eeb",
+      "platform": "ea566833851f7b9a081d6be4a19da2b5a0f19eeb",
+      "email": "ea566833851f7b9a081d6be4a19da2b5a0f19eeb",
+      "live": "86dca1ffb9f47326fb4fbf8de4f2fb5650153646",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/HomeController.php",
+      "common": "96cdd92efd6944d17894ff1ed5f6b09d236adedb",
+      "platform": "96cdd92efd6944d17894ff1ed5f6b09d236adedb",
+      "email": "96cdd92efd6944d17894ff1ed5f6b09d236adedb",
+      "live": "0572e8a02fdb32b8efe7565a2341f1e244d1fd93",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/LicenseController.php",
+      "common": "20ae7bc521017da741b28196cb18149fc9b59796",
+      "platform": "20ae7bc521017da741b28196cb18149fc9b59796",
+      "email": "20ae7bc521017da741b28196cb18149fc9b59796",
+      "live": "49e1f6cea5415ec2f4808598a8e14436617dab7d",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Marketplace/ListingController.php",
+      "common": "88a1ecc6aafbe7e6280e28841dae4b56be16fc7b",
+      "platform": "88a1ecc6aafbe7e6280e28841dae4b56be16fc7b",
+      "email": "88a1ecc6aafbe7e6280e28841dae4b56be16fc7b",
+      "live": "aeaab59488c8ccb0fce41910af54a158c6a6c0cd",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/MediaLibraryController.php",
+      "common": "4cbac91f4d2f8fecb92ff0a8c1a1e07d3d3dee8b",
+      "platform": "4cbac91f4d2f8fecb92ff0a8c1a1e07d3d3dee8b",
+      "email": "4cbac91f4d2f8fecb92ff0a8c1a1e07d3d3dee8b",
+      "live": "607f2a8d07b92ff402cc46521690498612cc0f68",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/SiteManifestController.php",
+      "common": "d7af7c4b901470357ee4569c24bf573f4c59098d",
+      "platform": "d7af7c4b901470357ee4569c24bf573f4c59098d",
+      "email": "d7af7c4b901470357ee4569c24bf573f4c59098d",
+      "live": "01154071f12d91d84493b7984ecad6983529eea1",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Middleware/SetLocale.php",
+      "common": "654afb37c4a91bc5cba7cd551442257f5bbd42a3",
+      "platform": "654afb37c4a91bc5cba7cd551442257f5bbd42a3",
+      "email": "654afb37c4a91bc5cba7cd551442257f5bbd42a3",
+      "live": "c3a3b1d13a758e32312714cf8b7205604f06d3f9",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Models/ApiToken.php",
+      "common": "de563e798a25b42518d7fb17ac1ca8650fe57b0a",
+      "platform": "de563e798a25b42518d7fb17ac1ca8650fe57b0a",
+      "email": "de563e798a25b42518d7fb17ac1ca8650fe57b0a",
+      "live": "2c45417fe96af994673bf09528fa4ed270c7dc62",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Models/LicenseDefinition.php",
+      "common": "1bd229ea5ca517a3509e2df577bfc269ca2953d2",
+      "platform": "1bd229ea5ca517a3509e2df577bfc269ca2953d2",
+      "email": "1bd229ea5ca517a3509e2df577bfc269ca2953d2",
+      "live": "0e7a84446bc4d0264dadf6937fac8388af4e704a",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Models/PolicyPublication.php",
+      "common": "c428f6b7e5af9c667d462cb922ff79c8a6e5bc72",
+      "platform": "c428f6b7e5af9c667d462cb922ff79c8a6e5bc72",
+      "email": "c428f6b7e5af9c667d462cb922ff79c8a6e5bc72",
+      "live": "6ccdd8f2f4ba23c665d25a6bdaff27782f482ad6",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Models/SiteBrandAsset.php",
+      "common": "82296afa0d3d15283d7db86fe2380788db73eb51",
+      "platform": "82296afa0d3d15283d7db86fe2380788db73eb51",
+      "email": "82296afa0d3d15283d7db86fe2380788db73eb51",
+      "live": "c9ae4379cda016dd2d777a73c9434e702c62f354",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Models/User.php",
+      "common": "f19d81691b7756e86d9bbe0803931642bd1a9d00",
+      "platform": "f19d81691b7756e86d9bbe0803931642bd1a9d00",
+      "email": "f19d81691b7756e86d9bbe0803931642bd1a9d00",
+      "live": "d55b2eb8f64abfa242fe612ed772e723201682ca",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Providers/AppServiceProvider.php",
+      "common": "95ba8d275e6e62ac97f855984740c769483d79ee",
+      "platform": "95ba8d275e6e62ac97f855984740c769483d79ee",
+      "email": "95ba8d275e6e62ac97f855984740c769483d79ee",
+      "live": "40120b21988c7d554a4d65231cd26a62707e3046",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/BuilderFeaturedMedia.php",
+      "common": "c1e4ca2699f0f80634b20cde8bb8fb50b5e120f4",
+      "platform": "c1e4ca2699f0f80634b20cde8bb8fb50b5e120f4",
+      "email": "c1e4ca2699f0f80634b20cde8bb8fb50b5e120f4",
+      "live": "4e8ce35017fba9dbf2a1f9a99b8ec3b99aa42ca3",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/BuilderGallery.php",
+      "common": "5d9e94e90d4da9c3ae45a2bc6865d703c06c39ab",
+      "platform": "5d9e94e90d4da9c3ae45a2bc6865d703c06c39ab",
+      "email": "5d9e94e90d4da9c3ae45a2bc6865d703c06c39ab",
+      "live": "4ba73e52a385184a94115b5fd85f1123c99ea9ee",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/BuilderSubmissionTerms.php",
+      "common": "31e610a1685cdbfc65f52c2ee9db8c3cfb211438",
+      "platform": "31e610a1685cdbfc65f52c2ee9db8c3cfb211438",
+      "email": "31e610a1685cdbfc65f52c2ee9db8c3cfb211438",
+      "live": "9ba9fcce769d84215c2fdf70e1f1726d524fcf11",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/MarketplaceManagement.php",
+      "common": "9ee0c153ec2db52db9559c5e4ea88ec5ed2f85f9",
+      "platform": "9ee0c153ec2db52db9559c5e4ea88ec5ed2f85f9",
+      "email": "9ee0c153ec2db52db9559c5e4ea88ec5ed2f85f9",
+      "live": "9a47b2a50eab5ca43008c1f5b6d49f4ce059082d",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/PreviewContentReview.php",
+      "common": "fdd73cf9c9a3e29e1a52b6b3a7b78a473f3a7884",
+      "platform": "fdd73cf9c9a3e29e1a52b6b3a7b78a473f3a7884",
+      "email": "fdd73cf9c9a3e29e1a52b6b3a7b78a473f3a7884",
+      "live": "ccb907313edb23ace6d84a191a43e48b2882837c",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/ProductReadiness.php",
+      "common": "5382ad0c99f3a00e4a7b862ea53fe7fe03548b4e",
+      "platform": "5382ad0c99f3a00e4a7b862ea53fe7fe03548b4e",
+      "email": "5382ad0c99f3a00e4a7b862ea53fe7fe03548b4e",
+      "live": "af1c2af424bd397927068118104f06cabd2679d2",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Support/SupportKnowledge.php",
+      "common": "e46d4793208ab960344ea907c333ec123169d70b",
+      "platform": "e46d4793208ab960344ea907c333ec123169d70b",
+      "email": "e46d4793208ab960344ea907c333ec123169d70b",
+      "live": "4c2c75c134fe41aaaec1577c779e666b4e1f5250",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "bootstrap/app.php",
+      "common": "14aedbbf00c32635335e173f1ea35685a9a422c4",
+      "platform": "14aedbbf00c32635335e173f1ea35685a9a422c4",
+      "email": "14aedbbf00c32635335e173f1ea35685a9a422c4",
+      "live": "07e661cb5b51c2522c59fe3fbcfe8054ccbfc0de",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "composer.json",
+      "common": "5b605635c50a0b1f05bb25c9464682ca3233f573",
+      "platform": "5b605635c50a0b1f05bb25c9464682ca3233f573",
+      "email": "8f08d64e6f01c0a88b755ff1082d1d0e00b8a29f",
+      "live": "3196a90bc09cb9fcb6789805dcdacbdacf1fe784",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "config/auth.php",
+      "common": "d7568ff194267ec424aa84e2e9c0d2cbea42b8f8",
+      "platform": "d7568ff194267ec424aa84e2e9c0d2cbea42b8f8",
+      "email": "d7568ff194267ec424aa84e2e9c0d2cbea42b8f8",
+      "live": "d0c87999e4401f618631874edfaabb1989b32696",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "public/css/native-invoices.css",
+      "common": "ABSENT",
+      "platform": "9b7d371b4a5cbb00da26a5680393052a7b76dc4b",
+      "email": "ABSENT",
+      "live": "570a170475b0b7c4dd75705e327499e0df352e79",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/css/app.css",
+      "common": "4fffc4e347e3afda1d3c9b239c1892e257d02046",
+      "platform": "4fffc4e347e3afda1d3c9b239c1892e257d02046",
+      "email": "4fffc4e347e3afda1d3c9b239c1892e257d02046",
+      "live": "5a6547a907fdb46f7cb722293807c0294b617b77",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/account/listings.blade.php",
+      "common": "3cb20a59349783f413abc05b0b54c12e49831b8c",
+      "platform": "3cb20a59349783f413abc05b0b54c12e49831b8c",
+      "email": "3cb20a59349783f413abc05b0b54c12e49831b8c",
+      "live": "9e496dc081720e831ac23535917a6267db327dce",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/account/products.blade.php",
+      "common": "b0d2fc9c4bda3b792e7f79d280603a55ca7cbc64",
+      "platform": "b0d2fc9c4bda3b792e7f79d280603a55ca7cbc64",
+      "email": "b0d2fc9c4bda3b792e7f79d280603a55ca7cbc64",
+      "live": "3684a6be2b7037c57c44ce9cab38c4c28a6d7cba",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/auth/partials/register-form.blade.php",
+      "common": "36839389b37d6ee0bae5d141c59fbb0f44fcb9ae",
+      "platform": "36839389b37d6ee0bae5d141c59fbb0f44fcb9ae",
+      "email": "36839389b37d6ee0bae5d141c59fbb0f44fcb9ae",
+      "live": "47a84bf682d798564699bcd05c14ff5991bf9036",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/builder/index.blade.php",
+      "common": "ca6bf37fd943856abcc1f7f19aa97b1a930103a3",
+      "platform": "ca6bf37fd943856abcc1f7f19aa97b1a930103a3",
+      "email": "ca6bf37fd943856abcc1f7f19aa97b1a930103a3",
+      "live": "62be2c8d03ad80ba096585b00d976245619029e9",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/components/license-definition-readonly.blade.php",
+      "common": "7e19ef12f28fee1efb1d7e4162e5afb61b5a313b",
+      "platform": "7e19ef12f28fee1efb1d7e4162e5afb61b5a313b",
+      "email": "7e19ef12f28fee1efb1d7e4162e5afb61b5a313b",
+      "live": "470f1c1471f1076c44accf49ae8de6505cdbbce5",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/creators/index.blade.php",
+      "common": "352c672d784e01f5f0ae4912afc182e280d46c37",
+      "platform": "352c672d784e01f5f0ae4912afc182e280d46c37",
+      "email": "352c672d784e01f5f0ae4912afc182e280d46c37",
+      "live": "22a2c2c1138c08f34469c3e1612b2488ea7bb0e3",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/creators/show.blade.php",
+      "common": "65399ded286477ae8d13797f85cb081a0d21205d",
+      "platform": "65399ded286477ae8d13797f85cb081a0d21205d",
+      "email": "65399ded286477ae8d13797f85cb081a0d21205d",
+      "live": "d5db8a1e6b4715a39b4562c0377ee99c48305ef3",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/licenses.blade.php",
+      "common": "3f8b32c57bfe64f66865c257d79c58a3b11803ab",
+      "platform": "3f8b32c57bfe64f66865c257d79c58a3b11803ab",
+      "email": "3f8b32c57bfe64f66865c257d79c58a3b11803ab",
+      "live": "cb4bf5614b2bd6b4c39cb789ba8b09a4b40dbf4b",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/partials/marketplace-actions.blade.php",
+      "common": "5051166b16243dae3dab7b944517358cfae0eec0",
+      "platform": "5051166b16243dae3dab7b944517358cfae0eec0",
+      "email": "5051166b16243dae3dab7b944517358cfae0eec0",
+      "live": "ec064c99a89f4766e52ede8a3002bed8ec1d5b23",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/partials/marketplace-manager.blade.php",
+      "common": "0ee2afac513939dd01047506f741849bfa1ca059",
+      "platform": "0ee2afac513939dd01047506f741849bfa1ca059",
+      "email": "0ee2afac513939dd01047506f741849bfa1ca059",
+      "live": "0a3b6ceed24d66968f9bdf22f6f2780137e2875c",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/post-builder.blade.php",
+      "common": "1b09e910a97cde2fbfa26eaf12a414241c56c954",
+      "platform": "1b09e910a97cde2fbfa26eaf12a414241c56c954",
+      "email": "1b09e910a97cde2fbfa26eaf12a414241c56c954",
+      "live": "8c9b3a5785fe084f87ccde4ec23192e5d072065c",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/site-identity.blade.php",
+      "common": "70f1b5297cf18a9a35d72970184a98bf4f7593f6",
+      "platform": "70f1b5297cf18a9a35d72970184a98bf4f7593f6",
+      "email": "70f1b5297cf18a9a35d72970184a98bf4f7593f6",
+      "live": "b5548be1a96991971ce5a1d4676ac07a6ff831cd",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/user-transfer.blade.php",
+      "common": "ebc5e465bd1c6489ac7d2bb88cea94c6ffe1b3ce",
+      "platform": "ebc5e465bd1c6489ac7d2bb88cea94c6ffe1b3ce",
+      "email": "ebc5e465bd1c6489ac7d2bb88cea94c6ffe1b3ce",
+      "live": "bb0243d2e151001e7c0cdb030eb9cfd48dc92ca1",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/home.blade.php",
+      "common": "4bcffa99a69983c40314ad0569f2072141138c44",
+      "platform": "2aa7b445ef367ae4991f8bc9a25d92a932e9a441",
+      "email": "4bcffa99a69983c40314ad0569f2072141138c44",
+      "live": "e85aa7b35acfd67bbe5f9bd41c455e8a9706ebc1",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/index.blade.php",
+      "common": "ABSENT",
+      "platform": "a2eb7db60cea6836a2a1bdf0ad3c1bb7044b5483",
+      "email": "ABSENT",
+      "live": "275096c75a9c38fc43669427e69a33b42c7dff14",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/show.blade.php",
+      "common": "ABSENT",
+      "platform": "8553b30fcdd632833c34147c3edddf78b3c2cd77",
+      "email": "ABSENT",
+      "live": "98fe06f3ab2b736d5bd50bf46b892ee2abae0054",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/jobs/mine.blade.php",
+      "common": "03ca37189018ab28e06166be56f10b640caa3151",
+      "platform": "03ca37189018ab28e06166be56f10b640caa3151",
+      "email": "03ca37189018ab28e06166be56f10b640caa3151",
+      "live": "21032a788c002f646d8056d674ce5289eaab41dc",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/layouts/main.blade.php",
+      "common": "c5cf38b3a8bb06bf6a58b449ba0f9ecd931e10c9",
+      "platform": "58c1e26c5f74d4bd2e4dacc496c4bce3b11cf487",
+      "email": "c5cf38b3a8bb06bf6a58b449ba0f9ecd931e10c9",
+      "live": "e2a7c693c1c2892680a15823660d5e424b909adf",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/layouts/partials/site-brand-head.blade.php",
+      "common": "c7b1a078eecc9212656734c814745c6e2ac1e57f",
+      "platform": "c7b1a078eecc9212656734c814745c6e2ac1e57f",
+      "email": "c7b1a078eecc9212656734c814745c6e2ac1e57f",
+      "live": "843529da5bd3762fe7de50c71f0c88ef84f25d12",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/layouts/partials/site-seo-head.blade.php",
+      "common": "d7cf789aa197ee8d7aa396c40dfdd8ffa0d60640",
+      "platform": "d7cf789aa197ee8d7aa396c40dfdd8ffa0d60640",
+      "email": "d7cf789aa197ee8d7aa396c40dfdd8ffa0d60640",
+      "live": "e66ab0383e3467147cf9df20d3fdca115bd63f86",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/layouts/workspace.blade.php",
+      "common": "46d54b11a3c4353703d622b966deac7eb71d9006",
+      "platform": "1db46c65467fa52ee8d4a1fba2e43fce0ebef723",
+      "email": "46d54b11a3c4353703d622b966deac7eb71d9006",
+      "live": "e369935cfd94b752d376cdbf99e041697f8d8b2f",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/licenses/show.blade.php",
+      "common": "91fab7eb16b9aa0fe2d9aa233b36630045d088fd",
+      "platform": "91fab7eb16b9aa0fe2d9aa233b36630045d088fd",
+      "email": "91fab7eb16b9aa0fe2d9aa233b36630045d088fd",
+      "live": "36e79ca98e311e2847eb5177b2abd5af0155f559",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/marketplace/detail.blade.php",
+      "common": "c26b7a0e9489e15a04d588616f544251d48f2e63",
+      "platform": "c26b7a0e9489e15a04d588616f544251d48f2e63",
+      "email": "c26b7a0e9489e15a04d588616f544251d48f2e63",
+      "live": "215afeb821a62a90d204be754df565adc9909399",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "resources/views/media/index.blade.php",
+      "common": "10c319e2bc857c83d1bcd70349ed2ce42df23b95",
+      "platform": "10c319e2bc857c83d1bcd70349ed2ce42df23b95",
+      "email": "10c319e2bc857c83d1bcd70349ed2ce42df23b95",
+      "live": "b531edc6fb179db1eb2082f7b309eac481d3846e",
+      "accepted": "-",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "routes/console.php",
+      "common": "967c45ae9b3f3d46ca5c0a68e52a8bfc6ca22ffb",
+      "platform": "7ac28717e0189fb1b7c23f09c649af63733e2c4b",
+      "email": "967c45ae9b3f3d46ca5c0a68e52a8bfc6ca22ffb",
+      "live": "2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7",
+      "accepted": "2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "routes/web.php",
+      "common": "3c375455912dba025a676c672af452ea5e4ae505",
+      "platform": "5cf334b1e336e056fd6de97870484ecf2c8b036c",
+      "email": "1aca9c30bc19f453d4d0d17d299f496b8b9e8ef8",
+      "live": "fb8cb1ec8dc79d19fd76206915a69f727f7e0f88",
+      "accepted": "fb8cb1ec8dc79d19fd76206915a69f727f7e0f88",
+      "category": "LIVE_OVERLAY_REVIEW"
+    },
+    {
+      "path": "app/Http/Controllers/Dashboard/PreviewVisibilityController.php",
+      "common": "da30e1c42d0600b971cd17730aa0adfa0d4fd184",
+      "platform": "da30e1c42d0600b971cd17730aa0adfa0d4fd184",
+      "email": "da30e1c42d0600b971cd17730aa0adfa0d4fd184",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "app/Models/PreviewVisibilityAction.php",
+      "common": "6cb5233640c346b24a3b5e0cb28ebdd25ed91824",
+      "platform": "6cb5233640c346b24a3b5e0cb28ebdd25ed91824",
+      "email": "6cb5233640c346b24a3b5e0cb28ebdd25ed91824",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "app/Support/PreviewVisibilityService.php",
+      "common": "f13cf5b34a56e5901c508f8ec0b74c7a86db94aa",
+      "platform": "f13cf5b34a56e5901c508f8ec0b74c7a86db94aa",
+      "email": "f13cf5b34a56e5901c508f8ec0b74c7a86db94aa",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "config/preview_visibility.php",
+      "common": "4902dd8aa39d090c6629e9df6a09c004718b1f71",
+      "platform": "4902dd8aa39d090c6629e9df6a09c004718b1f71",
+      "email": "4902dd8aa39d090c6629e9df6a09c004718b1f71",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "database/migrations/2026_11_11_000020_create_preview_visibility_actions_table.php",
+      "common": "bb916f178219d525045d2305fb959b0ea3fe4c16",
+      "platform": "bb916f178219d525045d2305fb959b0ea3fe4c16",
+      "email": "bb916f178219d525045d2305fb959b0ea3fe4c16",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/dashboard/preview-visibility.blade.php",
+      "common": "f8d9c51ced9ce6bd1917705080a38d6b440319e6",
+      "platform": "f8d9c51ced9ce6bd1917705080a38d6b440319e6",
+      "email": "f8d9c51ced9ce6bd1917705080a38d6b440319e6",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/delivery-review.blade.php",
+      "common": "ABSENT",
+      "platform": "f74411b14942487a5f76501b52059117031523db",
+      "email": "ABSENT",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/document-fields.blade.php",
+      "common": "ABSENT",
+      "platform": "018712a13e498cd4eaa10d51df5f96d7da95233d",
+      "email": "ABSENT",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/issue-review.blade.php",
+      "common": "ABSENT",
+      "platform": "4b542db0f0855c24e7532e80c9d9e354c51d64d5",
+      "email": "ABSENT",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/issued-document.blade.php",
+      "common": "ABSENT",
+      "platform": "c135cb908d383150e060051940cb4da1acbe78a0",
+      "email": "ABSENT",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    },
+    {
+      "path": "resources/views/invoices/void-review.blade.php",
+      "common": "ABSENT",
+      "platform": "2a7f17987b972de84fd624e04a0c47c8ed4ad7fa",
+      "email": "ABSENT",
+      "live": "ABSENT",
+      "accepted": "-",
+      "category": "ABSENT_LIVE_REVIEW"
+    }
+  ],
+  "workflowReview": [
+    {
+      "path": ".github/workflows/browser-emulation.yml",
+      "common": "e1cf6fd76c76ef3347917d079397bd9793a41126",
+      "platform": "e1cf6fd76c76ef3347917d079397bd9793a41126",
+      "email": "a79c36a5d10718154623639ba25005a5c0fe4792",
+      "category": "EMAIL_ONLY_CHANGE"
+    },
+    {
+      "path": ".github/workflows/installer-acceptance.yml",
+      "common": "e0a70c209b233d8b8450f419411cd88e2ec29be9",
+      "platform": "c4f7ef970efc363f10f64efe8293b96829ff9980",
+      "email": "b5cddd788f5071a5598136d82c93fc2bc06c2873",
+      "category": "BOTH_BRANCHES_CHANGED"
+    },
+    {
+      "path": ".github/workflows/isolated-authenticated-journeys.yml",
+      "common": "44113b358f0db881f9de4612d2792f8570091f9b",
+      "platform": "4a76d3ce0f7f36a2ad75510d020acc942fd63994",
+      "email": "25a24e52992500603e8620929d6d9f4b84024ff3",
+      "category": "BOTH_BRANCHES_CHANGED"
+    },
+    {
+      "path": ".github/workflows/operational-acceptance.yml",
+      "common": "cdc70dbe7b03f590b1e4ac81223e8166d295a89d",
+      "platform": "a311afe6fd5939a191a8a6b940a22b1244a410c7",
+      "email": "0a5c4e692714e67eef2530cb888eb84a64c1c2e2",
+      "category": "BOTH_BRANCHES_CHANGED"
+    },
+    {
+      "path": ".github/workflows/quality.yml",
+      "common": "7d1a0a4786157b7329fef7205e6d15eead8914b4",
+      "platform": "26af1539bb499789d1e05404d4cfc3f708e798de",
+      "email": "1bea8f442322763adaec17afb1e33292fa01c637",
+      "category": "BOTH_BRANCHES_CHANGED"
+    }
+  ],
+  "repoOnlyStaged": [
+    {
+      "path": "docs/email/email-template-coverage.json",
+      "sha": "693aebb6296b6d4f1f1317ecae1ae7dee08efd1b"
+    },
+    {
+      "path": "docs/email/email1-coverage-audit.md",
+      "sha": "01180d3fc2549269291da3faee881e696c5fabb7"
+    },
+    {
+      "path": "docs/email/email2-implementation.md",
+      "sha": "e2728327a77dd9d783628115e45625623166556d"
+    },
+    {
+      "path": "docs/email/email2a-global-layout.md",
+      "sha": "3709dc6e94932a0d7ee2688403777a5a31e1b20b"
+    },
+    {
+      "path": "docs/email/email2b-advisory-reconciliation.md",
+      "sha": "ae892f065fd347a1e6bc1f0d7a6944941fdb2bdb"
+    },
+    {
+      "path": "docs/email/email2b-dependency-acceptance.md",
+      "sha": "cb86cc52feb49daee68b7c2397edfb9d91b56748"
+    },
+    {
+      "path": "docs/email/email2b-professional-layout.md",
+      "sha": "c3b6af4aad5c43615063d2c0d5dce3e735c6a1b5"
+    },
+    {
+      "path": "docs/email/email2c-feedback-and-link-audit.md",
+      "sha": "636a48af7005115356bccdf818acca9d27eb6b91"
+    },
+    {
+      "path": "docs/email/email3-business-event-integration-plan.md",
+      "sha": "f5a7c2a4c4481282e9beb7e02d14ea1c1c6b108d"
+    },
+    {
+      "path": "docs/email/email3-business-event-scope.json",
+      "sha": "f0c249069beab4a1086ab57cdfe65dbe2faecc90"
+    },
+    {
+      "path": "docs/email/email3a-order-payment.md",
+      "sha": "a4913bbaf493ab14ce1c3975bfa18015fafdbd60"
+    },
+    {
+      "path": "docs/email/email3b-footer-ui.md",
+      "sha": "34b065f1e3203aecb433031c479fb82b58ccb754"
+    },
+    {
+      "path": "docs/email/email3b-license-renewal.md",
+      "sha": "f1229e27f9b4a62fc01b3916a6359255380c1022"
+    },
+    {
+      "path": "docs/email/email3c-invoice-bridge.md",
+      "sha": "bf2275d2afaa86cacb221c9740d073a792d64ce8"
+    },
+    {
+      "path": "docs/email/email3c-invoice-source-audit.md",
+      "sha": "dc013d4d1d56a05ee6322e946c193fed6115754b"
+    },
+    {
+      "path": "docs/email/email4a-creator-resume.md",
+      "sha": "84479b79804f00402329ce435c96bb8a49c34c3b"
+    },
+    {
+      "path": "docs/email/email4b-collaboration.md",
+      "sha": "00f921a29c1e94c416356eca6ff57d3253e84810"
+    },
+    {
+      "path": "docs/email/email5-identity-review.md",
+      "sha": "56f48180c7197d9bf940d33343fc92403fb9a907"
+    },
+    {
+      "path": "docs/email/email6a-support-conversations.md",
+      "sha": "80f751cc53f7081b7dd8697bd9f7c2f04f5e0531"
+    },
+    {
+      "path": "docs/email/email6b-support-transitions.md",
+      "sha": "5e0eb489172b80409847392841efb72dcf1f5b6f"
+    },
+    {
+      "path": "docs/email/email6c1-security-events.md",
+      "sha": "e659da3b6dfc4ccef835f3d47c0910526e0ac08c"
+    },
+    {
+      "path": "docs/email/email6c2-administrative-account-protection.md",
+      "sha": "0a5579b206715fb8b01e0da4c4011194efa640bc"
+    },
+    {
+      "path": "support/ci-email2b-advisory-preflight.php",
+      "sha": "4b1acc2b108ba75cfdd7fdc7a6ed2c4d515c7b7c"
+    },
+    {
+      "path": "support/ci-email2b-composer-install.sh",
+      "sha": "b675974783997d2608b1559ffff7d40b36ecd1a3"
+    },
+    {
+      "path": "support/email3c/native-invoice-delivery.patch",
+      "sha": "6a90eb6079322643e04c8120754a893c0ef7aab6"
+    },
+    {
+      "path": "support/operator/email3c-source-audit.sh",
+      "sha": "0dcdd2e3643756dcc819bf0ca3b511e8fd87ec53"
+    },
+    {
+      "path": "tests/Feature/AccountSecurityEmailsTest.php",
+      "sha": "d7cef382fca1ac8602e103257817b7539639e4f5"
+    },
+    {
+      "path": "tests/Feature/AdministrativeAccountEmailsTest.php",
+      "sha": "73291232d73a8249a412e4cabf52db91c7eb65ab"
+    },
+    {
+      "path": "tests/Feature/CollaborationEmailsTest.php",
+      "sha": "1b17020353541375dfb96a41398118a823c26905"
+    },
+    {
+      "path": "tests/Feature/CommercePaymentsTest.php",
+      "sha": "d0aef3a096ff81b4a6dbd0f4b5c838c6dfc6792d"
+    },
+    {
+      "path": "tests/Feature/CommerceWorkspacesTest.php",
+      "sha": "87edd0f984bb65584ec7983445e3166da148f877"
+    },
+    {
+      "path": "tests/Feature/CreatorApplicationEmailsTest.php",
+      "sha": "b4e506b3848ee4e5f03ef5cb08f79c6fe5515be7"
+    },
+    {
+      "path": "tests/Feature/EmailDeliveryTest.php",
+      "sha": "5ba76d242057c177bdbb189e19fea475dbd15501"
+    },
+    {
+      "path": "tests/Feature/EmailLayoutBuilderTest.php",
+      "sha": "9fdc11a5b790a34d7649205e853da917cac1e163"
+    },
+    {
+      "path": "tests/Feature/EmailTemplateLibraryTest.php",
+      "sha": "36cabaa5dbb9aa53ea97175f7667472238e0a398"
+    },
+    {
+      "path": "tests/Feature/IdentityReviewEmailsTest.php",
+      "sha": "9a746244c3f3c921d93a69194c18f6488b688fd4"
+    },
+    {
+      "path": "tests/Feature/InvoiceEventEmailsTest.php",
+      "sha": "0cb74a56c8f48fa7ac1a6bac2d3f0c1da728cdc3"
+    },
+    {
+      "path": "tests/Feature/ProductLicenseLifecycleTest.php",
+      "sha": "e0b2eb3c81cd9e9018cf62207a8cdc971c45ce2a"
+    },
+    {
+      "path": "tests/Feature/SupportConversationEmailsTest.php",
+      "sha": "e9da45751c0507751854aa5aa6a26185f0b2ff8b"
+    },
+    {
+      "path": "tests/Feature/SupportTransitionEmailsTest.php",
+      "sha": "b739b842a73e060c49001de9f361f86d0bfcacf2"
+    }
+  ]
+}

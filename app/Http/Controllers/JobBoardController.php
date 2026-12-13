@@ -8,8 +8,10 @@ use App\Support\BuilderSubmissionTerms;
 use App\Support\SubmissionNotifications;
 use App\Support\BuilderFeaturedMedia;
 use App\Support\BambodiaTaxonomy;
+use App\Support\MarketplaceLifecycle;
 use App\Models\AuditEvent;
 use App\Models\AccountNotification;
+use App\Support\CollaborationEmails;
 use App\Models\FreelancerResume;
 use App\Models\JobProposal;
 use App\Models\MarketplaceJob;
@@ -71,7 +73,7 @@ class JobBoardController extends Controller
             ? SavedJob::query()->where('user_id',$request->user()->id)
                 ->where('marketplace_job_id',$listing->id)->exists()
             : false;
-        $screenshots = BuilderGallery::approvedFor($listing->gallery_media_ids, (int)$listing->client_id);
+        $screenshots = BuilderGallery::attachedImages($listing->gallery_media_ids);
         $relatedJobs=MarketplaceJob::query()
             ->where('status','published')
             ->whereKeyNot($listing->id)
@@ -103,9 +105,42 @@ class JobBoardController extends Controller
     public function mine(Request $request): View
     {
         abort_unless(in_array($request->user()->role,['customer','subscriber','super_admin'],true),403);
-        $jobs=MarketplaceJob::query()->where('client_id',$request->user()->id)
-            ->withCount('proposals')->latest()->paginate(10);
-        return view('jobs.mine', compact('jobs'));
+        $archived = $request->query('status') === 'archived';
+        $jobs = MarketplaceJob::query()->where('client_id', $request->user()->id)
+            ->where('status', '!=', 'deleted')->where('status', $archived ? '=' : '!=', 'archived')
+            ->withCount('proposals')->latest()->paginate(10)->withQueryString();
+        return view('jobs.mine', compact('jobs', 'archived'));
+    }
+
+    public function changeStatus(Request $request, MarketplaceJob $job): RedirectResponse
+    {
+        abort_unless(in_array($request->user()->role, ['customer', 'subscriber', 'super_admin'], true), 403);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['draft', 'archived', 'deleted'])],
+            'expected_status' => ['required', 'string', 'max:20'],
+        ]);
+        $target = $data['status'];
+
+        DB::transaction(function () use ($request, $job, $target, $data): void {
+            $locked = MarketplaceJob::query()->whereKey($job->id)
+                ->where('client_id', $request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === $target) {
+                return;
+            }
+            abort_unless($locked->status === $data['expected_status'], 409, 'This job changed. Reopen Job Manager and retry.');
+            MarketplaceLifecycle::assertAvailable($locked, $target);
+            $locked->update([
+                'status' => $target, 'reviewed_by' => null, 'reviewed_at' => null,
+                'closed_at' => $target === 'draft' ? null : now(),
+            ]);
+            AuditEvent::record('job.owner.'.$target, $request->user(), $request);
+        }, 3);
+
+        return match ($target) {
+            'draft' => redirect('/builder?='.$job->public_id)->with('status', 'Job moved to draft.'),
+            'archived' => redirect()->route('jobs.mine', ['status' => 'archived'])->with('status', 'Job archived.'),
+            'deleted' => redirect()->route('jobs.mine')->with('status', 'Job deleted.'),
+        };
     }
 
     public function store(Request $request): RedirectResponse
@@ -143,6 +178,7 @@ class JobBoardController extends Controller
         abort_unless((int)$job->client_id === (int)$request->user()->id,404);
         DB::transaction(function()use($job,$request){
             $locked=MarketplaceJob::query()->lockForUpdate()->findOrFail($job->id);
+            abort_unless((int) $locked->client_id === (int) $request->user()->id, 404);
             abort_unless(in_array($locked->status,['published','pending'],true),409);
             $locked->update(['status'=>'closed','closed_at'=>now()]);
             AuditEvent::record('job.closed',$request->user(),$request);
@@ -182,13 +218,14 @@ class JobBoardController extends Controller
             abort_unless($locked->status==='published' && (int)$locked->client_id !== (int)$request->user()->id,409);
             abort_if(JobProposal::query()->where('marketplace_job_id',$locked->id)
                 ->where('freelancer_id',$request->user()->id)->exists(),409,'Already applied to this job.');
-            JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,
+            $proposal = JobProposal::query()->create([...$values,'marketplace_job_id'=>$locked->id,
                 'freelancer_id'=>$request->user()->id,'status'=>'submitted']);
             AccountNotification::deliver(
                 (int)$locked->client_id,'job.proposal.received','New job application',
                 'A freelancer submitted a proposal for your job.','/my-jobs/'.$locked->id.'/proposals'
             );
             AuditEvent::record('job.proposal.submitted',$request->user(),$request);
+            CollaborationEmails::proposalSubmitted($proposal);
         });
         return back()->with('status','Your proposal was submitted to the job owner.');
     }
@@ -205,7 +242,7 @@ class JobBoardController extends Controller
             AccountNotification::deliver(
                 (int)$locked->freelancer_id,'job.proposal.decision','Job application reviewed',
                 'The client has '.($data['decision']==='shortlisted'?'shortlisted':'declined').' your proposal.',
-                '/my-proposals'
+                '/my-proposals', CollaborationEmails::select('job.proposal.'.$locked->status), ['source_id'=>(int)$locked->id]
             );
             AuditEvent::record('job.proposal.reviewed',$request->user(),$request);
         });

@@ -27,7 +27,7 @@ final class EmailOutbox
 
     public static function queue(string $event, int $userId, string $key, array $context, string $path): ?EmailDelivery
     {
-        if (! (self::template($event)['enabled'] ?? false)) {
+        if (InvoiceEventEmails::reserved($event) || ! (self::template($event)['enabled'] ?? false)) {
             return null;
         }
 
@@ -83,7 +83,15 @@ final class EmailOutbox
             $recipient = $delivery->recipient;
             $campaign = $delivery->email_campaign_id ? EmailCampaign::query()->find($delivery->email_campaign_id) : null;
             $reminder = EmailTemplates::isReminder($delivery->event);
-            if (! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
+            if (InvoiceEventEmails::reserved($delivery->event) || ! ($template['enabled'] ?? false) || ! $recipient || ($recipient->account_status !== 'active' && $delivery->event !== 'account.suspended')
+                || (in_array($delivery->event, AdministrativeAccountEmails::STATUS_EVENTS, true) && ! AdministrativeAccountEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, AccountSecurityEmails::EVENTS, true) && ! AccountSecurityEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, SupportTransitionEmails::EVENTS, true) && ! SupportTransitionEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, SupportConversationEmails::EVENTS, true) && ! SupportConversationEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, IdentityReviewEmails::EVENTS, true) && ! IdentityReviewEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, CollaborationEmails::EVENTS, true) && ! CollaborationEmails::stillApplies($delivery, $recipient))
+                || (in_array($delivery->event, CreatorApplicationEmails::EVENTS, true) && ! CreatorApplicationEmails::stillApplies($delivery, $recipient))
+                || ($delivery->event === 'commerce.payment.review_requested' && ! OrderPaymentEmails::reviewStillApplies($delivery, $recipient))
                 || ($reminder && ! EmailReminders::stillApplies($delivery, $recipient))
                 || ($delivery->email_campaign_id && (! $campaign || ! $recipient->hasVerifiedEmail()
                     || $recipient->email_verified_at->gt($campaign->queued_at)
@@ -117,7 +125,10 @@ final class EmailOutbox
         $copy = EmailTemplates::render($template, [
             'name' => $recipient->name, 'site_name' => config('app.name'),
         ] + $context);
-        $path = $context['target_path'] ?? null;
+        $path = EmailActionLinks::resolve($template['event'] ?? null, $context['target_path'] ?? null);
+        if (($context['is_sample'] ?? false) && $path && EmailActionLinks::sectionFallback($template['event']) && $template['button'] !== '') {
+            $copy['button'] = EmailActionLinks::sectionFallback($template['event']);
+        }
         $base = rtrim(config('app.url'), '/');
 
         return new PlatformEmail(
@@ -135,7 +146,7 @@ final class EmailOutbox
             if (! $campaign) {
                 return;
             }
-            if (! (self::template($campaign->event)['enabled'] ?? false)) {
+            if (InvoiceEventEmails::reserved($campaign->event) || in_array($campaign->event, [...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS, ...AdministrativeAccountEmails::STATUS_EVENTS], true) || ! (self::template($campaign->event)['enabled'] ?? false)) {
                 $campaign->update(['expanded_at' => now()]);
 
                 return;

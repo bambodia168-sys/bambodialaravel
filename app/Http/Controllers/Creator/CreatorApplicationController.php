@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Creator;
 use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\CreatorApplication;
+use App\Support\CreatorApplicationEmails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,7 @@ class CreatorApplicationController extends Controller
                     'reviewed_at' => null,
                 ]);
             } else {
-                CreatorApplication::query()->create([
+                $application = CreatorApplication::query()->create([
                     ...$data,
                     'user_id' => $request->user()->id,
                     'status' => 'pending',
@@ -60,6 +61,7 @@ class CreatorApplicationController extends Controller
             }
 
             AuditEvent::record('creator.application.submitted', $request->user(), $request);
+            CreatorApplicationEmails::submitted($application);
         });
 
         return redirect()->route('creator.apply')->with('status', 'Application submitted for review.');

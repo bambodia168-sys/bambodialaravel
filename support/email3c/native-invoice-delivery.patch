@@ -1,0 +1,33 @@
+diff --git a/app/Support/Invoices/InvoiceDeliveryService.php b/app/Support/Invoices/InvoiceDeliveryService.php
+--- a/app/Support/Invoices/InvoiceDeliveryService.php
++++ b/app/Support/Invoices/InvoiceDeliveryService.php
+@@ -5,7 +5,8 @@
+ use App\Mail\PlatformEmail;
+ use App\Models\{AccountNotification,AuditEvent,MarketplaceInvoice,MarketplaceInvoiceDocument,MarketplaceInvoiceOutbox,User};
+ use App\Policies\MarketplaceInvoicePolicy;
+-use App\Support\EmailOutbox;
++use App\Support\EmailOutbox;
++use App\Support\InvoiceEventEmails;
+ use Illuminate\Support\Facades\{DB,Mail};
+ use Illuminate\Support\Str;
+ use Illuminate\Validation\ValidationException;
+@@ -16,7 +17,8 @@
+ final class InvoiceDeliveryService
+ {
+     use InvoiceSourceState;
+-    public const MAX_ATTEMPTS=5;
++    public const MAX_ATTEMPTS=5;
++    public const EMAIL3C_TEMPLATE_BRIDGE=1;
+     private const EVENT='invoice.delivery.requested';
+     private const KINDS=['delivery.original','delivery.void'];
+ 
+@@ -190,7 +192,8 @@
+                 [$seller,$buyer,$i,$sealed,$kind]=$c;
+                 $copy=InvoiceDeliveryCopy::make($buyer->locale,$kind);
+                 $url=InvoiceDeliveryCopy::url($i->public_id);
+-                if(!Mail::to($buyer->email)->send(new PlatformEmail($copy,$url)))throw new RuntimeException('Mail handoff uncertain.');
++                $mailCopy=InvoiceEventEmails::copyForDelivery($buyer,$kind,InvoiceDeliveryCopy::locale($buyer->locale),$copy);
++                if(!Mail::to($buyer->email)->send(new PlatformEmail($mailCopy,$url)))throw new RuntimeException('Mail handoff uncertain.');
+                 $n=new AccountNotification;
+                 if(!$n->fill(['user_id'=>$buyer->id,'event'=>'invoice.delivery.'.$kind,'title'=>$copy['heading'],
+                     'message'=>$copy['body'],'target_path'=>'/account/invoices/'.$i->public_id])->save())

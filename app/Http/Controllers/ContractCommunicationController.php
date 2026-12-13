@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountNotification;
+use App\Support\CollaborationEmails;
 use App\Models\AuditEvent;
 use App\Models\ContractDispute;
 use App\Models\ContractMessage;
@@ -20,8 +21,9 @@ class ContractCommunicationController extends Controller
         $data=$request->validate(['body'=>['required','string','min:2','max:5000']]);
         DB::transaction(function()use($request,$contract,$data){
             $locked=FreelanceContract::query()->lockForUpdate()->findOrFail($contract->id);
+            abort_unless($locked->isParticipant((int)$request->user()->id),404);
             abort_unless(in_array($locked->status,['offered','active','disputed'],true),409);
-            ContractMessage::query()->create([
+            $message = ContractMessage::query()->create([
                 'freelance_contract_id'=>$locked->id,
                 'sender_id'=>$request->user()->id,
                 'body'=>$data['body'],'created_at'=>now(),
@@ -30,7 +32,7 @@ class ContractCommunicationController extends Controller
                 ? (int)$locked->freelancer_id : (int)$locked->client_id;
             AccountNotification::deliver($recipient,'contract.message.received',
                 'New private contract message','The other party sent a message in your contract workspace.',
-                '/contracts/'.$locked->public_id);
+                '/contracts/'.$locked->public_id, CollaborationEmails::select((int)$locked->client_id===(int)$request->user()->id ? 'contract.customer_message' : 'contract.freelancer_message'), ['source_id'=>(int)$message->id]);
             AuditEvent::record('contract.message.sent',$request->user(),$request);
         });
 

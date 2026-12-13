@@ -54,7 +54,7 @@ final class EmailDeliveryTest extends TestCase
         $data = ['title' => 'Example listing', 'amount' => 'USD 0.30', 'payment_method' => 'Bakong',
             'order_number' => 'order-reference', 'receipt_number' => 'receipt-reference'];
         foreach (range(1, 2) as $check) {
-            EmailOutbox::queue('commerce.receipt', $buyer->id, 'verified-fixture', $data, '/account/orders/fixture/receipt');
+            EmailOutbox::queue('commerce.receipt', $buyer->id, 'verified-fixture', $data, '/account/orders/1234567890/receipt');
         }
 
         $this->assertDatabaseCount('email_deliveries', 1);
@@ -67,7 +67,7 @@ final class EmailDeliveryTest extends TestCase
         $mail = $envelope->getOriginalMessage();
         $this->assertStringContainsString('USD 0.30', $mail->getHtmlBody());
         $this->assertStringContainsString('Bakong', $mail->getTextBody());
-        $this->assertStringContainsString('/account/orders/fixture/receipt', $mail->getHtmlBody());
+        $this->assertStringContainsString('/account/orders/1234567890/receipt', $mail->getHtmlBody());
     }
 
     public function test_listing_campaign_requires_an_enabled_template_and_delivers_only_to_verified_subscribers(): void
@@ -191,6 +191,23 @@ final class EmailDeliveryTest extends TestCase
         CommerceCart::query()->findOrFail($recipient->id)->update(['items' => []]);
         Artisan::call('mail:deliver-platform');
         $this->assertSame('skipped', $delivery->fresh()->status);
+    }
+
+    public function test_account_created_preview_and_test_message_use_login_not_home(): void
+    {
+        $admin = $this->user('super_admin');
+        $event = 'account.created_by_admin';
+        $url = rtrim(config('app.url'), '/').route('login', absolute: false);
+        $this->actingAs($admin)->get(route('dashboard.email-templates.preview', $event))->assertOk()
+            ->assertSee('href="'.e($url).'"', false);
+        Mail::fake();
+        $this->post(route('dashboard.email-templates.test', $event))->assertRedirect();
+        Mail::assertSent(\App\Mail\PlatformEmail::class, fn ($mail) => $mail->actionUrl === $url);
+        $template = EmailOutbox::template($event);
+        $this->assertSame($url, EmailOutbox::message($template, $admin, ['target_path' => '/'])->actionUrl);
+        $this->assertNull(EmailOutbox::message(EmailOutbox::template('commerce.receipt'), $admin, ['target_path' => '/missing-123'])->actionUrl);
+        $this->assertNull(EmailOutbox::message(EmailOutbox::template('commerce.receipt'), $admin, ['target_path' => '//example.test'])->actionUrl);
+        $this->assertNull(EmailOutbox::message(EmailOutbox::template('commerce.receipt'), $admin, ['target_path' => '/account'])->actionUrl);
     }
 
     private function user(string $role = 'customer'): User

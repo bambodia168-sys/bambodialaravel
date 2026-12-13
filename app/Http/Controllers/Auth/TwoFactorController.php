@@ -7,7 +7,9 @@ use App\Models\AuditEvent;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Models\UserTwoFactor;
+use App\Support\CheckoutCart;
 use App\Support\EmailOutbox;
+use App\Support\AccountSecurityEmails;
 use App\Support\Security\SignIn;
 use App\Support\Security\Totp;
 use App\Support\SystemSecurity;
@@ -15,7 +17,6 @@ use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
-use App\Support\CheckoutCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -133,8 +134,10 @@ final class TwoFactorController extends Controller
                 'recovery_hashes' => array_map(fn ($code) => hash('sha256', $code), $recovery),
                 'enabled_at' => now(),
             ]);
-            AuditEvent::record('auth.two_factor.enabled', $user, $request);
-            self::authenticationChanged($user, 'Two-factor authentication was enabled on your account.');
+            $audit = AuditEvent::record('auth.two_factor.enabled', $user, $request);
+            if (! AccountSecurityEmails::queue($audit, $user)) {
+                self::authenticationChanged($user, 'Two-factor authentication was enabled on your account.');
+            }
 
             return $recovery;
         });
@@ -227,8 +230,10 @@ final class TwoFactorController extends Controller
                 throw ValidationException::withMessages(['code'=>'Invalid code or already-used recovery code.']);
             }
             $credential->delete();
-            AuditEvent::record('auth.two_factor.disabled',$user,$request);
-            self::authenticationChanged($user, 'Two-factor authentication was disabled on your account.');
+            $audit = AuditEvent::record('auth.two_factor.disabled',$user,$request);
+            if (! AccountSecurityEmails::queue($audit, $user)) {
+                self::authenticationChanged($user, 'Two-factor authentication was disabled on your account.');
+            }
         });
         $this->clearEnrollment($request);
 
