@@ -12,10 +12,11 @@ use App\Models\SiteBrandAsset;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Support\CommerceCollection;
-use App\Support\CommerceOffers;
-use App\Support\CommercePaymentStart;
 use App\Support\OrderFulfillment;
+use App\Support\OrderPaymentEmails;
 use App\Support\OrderReceipt;
+use App\Support\CommercePaymentStart;
+use App\Support\CommerceOffers;
 use App\Support\UserManagementAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -100,6 +101,7 @@ class CommerceOrderController extends Controller
         [$orders, $section, $workspace] = $this->workspace($request);
         $order = $orders->matchingReference($number)->whereIn('status', ['completed', 'refunded'])
             ->whereNotNull('receipt_number')->withExists('paidAttempt')->firstOrFail();
+
         $receiptStatus = OrderReceipt::status($order);
         $verificationUrl = $receiptStatus ? OrderReceipt::verificationUrl($order) : null;
         $qr = $verificationUrl ? OrderReceipt::qrSource($verificationUrl) : null;
@@ -218,11 +220,11 @@ class CommerceOrderController extends Controller
         abort_unless(config('commerce.enabled'), 404);
         $record = $this->availableListing($listing);
         abort_if((int) $record->user_id === (int) $request->user()->id, 403);
-        $quotes = collect(CommerceOffers::quotes($record));
-        abort_if($quotes->isEmpty(), 404);
+        $quotes = CommerceOffers::quotes($record);
+        abort_if($quotes === [], 404);
         $collectingPayments = CommerceCollection::enabled();
         if ($collectingPayments && $record->type === 'product'
-            && $quotes->contains(fn (array $quote) => $quote['total'] !== '0.00')) {
+            && collect($quotes)->contains(fn (array $quote) => $quote['total'] !== '0.00')) {
             $definition = isset($quotes['regular']) ? $record->licenseDefinition : $record->extendedLicenseDefinition;
             OrderFulfillment::ensureOfferReady($record, OrderFulfillment::snapshot($definition, $record, $request->user()));
         }
@@ -301,6 +303,7 @@ class CommerceOrderController extends Controller
             } elseif (! $noPaymentDue) {
                 $method = $this->availableMethod($preferredMethodId);
             }
+
             $definition = $data['tier'] === 'extended' ? $record->extendedLicenseDefinition : $record->licenseDefinition;
 
             $snapshot = [];
@@ -335,6 +338,7 @@ class CommerceOrderController extends Controller
                 $cart->update(['items' => $items]);
             }
             AuditEvent::record('commerce.order.created', $buyer, $request);
+            OrderPaymentEmails::orderPlaced($order);
 
             return [$order, $method];
         }, 3);
@@ -352,6 +356,7 @@ class CommerceOrderController extends Controller
                 abort_if($order->payments()->whereIn('status', CommercePayment::ACTIVE)->exists(), 409, 'An existing payment is still open.');
                 $order->update(['status' => 'cancelled', 'cancelled_at' => now()]);
                 AuditEvent::record('commerce.order.cancelled', $request->user(), $request);
+                OrderPaymentEmails::orderCancelled($order);
             }
         }, 3);
 
