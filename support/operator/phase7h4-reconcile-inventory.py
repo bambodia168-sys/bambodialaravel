@@ -91,7 +91,9 @@ def main():
             need(allowed(p),"UNEXPECTED_SOURCE_PATH")
             file=SITE/p
             if not file.exists():
-                live_drift.append(p);continue
+                live_drift.append(p)
+                if p in dep.FILES:release_fail.append(p)
+                continue
             raw,_=dep.read(file);actual=blob(raw)
             if p in dep.FILES:
                 if actual!=dep.FILES[p] or tree.get(p)!=dep.FILES[p]:release_fail.append(p)
