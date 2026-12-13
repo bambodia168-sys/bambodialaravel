@@ -1,6 +1,7 @@
 @extends('layouts.main')
 @section('title','Home')
 @push('page-styles')
+  <link rel="stylesheet" href="{{ asset('css/freelancer-discovery.css') }}?v=4">
   <link rel="stylesheet" href="{{ asset('css/home-type-directory.css') }}?v=2">
   <link rel="stylesheet" href="{{ asset('css/home-hero-background.css') }}?v=3">
   <link rel="stylesheet" href="{{ asset('css/public-creator-cards.css') }}?v=5">
@@ -84,32 +85,34 @@
     </div>
   @endif
 </section>
-<section id="bambodia-freelancers" class="container marketplace-section marketplace-freelancer-section" aria-labelledby="freelancer-section-title">
-  <div class="marketplace-section-heading">
+<section id="bambodia-freelancers" class="container marketplace-section freelancer-showcase" aria-labelledby="freelancer-section-title">
+  <div class="marketplace-section-heading freelancer-showcase-heading">
     <div>
       <span class="eyebrow">Discover independent talent</span>
       <h2 id="freelancer-section-title">Freelancers</h2>
       <p>Explore public portfolios and approved marketplace work.</p>
     </div>
-    <a class="btn subtle" href="{{ route('creators.index') }}">Browse creator profiles</a>
   </div>
+
   @if($freelancers->isNotEmpty())
     @php
       $freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]);
     @endphp
     <div class="public-creator-grid" aria-label="Public freelancer profiles">
       @foreach($freelancers as $freelancer)
-        <x-public-creator-card :creator="$freelancer" :badges="\App\Support\CreatorBadgeAwards::earned($freelancer, $badgeCatalog)" :style="$freelancerStyles[$loop->index] ?? null"/>
+        <x-public-creator-card :creator="$freelancer" :badges="$freelancerBadges->get($freelancer->id)" :style="$freelancerStyles[$loop->index] ?? null"/>
       @endforeach
     </div>
   @else
-    <div class="marketplace-empty marketplace-freelancer-empty">
+    <div class="marketplace-empty freelancer-showcase-empty">
       <x-icon name="users" size="30"/>
       <strong>Freelancer profiles are coming soon.</strong>
       <p>Freelancers appear here when they publish a portfolio or have work approved.</p>
-      <a class="btn subtle compact" href="{{ route('creators.index') }}">Browse creator profiles</a>
     </div>
   @endif
+
+
+  <a class="btn subtle freelancer-directory-link" href="{{ route('creators.index') }}">Browse freelancers</a>
 </section>
 @endif
 
