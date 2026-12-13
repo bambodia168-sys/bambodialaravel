@@ -6,33 +6,56 @@ m=load("phase7h3a1-logging-install.py");r=load("phase7h3-log-review.py")
 with tempfile.TemporaryDirectory() as td:
     p=pathlib.Path(td)
     raw=("# configuration file /etc/nginx/nginx.conf:\nhttp {\n"
-      " log_format bambodia_smm_safe '$remote_addr $status';\n"
+      " log_format bambodia_smm_safe '$time_iso8601 $status $request_time $body_bytes_sent';\n"
       " server { server_name bambodia.com www.bambodia.com;\n"
       " access_log "+str(p/"site")+" site_total if=$bambodia_smm_log_normal;\n"
       " access_log "+str(p/"normal")+" combined if=$bambodia_smm_log_normal;\n"
       " access_log "+str(p/"safe")+" bambodia_smm_safe if=$bambodia_smm_log_safe;\n"
       " error_log "+str(p/"error")+" error;\n }\n}\n").encode()
-    logs,names=m.public_logs(r,raw,p)
+    logs,names,pattern,monitor=m.public_logs(r,raw,p)
     assert len(logs)==4 and names=={"bambodia.com","www.bambodia.com"}
     logs["gateway_error"]=p/"gateway"
     for path in logs.values():path.write_bytes(b"historical-marker must never be read\n")
     before=m.snapshot(logs)
-    with logs["bambodia_smm_safe"].open("ab") as f:f.write(b"127.77.2.3 401\n")
+    with logs["bambodia_smm_safe"].open("ab") as f:f.write(b"2026-12-12T14:00:00+00:00 401 0.001 42\n")
     d=m.delta(logs,before)
     assert not any(b"historical-marker" in x for x in d.values())
     counts=m.match_counts(d,"127.77.2.3","synthetic-marker")
-    assert m.verdict(counts,True)=="PASS"
+    stamp=m.datetime.fromisoformat("2026-12-12T14:00:00+00:00").timestamp()
+    response={"status":401,"body_bytes":42,"started":stamp,"ended":stamp+.1,"elapsed":.1}
+    matches=m.tuple_count(d["bambodia_smm_safe"],pattern,response)
+    assert matches==1 and m.verdict(counts,True,matches)=="PASS"
+    assert m.verdict(counts,True,2)=="AMBIGUOUS_SAFE_RESPONSE_TUPLE"
+    assert m.tuple_count(d["bambodia_smm_safe"],pattern,{**response,"body_bytes":43})==0
     d["combined"]=b"127.77.2.3 GET /mcp?fixture=synthetic-marker"
-    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),True)=="SENSITIVE_NORMAL_OR_MARKER"
+    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),True,1)=="SENSITIVE_NORMAL_OR_MARKER"
     d={k:b"" for k in logs};d["combined"]=d["site_total"]=b"synthetic-marker"
-    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),False)=="PASS"
+    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),False,0)=="PASS"
     d["gateway_error"]=b"synthetic-marker"
-    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),False)=="ERROR_LOG_CORRELATION"
+    assert m.verdict(m.match_counts(d,"127.77.2.3","synthetic-marker"),False,0)=="ERROR_LOG_CORRELATION"
     logs["combined"].unlink();logs["combined"].write_bytes(b"new inode")
     try:m.delta(logs,before)
     except SystemExit:pass
     else:raise AssertionError("rotation not rejected")
     print("BOUNDED_LOG_DELTA_CORRELATION_AND_ROTATION=PASS")
+    # Local monitor socket is not intercepted; the common gate is verified separately.
+    import socket
+    with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as receiver:
+        sockpath=p/"monitor.sock";receiver.bind(str(sockpath))
+        sysraw=raw.replace(str(p/"site").encode(),("syslog:server=unix:"+str(sockpath)+",nohostname,tag=site_total").encode())
+        paths,_,_,monitor=m.public_logs(r,sysraw,p)
+        assert "site_total" not in paths and monitor["mode"]=="LOCAL_UNIX_SYSLOG_SHARED_GATE" and monitor["direct_sink_inspection"] is False
+        m.monitor_guard(monitor)
+        ordinary={k:{"ip_lines":1,"marker_lines":1} if k=="combined" else {"ip_lines":0,"marker_lines":0} for k in paths}
+        assert m.verdict(ordinary,False,0)=="PASS"
+        try:m.public_logs(r,sysraw.replace(b"site_total if=$bambodia_smm_log_normal",b"site_total if=$bambodia_smm_log_safe"),p)
+        except SystemExit:pass
+        else:raise AssertionError("different monitor gate accepted")
+    try:m.safe_pattern(["log_format","bambodia_smm_safe","$time_iso8601 $status $request_time $body_bytes_sent $remote_addr"])
+    except SystemExit:pass
+    else:raise AssertionError("identifying variable accepted")
+    assert m.tuple_count(b"2026-12-12T14:00:00+00:00 401 0.001 42\n"*2,pattern,response)==2
+    print("ANONYMOUS_RESPONSE_TUPLE_AND_SHARED_MONITOR_GATE=PASS")
     target=p/"map.conf";target.write_bytes(b"original");meta=m.metadata(target.stat())
     def read(path):return path.read_bytes(),path.stat()
     def atomic(path,data,uid,gid,mode,replace):

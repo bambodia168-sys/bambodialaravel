@@ -3,7 +3,9 @@
 Anonymous loopback HTTPS acceptance, bounded new-log inspection, rollback.
 """
 import os,sys,json,pathlib,re,hashlib,fcntl,tempfile,subprocess,signal,stat,time,socket,ssl,http.client,secrets,shlex
-AUTH="APPLY_PHASE7H3A1_ONE_MAP_FILE_ONLY"
+from datetime import datetime,timezone
+AUTH="APPLY_PHASE7H3A1_ONE_MAP_FILE_ONLY_WITH_BOUNDED_CORRELATION"
+SAFE_FIELDS={"time_iso8601","status","request_time","body_bytes_sent"}
 PACKAGE=pathlib.Path("/var/backups/bambodia-phase7h3a-log-remediation-pnqbkrcq")
 PACKAGE_SHA="1b272f643f27f9179d68dc708f3ee658e0a9da338d01b4b97da947f03f2b761d"
 NATIVE_REPORT=pathlib.Path("/var/backups/bambodia-phase7h3a-native-remediation-ylof1pzq")
@@ -43,27 +45,91 @@ def file_path(s,prefix):
     p=pathlib.Path(s);p=p if p.is_absolute() else prefix/p
     need(p.resolve()==p,"LOG_PATH_SYMLINK_REVIEW")
     return p
+def safe_pattern(args):
+    parts=args[2:]
+    if parts and parts[0] in ("escape=default","escape=json","escape=none"):parts=parts[1:]
+    fmt="".join(parts)
+    need("\\" not in fmt and "\n" not in fmt and "\r" not in fmt and len(fmt)<=512,"SAFE_FORMAT_LITERAL_REVIEW")
+    fields={"time_iso8601":rb"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})",
+            "status":rb"\d{3}","request_time":rb"\d+\.\d{3}","body_bytes_sent":rb"\d+"}
+    regex=rb"^";seen=set();end=0
+    for match in re.finditer(r"\$(?:\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))",fmt):
+        key=match.group(1) or match.group(2)
+        need(key in fields and key not in seen,"SAFE_FORMAT_EXACT_FIELD_CONTRACT")
+        regex+=re.escape(fmt[end:match.start()].encode())+b"(?P<"+key.encode()+b">"+fields[key]+b")"
+        seen.add(key);end=match.end()
+    need(seen==SAFE_FIELDS and fmt.count("$")==4,"SAFE_FORMAT_EXACT_FIELD_CONTRACT")
+    return re.compile(regex+re.escape(fmt[end:].encode())+rb"$")
+def monitor_destination(value,prefix):
+    if not value.startswith("syslog:"):
+        try:
+            path=file_path(value,prefix)
+            st=path.stat();need(stat.S_ISREG(st.st_mode),"SITE_TOTAL_NOT_REGULAR")
+            return path,{"mode":"DIRECT_FILE","direct_sink_inspection":True}
+        except (OSError,SystemExit):
+            # A legitimate symlink can be handled only when its resolved target is
+            # a regular file and all components of the resolved path are trusted.
+            need(re.fullmatch(r"/?[A-Za-z0-9_./-]{1,500}",value) is not None and ".." not in pathlib.PurePosixPath(value).parts,"SITE_TOTAL_DESTINATION_UNSUPPORTED")
+            p=pathlib.Path(value);p=p if p.is_absolute() else prefix/p
+            need(p.is_symlink() and p.lstat().st_uid==0,"SITE_TOTAL_PATH_REVIEW")
+            q=p.resolve(strict=True);st=q.stat()
+            need(q.is_absolute() and stat.S_ISREG(st.st_mode) and st.st_nlink==1,"SITE_TOTAL_SYMLINK_TARGET_REVIEW")
+            return q,{"mode":"DIRECT_FILE_VIA_ROOT_SYMLINK","direct_sink_inspection":True,"link":str(p),"resolved":str(q)}
+    # Nginx's identical if= expression gates the monitor and combined sinks.
+    # A local socket may be inventoried, never intercepted or assumed to be read.
+    args=value.removeprefix("syslog:").split(",")
+    servers=[v.removeprefix("server=") for v in args if v.startswith("server=")]
+    need(len(servers)==1,"SITE_TOTAL_SYSLOG_SERVER_REVIEW")
+    endpoint=servers[0]
+    if endpoint.startswith("unix:"):
+        p=pathlib.Path(endpoint.removeprefix("unix:"))
+        need(p.is_absolute() and p.resolve()==p and ".." not in p.parts,"SITE_TOTAL_SOCKET_PATH_REVIEW")
+        try:st=p.stat()
+        except FileNotFoundError:raise SystemExit("STOP=SITE_TOTAL_MONITOR_SOCKET_MISSING") from None
+        need(stat.S_ISSOCK(st.st_mode),"SITE_TOTAL_MONITOR_NOT_SOCKET")
+        return None,{"mode":"LOCAL_UNIX_SYSLOG_SHARED_GATE","direct_sink_inspection":False,"socket":str(p),"identity":[st.st_dev,st.st_ino]}
+    match=re.fullmatch(r"127\.0\.0\.1(?::([0-9]{1,5}))?",endpoint)
+    need(match is not None,"SITE_TOTAL_NONLOCAL_OR_UNSUPPORTED_SYSLOG")
+    port=int(match.group(1) or 514);need(0<port<=65535,"SITE_TOTAL_SYSLOG_PORT")
+    def active():
+        for line in pathlib.Path("/proc/net/udp").read_text().splitlines()[1:]:
+            fields=line.split()
+            if len(fields)>1 and fields[1] in (f"0100007F:{port:04X}",f"00000000:{port:04X}"):return True
+        return False
+    need(active(),"SITE_TOTAL_LOCAL_UDP_LISTENER_MISSING")
+    return None,{"mode":"LOCAL_UDP_SYSLOG_SHARED_GATE","direct_sink_inspection":False,"port":port}
+def monitor_guard(monitor):
+    if monitor["mode"]=="DIRECT_FILE_VIA_ROOT_SYMLINK":
+        p=pathlib.Path(monitor["link"])
+        need(p.is_symlink() and p.lstat().st_uid==0 and str(p.resolve(strict=True))==monitor["resolved"],"SITE_TOTAL_SYMLINK_DRIFT")
+    elif monitor["mode"]=="LOCAL_UNIX_SYSLOG_SHARED_GATE":
+        p=pathlib.Path(monitor["socket"]);st=p.stat()
+        need(stat.S_ISSOCK(st.st_mode) and [st.st_dev,st.st_ino]==monitor["identity"],"SITE_TOTAL_SOCKET_DRIFT")
+    elif monitor["mode"]=="LOCAL_UDP_SYSLOG_SHARED_GATE":
+        port=monitor["port"]
+        need(any(len(line.split())>1 and line.split()[1] in (f"0100007F:{port:04X}",f"00000000:{port:04X}") for line in pathlib.Path("/proc/net/udp").read_text().splitlines()[1:]),"SITE_TOTAL_UDP_LISTENER_DRIFT")
 def public_logs(review,raw,prefix):
     _,tree=get_tree(review,raw);http,server,names=public_server(tree)
     formats=direct(http["children"],"log_format")
     safe=[n for n in formats if len(n["args"])>=3 and n["args"][1]=="bambodia_smm_safe"]
     need(len(safe)==1,"SAFE_FORMAT_IDENTITY")
-    variables={a or b for a,b in re.findall(r"\$(?:\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))"," ".join(safe[0]["args"][2:]))}
-    allow={"remote_addr","remote_port","server_addr","server_port","time_local","time_iso8601","msec","request_method","status","body_bytes_sent","bytes_sent","request_length","request_time","upstream_response_time","upstream_status","connection","connection_requests","server_protocol","scheme","host","server_name","request_id","pipe"}
-    need("remote_addr" in variables and variables<=allow,"SAFE_LOG_CORRELATION_OR_FORMAT_REVIEW")
+    pattern=safe_pattern(safe[0]["args"])
     rows=direct(server["children"],"access_log");need(len(rows)==3,"PUBLIC_ACCESS_LOG_COUNT")
-    logs={}
+    logs={};seen=set();monitor=None
     expected={"site_total":"if=$bambodia_smm_log_normal","combined":"if=$bambodia_smm_log_normal","bambodia_smm_safe":"if=$bambodia_smm_log_safe"}
     for n in rows:
-        a=n["args"];need(len(a)>=4 and a[2] in expected and a[2] not in logs and expected[a[2]] in a[3:],"PUBLIC_ACCESS_LOG_CONTRACT")
-        # Do not assume immediate log writes if buffering or compression is configured.
+        a=n["args"];need(len(a)>=4 and a[2] in expected and a[2] not in seen and expected[a[2]] in a[3:],"PUBLIC_ACCESS_LOG_CONTRACT")
         need(all(x==expected[a[2]] for x in a[3:]),"BUFFERED_OR_NONSTANDARD_ACCESS_LOG_REVIEW")
-        logs[a[2]]=file_path(a[1],prefix)
-    need(set(logs)==set(expected) and len(set(logs.values()))==3,"PUBLIC_ACCESS_LOG_PATHS")
+        seen.add(a[2])
+        if a[2]=="site_total":
+            path,monitor=monitor_destination(a[1],prefix)
+            if path is not None:logs[a[2]]=path
+        else:logs[a[2]]=file_path(a[1],prefix)
+    need(seen==set(expected) and monitor is not None and len(set(logs.values()))==len(logs),"PUBLIC_ACCESS_LOG_PATHS")
     err=direct(server["children"],"error_log")
     need(len(err)==1 and len(err[0]["args"])>=2,"PUBLIC_ERROR_LOG_PATH")
     logs["public_error"]=file_path(err[0]["args"][1],prefix)
-    return logs,names
+    return logs,names,pattern,monitor
 def gateway_logs(review,raw,prefix):
     _,tree=get_tree(review,raw)
     allnodes=list(review.all_nodes(tree))
@@ -176,46 +242,69 @@ def match_counts(buffers,ip,marker):
     # Only match this synthetic source IP or unique marker, never emit log lines.
     needle=re.compile(rb"(?<![0-9.])"+re.escape(ip.encode())+rb"(?![0-9.])")
     mb=marker.encode();return {k:{"ip_lines":sum(bool(needle.search(l)) for l in v.splitlines()),"marker_lines":sum(mb in l for l in v.splitlines())} for k,v in buffers.items()}
-def verdict(counts,sensitive):
-    normal=[counts[x] for x in ("site_total","combined")];safe=counts["bambodia_smm_safe"]
+def tuple_count(buffer,pattern,response):
+    count=0
+    for line in buffer.splitlines():
+        m=pattern.fullmatch(line)
+        need(m is not None,"SAFE_LOG_LINE_FORMAT_OR_PARTIAL_WRITE")
+        try:
+            stamp=datetime.fromisoformat(m["time_iso8601"].decode().replace("Z","+00:00")).timestamp()
+            duration=float(m["request_time"]);status=int(m["status"]);length=int(m["body_bytes_sent"])
+        except (ValueError,OverflowError):raise SystemExit("STOP=SAFE_LOG_FIELD_PARSE") from None
+        if (response["started"]-1<=stamp<=response["ended"]+1.5 and
+            0<=duration<=response["elapsed"]+1 and status==response["status"] and length==response["body_bytes"]):
+            count+=1
+    return count
+def verdict(counts,sensitive,tuple_matches):
+    normal=[counts[x] for x in ("site_total","combined") if x in counts]
+    safe=counts["bambodia_smm_safe"]
     errors=[v for k,v in counts.items() if k.endswith("_error")]
     if any(x["marker_lines"] or x["ip_lines"] for x in errors):return "ERROR_LOG_CORRELATION"
     if sensitive:
         if any(x["marker_lines"] or x["ip_lines"] for x in normal) or safe["marker_lines"]:return "SENSITIVE_NORMAL_OR_MARKER"
-        return "PASS" if safe["ip_lines"]==1 else "PENDING"
-    if safe["ip_lines"] or safe["marker_lines"]:return "ORDINARY_SAFE_LOG_UNEXPECTED"
+        if tuple_matches>1:return "AMBIGUOUS_SAFE_RESPONSE_TUPLE"
+        return "PASS" if tuple_matches==1 else "PENDING"
+    if tuple_matches or safe["ip_lines"] or safe["marker_lines"]:return "ORDINARY_SAFE_LOG_UNEXPECTED"
     return "PASS" if all(x["marker_lines"]==1 for x in normal) else "PENDING"
 def https_request(host,ip,uri,method,marker,referrer=False):
-    # Local TLS with certificate/hostname validation; never follow redirects.
+    # HTTP/1.0 close framing avoids chunked transfer and permits exact response body count.
+    # TLS validates host/cert; no real credentials, no redirect following.
     body=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}' if method=="POST" else b""
     ref="https://"+host+("/dashboard/social-media/mcp-approval?fixture=" if referrer else "/?fixture=")+marker
-    msg=(method+" "+uri+("?fixture="+marker)+" HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\nUser-Agent: Bambodia-Logging-Acceptance\r\nReferer: "+ref+"\r\nCookie: b7h_fixture="+marker+"\r\nContent-Type: application/json\r\nContent-Length: "+str(len(body))+"\r\n\r\n").encode()+body
+    msg=(method+" "+uri+("?fixture="+marker)+" HTTP/1.0\r\nHost: "+host+"\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: Bambodia-Logging-Acceptance\r\nReferer: "+ref+"\r\nCookie: b7h_fixture="+marker+"\r\nContent-Type: application/json\r\nContent-Length: "+str(len(body))+"\r\n\r\n").encode()+body
     with socket.create_connection(("127.0.0.1",443),timeout=10,source_address=(ip,0)) as sock:
         with ssl.create_default_context().wrap_socket(sock,server_hostname=host) as tls:
-            tls.settimeout(12);tls.sendall(msg)
+            tls.settimeout(12);started=time.time();start_mono=time.monotonic();tls.sendall(msg)
             response=http.client.HTTPResponse(tls);response.begin()
+            need(not response.chunked,"RESPONSE_TRANSFER_FRAMING_REVIEW")
             data=response.read(2*1024*1024+1)
-            need(len(data)<=2*1024*1024,"SYNTHETIC_RESPONSE_LIMIT")
-            return response.status
-def test_case(paths,host,name,uri,method,sensitive,referrer=False):
+            need(len(data)<=2*1024*1024 and response.length in (None,0),"SYNTHETIC_RESPONSE_LIMIT_OR_TRUNCATED")
+            # Close the stream before sampling logs.
+            response.close()
+            return {"status":response.status,"body_bytes":len(data),"started":started,"ended":time.time(),"elapsed":time.monotonic()-start_mono}
+def test_case(paths,pattern,monitor,host,name,uri,method,sensitive,referrer=False):
     ip="127.77."+str(secrets.randbelow(250)+2)+"."+str(secrets.randbelow(250)+2)
     marker="b7h3a1-"+secrets.token_hex(16)
-    before=snapshot(paths)
-    status=https_request(host,ip,uri,method,marker,referrer)
+    monitor_guard(monitor);before=snapshot(paths)
+    response=https_request(host,ip,uri,method,marker,referrer);status=response["status"]
     need((200<=status<500) and status not in (408,429),"SYNTHETIC_HTTP_STATUS_"+str(status))
-    # An anonymous MCP listing may succeed or require OAuth; no write requests.
-    # Approval pages are disabled; any successful content response is unexpected.
     if name.startswith("approval") and name!="approval_referrer_home":
         need(status in (301,302,303,307,308,401,403,404,405),"DISABLED_APPROVAL_HTTP_STATUS")
-    deadline=time.monotonic()+8
+    deadline=time.monotonic()+8;first_pass=None
     while True:
-        counts=match_counts(delta(paths,before),ip,marker)
-        result=verdict(counts,sensitive)
-        if result=="PASS":break
-        need(result=="PENDING","RUNTIME_LOGGING_"+result)
+        buffers=delta(paths,before);counts=match_counts(buffers,ip,marker)
+        matches=tuple_count(buffers["bambodia_smm_safe"],pattern,response)
+        result=verdict(counts,sensitive,matches)
+        need(result in ("PASS","PENDING"),"RUNTIME_LOGGING_"+result)
+        if result=="PASS":
+            if first_pass is None:first_pass=time.monotonic()
+            if time.monotonic()-first_pass>=.6:break
+        else:first_pass=None
         need(time.monotonic()<deadline,"RUNTIME_LOG_CORRELATION_TIMEOUT")
         time.sleep(.2)
-    row={"host":host,"case":name,"http_status":status,"protected":sensitive,"matches":counts,"result":"PASS"}
+    monitor_guard(monitor)
+    row={"host":host,"case":name,"http_status":status,"protected":sensitive,"matches":counts,"safe_response_tuple_matches":matches,
+         "correlation":"BOUNDED_RESPONSE_TUPLE_NOT_UNIQUE_ID","site_total_evidence":"DIRECT_FILE" if monitor["direct_sink_inspection"] else "SHARED_GATE_STATIC_PLUS_COMBINED_RUNTIME","result":"PASS"}
     print("RUNTIME_LOG_CASE="+json.dumps(row,separators=(",",":")),flush=True)
     return row
 def metadata(st):return (st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode))
@@ -291,14 +380,17 @@ def main():
         gateway_prefix=pathlib.Path(args["options"][args["options"].index("-p")+1])
         m=identify_master(review,dep,nginx,before,gateway_pid)
         try:
-            logs,names=public_logs(review,before,m["prefix"])
+            logs,names,pattern,monitor=public_logs(review,before,m["prefix"])
+            print("SITE_TOTAL_VERIFICATION_MODE="+monitor["mode"],flush=True)
+            print("SAFE_CORRELATION=BOUNDED_STATUS_BODY_BYTES_TIME_NOT_UNIQUE_ID",flush=True)
+            if not monitor["direct_sink_inspection"]:print("SITE_TOTAL_DOWNSTREAM_CONTENTS=NOT_INSPECTED; SHARED_CONDITION_CHECKED",flush=True)
             logs["gateway_error"]=gateway_logs(review,gateway,gateway_prefix)
             snapshot(logs)
             print("SEALED_PACKAGE_NATIVE_AND_ROUTE_EVIDENCE=PASS",flush=True)
             print("PUBLIC_MASTER_AND_GATEWAY_SEPARATION=PASS; PUBLIC_PID="+str(m["pid"]),flush=True)
             print("LOG_PATH_AND_SAFE_CORRELATION_PREFLIGHT=PASS",flush=True)
             # Verify the correlation mechanism and ordinary site health before touching config.
-            baseline=test_case(logs,"bambodia.com","baseline_home","/","GET",False)
+            baseline=test_case(logs,pattern,monitor,"bambodia.com","baseline_home","/","GET",False)
             recovery=pathlib.Path(tempfile.mkdtemp(prefix="bambodia-phase7h3a1-logging-",dir="/var/backups"))
             dep.private_save(recovery,"original.conf",old);dep.private_save(recovery,"candidate.conf",new)
             dep.private_save(recovery,"context.json",dep.canonical({"target":str(target),"metadata":list(meta),"package_sha256":PACKAGE_SHA,"original_sha256":sha(old),"candidate_sha256":sha(new),"public_pid":m["pid"],"public_start":m["start"]})+b"\n")
@@ -322,7 +414,7 @@ def main():
                       ("approval_review","/dashboard/social-media/mcp-approval/review","GET",True,False),
                       ("approval_approve","/dashboard/social-media/mcp-approval/approve","GET",True,False),
                       ("approval_referrer_home","/","GET",True,True),("ordinary_home","/","GET",False,False)):
-                        tests.append(test_case(logs,host,name,uri,method,sensitive,ref))
+                        tests.append(test_case(logs,pattern,monitor,host,name,uri,method,sensitive,ref))
                 validate(True)
                 again,_=dep.run([str(gateway_exe),*args["options"],"-e","stderr","-T"],"GATEWAY_CONFIG_RECHECK",90)
                 need(sha(again)==GATEWAY_DUMP_SHA and dep.runtime()==fpm,"GATEWAY_OR_FPM_DRIFT")
@@ -330,7 +422,8 @@ def main():
                 receipt={"status":"LOGGING_INSTALLATION_ACCEPTED","package_sha256":PACKAGE_SHA,"native_acceptance_sha256":NATIVE_SHA,"route_review_sha256":ROUTE_SHA,
                   "public_candidate_dump_sha256":nr["candidate_dump_sha256"],"gateway_dump_sha256":GATEWAY_DUMP_SHA,"public_pid":m["pid"],
                   "baseline":baseline,"runtime_cases":tests,"social_flags_changed":False,"application_changed":False,
-                  "limitations":["LOCAL_TLS_SYNTHETIC_REQUESTS_ONLY","NO_EXTERNAL_OBSERVABILITY_PROOF","NO_UNIVERSAL_ERROR_LOG_SECRECY_CLAIM","NO_AUTHENTICATED_APPROVAL_OR_PROVIDER_OPERATION"]}
+                  "safe_correlation":"BOUNDED_RESPONSE_TUPLE_NOT_UNIQUE_ID","site_total_mode":monitor["mode"],"site_total_direct_sink_inspection":monitor["direct_sink_inspection"],
+                  "limitations":["LOCAL_TLS_SYNTHETIC_REQUESTS_ONLY","SAFE_TUPLE_NOT_A_UNIQUE_IDENTIFIER","NONFILE_SITE_TOTAL_CONTENTS_NOT_INSPECTED","NO_EXTERNAL_OBSERVABILITY_PROOF","NO_UNIVERSAL_ERROR_LOG_SECRECY_CLAIM","NO_AUTHENTICATED_APPROVAL_OR_PROVIDER_OPERATION"]}
                 b=dep.canonical(receipt)+b"\n";dep.private_save(recovery,"receipt.json",b);dep.fsync_dir(recovery)
                 return len(tests),sha(b)
             def interrupt(signum,frame):raise SystemExit("STOP=OPERATOR_INTERRUPTED")
@@ -338,7 +431,8 @@ def main():
             validate(False)
             count,seal=transact(dep,target,old,new,meta,validate,reload,accept,journal)
             print("EXACT_ONE_MAP_FILE_INSTALLED=PASS")
-            print("RUNTIME_LOGGING_ACCEPTANCE="+str(count)+"/"+str(count)+"_PASS")
+            print("RUNTIME_LOGGING_ACCEPTANCE="+str(count)+"/"+str(count)+"_BOUNDED_PASS")
+            print("SITE_TOTAL_DIRECT_SINK_INSPECTION="+str(monitor["direct_sink_inspection"]).upper())
             print("ALL_SEVEN_SOCIAL_MCP_FLAGS_UNCHANGED_OFF=PASS")
             print("LOGGING_INSTALLATION_RECEIPT_SHA256="+seal)
             print("NO_APP_REDEPLOYMENT; NO_MIGRATION; NO_PUBLICATION; NO_MERGE; NO_MCP_ACTIVATION")
