@@ -70,6 +70,9 @@ final class AccountSecurityEmails
 
     public static function stillApplies(EmailDelivery $delivery, User $recipient): bool
     {
+        if ($delivery->event === 'account.password.changed' && AdministrativeAccountEmails::hasAdministrativeBinding($delivery)) {
+            return AdministrativeAccountEmails::stillApplies($delivery,$recipient);
+        }
         $id = $delivery->context['source_id'] ?? null;
         $snapshot = $delivery->context['snapshot'] ?? null;
         if (! in_array($delivery->event, self::EVENTS, true) || ! is_int($id) || $id <= 0

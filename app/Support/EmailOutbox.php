@@ -83,7 +83,8 @@ final class EmailOutbox
             $recipient = $delivery->recipient;
             $campaign = $delivery->email_campaign_id ? EmailCampaign::query()->find($delivery->email_campaign_id) : null;
             $reminder = EmailTemplates::isReminder($delivery->event);
-            if (InvoiceEventEmails::reserved($delivery->event) || ! ($template['enabled'] ?? false) || ! $recipient || $recipient->account_status !== 'active'
+            if (InvoiceEventEmails::reserved($delivery->event) || ! ($template['enabled'] ?? false) || ! $recipient || ($recipient->account_status !== 'active' && $delivery->event !== 'account.suspended')
+                || (in_array($delivery->event, AdministrativeAccountEmails::STATUS_EVENTS, true) && ! AdministrativeAccountEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, AccountSecurityEmails::EVENTS, true) && ! AccountSecurityEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, SupportTransitionEmails::EVENTS, true) && ! SupportTransitionEmails::stillApplies($delivery, $recipient))
                 || (in_array($delivery->event, SupportConversationEmails::EVENTS, true) && ! SupportConversationEmails::stillApplies($delivery, $recipient))
@@ -145,7 +146,7 @@ final class EmailOutbox
             if (! $campaign) {
                 return;
             }
-            if (InvoiceEventEmails::reserved($campaign->event) || in_array($campaign->event, [...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS], true) || ! (self::template($campaign->event)['enabled'] ?? false)) {
+            if (InvoiceEventEmails::reserved($campaign->event) || in_array($campaign->event, [...CollaborationEmails::EVENTS, ...IdentityReviewEmails::EVENTS, ...SupportConversationEmails::EVENTS, ...SupportTransitionEmails::EVENTS, ...AccountSecurityEmails::EVENTS, ...AdministrativeAccountEmails::STATUS_EVENTS], true) || ! (self::template($campaign->event)['enabled'] ?? false)) {
                 $campaign->update(['expanded_at' => now()]);
 
                 return;
