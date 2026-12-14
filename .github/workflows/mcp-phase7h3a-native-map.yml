@@ -1,0 +1,21 @@
+name: MCP Phase 7H.3A native logging map review
+on:
+  push:
+    branches: [ops/mcp-phase7h3a-read-activation-20261212]
+    paths: ['support/operator/phase7h3a-native-map.py','support/operator/tests/phase7h3a-native-map-test.py','.github/workflows/mcp-phase7h3a-native-map.yml']
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -Eeuo pipefail
+          python3 -m py_compile support/operator/phase7h3a-native-map.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx
+          sudo python3 -I support/operator/tests/phase7h3a-native-map-test.py

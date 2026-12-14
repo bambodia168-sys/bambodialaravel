@@ -1,0 +1,39 @@
+name: MCP Phase 7G.3 Passport fixture smoke
+on:
+  push:
+    branches:
+      - ops/mcp-phase7g3-auth-review-20261212
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, fileinfo, xml, xmlwriter, curl, zip, pdo_sqlite, openssl
+          coverage: none
+      - name: Check exact operator syntax
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile support/operator/phase7g3-passport-acceptance.py
+          php -l support/operator/phase7g3-passport-fixture.php
+          php -l support/operator/tests/phase7g3-auth-fixtures.php
+      - name: Exercise real Passport guard with CI-only authorization source stand-ins
+        run: |
+          set -Eeuo pipefail
+          composer require 'laravel/passport:^13' --no-interaction --no-scripts --no-progress --prefer-dist
+          fixture="$(mktemp -d)"
+          trap 'rm -rf -- "$fixture"' EXIT
+          cp support/operator/tests/phase7g3-auth-fixtures.php "$fixture/auth-fixtures.php"
+          for path in app/Http/Controllers/Api/BambodiaMcpController.php app/Support/Mcp/SocialMedia{Registry,ToolContracts,ReadTools,DraftTools,ScheduleTools,ScheduleChangeTools}.php config/mcp_social.php; do
+            mkdir -p "$fixture/$(dirname "$path")"
+            cp "$path" "$fixture/$path"
+          done
+          php support/operator/phase7g3-passport-fixture.php "$PWD" "$fixture" ci-fixture

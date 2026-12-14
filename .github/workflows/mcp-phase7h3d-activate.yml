@@ -1,0 +1,23 @@
+name: MCP Phase 7H.3D controlled scheduling activation
+on:
+  push:
+    branches: [ops/mcp-phase7h3d-schedule-activation-20261213]
+    paths: ['support/operator/phase7h3d-activate.py','support/operator/phase7h3d-schedule-probe.php','support/operator/tests/phase7h3d-activate-test.py','.github/workflows/mcp-phase7h3d-activate.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: |
+          set -Eeuo pipefail
+          php -l support/operator/phase7h3d-schedule-probe.php
+          python3 -m py_compile support/operator/phase7h3d-activate.py
+          python3 -I support/operator/tests/phase7h3d-activate-test.py

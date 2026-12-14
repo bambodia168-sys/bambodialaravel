@@ -1,0 +1,38 @@
+name: MCP Phase 7H.1 release package preparation checks
+on:
+  push:
+    branches:
+      - ops/mcp-phase7h1-release-preparation-20261212
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate pinned manifest and preparation-only safety
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY'
+          import ast, hashlib, json, pathlib, subprocess
+          p=pathlib.Path('support/operator/phase7h1-prepare-release.py')
+          source=p.read_text()
+          compile(source,str(p),'exec')
+          tree=ast.parse(source)
+          n=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='FILES' for t in n.targets))
+          files=json.loads(ast.literal_eval(n.value.args[0]))
+          assert len(files)==16
+          assert sum(k.startswith('database/migrations/') for k in files)==3
+          for rel,expected in files.items():
+              data=pathlib.Path(rel).read_bytes()
+              assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==expected,rel
+          assert 'migration_authorized":False' in source
+          assert 'activation_authorized":False' in source
+          assert 'NO_LIVE_FILES_CHANGED' in source
+          assert 'LOCAL_CUSTOMIZATION_RECONCILIATION_REQUIRED' in source
+          print('RELEASE_MANIFEST=16/16_PASS')
+          print('PREPARATION_STATIC_GUARDS=PASS')
+          PY

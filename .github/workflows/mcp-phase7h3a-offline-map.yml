@@ -1,0 +1,26 @@
+name: MCP Phase 7H.3A offline map review
+on:
+  push:
+    branches: [ops/mcp-phase7h3a-read-activation-20261212]
+    paths: ['support/operator/phase7h3a-offline-map.py','support/operator/tests/phase7h3a-offline-map-test.py','.github/workflows/mcp-phase7h3a-offline-map.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - run: |
+          set -Eeuo pipefail
+          python3 -m py_compile support/operator/phase7h3a-offline-map.py
+          python3 -I support/operator/tests/phase7h3a-offline-map-test.py

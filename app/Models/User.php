@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
@@ -13,9 +15,9 @@ use Illuminate\Support\Facades\Storage;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
 use Spatie\LaravelPasskeys\Models\Concerns\InteractsWithPasskeys;
 
-class User extends Authenticatable implements HasPasskeys
+class User extends Authenticatable implements OAuthenticatable, HasPasskeys
 {
-    use HasFactory, Notifiable, InteractsWithPasskeys;
+    use HasApiTokens, HasFactory, Notifiable, InteractsWithPasskeys;
 
     public const ROLES = ['super_admin', 'admin', 'staff', 'customer', 'freelancer', 'subscriber'];
 

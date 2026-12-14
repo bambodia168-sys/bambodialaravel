@@ -1,0 +1,26 @@
+name: MCP Phase 7G.3 source review operator
+on:
+  push:
+    branches:
+      - ops/mcp-phase7g3-auth-review-20261212
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: tokenizer
+          coverage: none
+      - name: Python syntax and synthetic redaction
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile support/operator/phase7g3-auth-source-review.py
+          python3 -I support/operator/phase7g3-auth-source-review.py --self-test

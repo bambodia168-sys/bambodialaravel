@@ -1,0 +1,76 @@
+name: MCP Phase 7F real browser security
+on:
+  push:
+    branches:
+      - feature/mcp-phase7f-social-security-20261212
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8097
+      DB_CONNECTION: sqlite
+      DB_URL: ''
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      SESSION_SECURE_COOKIE: 'false'
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MCP_SOCIAL_BROWSER_CI: '1'
+      SOCIAL_MEDIA_MANAGER_ENABLED: 'true'
+      SOCIAL_MEDIA_OAUTH_ENABLED: 'false'
+      SOCIAL_MEDIA_LIVE_PUBLISHING_ENABLED: 'true'
+      SOCIAL_MEDIA_SCHEDULED_PUBLISHING_ENABLED: 'true'
+      MCP_SOCIAL_DRAFT_ENABLED: 'false'
+      MCP_SOCIAL_PREVIEW_ENABLED: 'true'
+      MCP_SOCIAL_APPROVAL_ENABLED: 'true'
+      MCP_SOCIAL_SCHEDULE_ENABLED: 'false'
+      MCP_SOCIAL_CHANGE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare disposable browser fixture
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$MCP_SOCIAL_BROWSER_CI" = 1
+          test "$APP_URL" = http://127.0.0.1:8097
+          export DB_DATABASE="$RUNNER_TEMP/phase7f-browser.sqlite"
+          echo "DB_DATABASE=$DB_DATABASE" >> "$GITHUB_ENV"
+          touch "$DB_DATABASE"
+          composer install --prefer-dist --no-interaction --no-progress
+          npm install --ignore-scripts
+          npm run build
+          npm install --no-save --ignore-scripts playwright
+          npx playwright install chromium
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force --no-interaction
+          php tests/browser/mcp-phase7f-seed.php
+          touch storage/app/installed.lock
+      - name: Real browser CSRF, authorization and no-store acceptance
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          php artisan serve --host=127.0.0.1 --port=8097 > "$RUNNER_TEMP/phase7f-browser-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 25); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8097/login; then break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:8097/login
+          node tests/browser/mcp-phase7f-security.mjs

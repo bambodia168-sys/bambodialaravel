@@ -12,11 +12,13 @@
     "require": {
         "bacon/bacon-qr-code": "3.1.1",
         "ext-xmlwriter": "*",
-        "laravel/framework": "^13.17",
-        "laravel/socialite": "5.33.0",
+        "laravel/framework": "13.46.0",
+        "laravel/mcp": "^1.1",
+        "laravel/passport": "^13.10",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.0",
         "php": "^8.3",
+        "laravel/socialite": "5.33.0",
         "spatie/laravel-passkeys": "1.8.2"
     },
     "require-dev": {

@@ -1,0 +1,83 @@
+name: MCP Phase 7E MySQL native publication contention
+on:
+  push:
+    branches:
+      - feature/mcp-phase7e-social-changes-20261212
+    paths:
+      - 'app/Support/Mcp/**'
+      - 'tests/Integration/McpSocialMediaMySqlChangeConcurrencyTest.php'
+      - 'tests/Support/mcp-social-change-worker.php'
+      - 'tests/Feature/McpSocialMediaPhase7ETest.php'
+      - '.github/workflows/mcp-phase7e-mysql.yml'
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture_root_password
+          MYSQL_DATABASE: bambodia_phase7_ci
+          MYSQL_USER: phase7_ci
+          MYSQL_PASSWORD: fixture_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: bambodia_phase7_ci
+      DB_USERNAME: phase7_ci
+      DB_PASSWORD: fixture_ci_password
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MCP_SOCIAL_MYSQL_CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_mysql, pdo_sqlite, fileinfo, xml, curl, zip, gd
+          coverage: none
+      - name: Configure trigger creation in disposable CI MySQL only
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$APP_ENV" = testing
+          test "$MCP_SOCIAL_MYSQL_CI" = 1
+          test "$DB_HOST" = 127.0.0.1
+          test "$DB_DATABASE" = bambodia_phase7_ci
+          test -n "$FIXTURE_CONTAINER"
+          test "$(docker inspect --format '{{.Config.Image}}' "$FIXTURE_CONTAINER")" = mysql:8.0
+          docker exec -e MYSQL_PWD=fixture_root_password "$FIXTURE_CONTAINER" mysql -uroot -Nse 'SET GLOBAL log_bin_trust_function_creators = 1'
+          test "$(docker exec -e MYSQL_PWD=fixture_root_password "$FIXTURE_CONTAINER" mysql -uroot -Nse 'SELECT @@global.log_bin_trust_function_creators')" = 1
+      - name: Prepare isolated database and dependencies
+        run: |
+          set -Eeuo pipefail
+          test "$DB_DATABASE" = bambodia_phase7_ci
+          test "$APP_ENV" = testing
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force
+      - name: Actual MySQL concurrency and rollback
+        run: |
+          set -Eeuo pipefail
+          git rev-parse HEAD
+          php artisan test tests/Integration/McpSocialMediaMySqlChangeConcurrencyTest.php
+          php artisan test tests/Feature/McpSocialMediaPhase7ETest.php

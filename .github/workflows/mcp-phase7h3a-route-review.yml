@@ -1,0 +1,20 @@
+name: MCP Phase 7H.3A focused route review
+on:
+  push:
+    branches: [ops/mcp-phase7h3a-read-activation-20261212]
+    paths: ['support/operator/phase7h3a-route-review.py','support/operator/tests/phase7h3a-route-review-test.py','.github/workflows/mcp-phase7h3a-route-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: |
+          python3 -m py_compile support/operator/phase7h3a-route-review.py
+          python3 -I support/operator/tests/phase7h3a-route-review-test.py

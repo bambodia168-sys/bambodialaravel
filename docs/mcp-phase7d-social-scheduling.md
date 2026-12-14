@@ -1,0 +1,9 @@
+# Phase 7D — Individual and bulk scheduling foundation
+
+Accepted Phase 7C: 05d1ef80d05e1de47406f120fe07e31c01d410d7, workflow 48918749684: 12 tests / 128 assertions. 80 Phase 7A/B assertions retained; 48 Phase 7C assertions. No previous assertions removed.
+
+The new service is unregistered. Independent schedule flag defaults false. It accepts one draft or 2–30 distinct drafts, uses actor-scoped durable idempotency receipts, locks actor and approval, checks expiry and operation/digest, revalidates all locked drafts and attachment bytes, consumes approval and invokes native PublicationBatch::confirm within one outer transaction. Native confirmation audit events and publication records participate in the same transaction. No provider calls or immediate publication route. A different key cannot reuse an approval; identical operation replays original receipt. A changed request with same key rejects. No plaintext approval references in DB.
+
+Dashboard approval form is a minimal server-rendered review/confirmation page under existing dashboard route group plus web auth, super-admin role, publish capability, CSRF and throttle. Preview and approval flags default off. No password via MCP. Responses no-store, no-referrer, no third-party content; approval failures rendered without flashing input. Preview provides approval URL and copyable items. Route and view remain candidate-only. Before activation, verify effective middleware, redaction/no request body logging, browser review accessibility, media links and no caching in actual deployment.
+
+Tests use synthetic DB and fake HTTP/storage. MySQL real contention and injected failure after first native confirmation, lock ordering, dashboard browser/CSRF and replay integration are outstanding production acceptance gates. No production deployment, migration, activation, merge, registry modification or real posts. Native worker unchanged.

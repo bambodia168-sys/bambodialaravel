@@ -1,0 +1,23 @@
+name: MCP Phase 7H.3C controlled preview approval activation
+on:
+  push:
+    branches: [ops/mcp-phase7h3c-preview-activation-20261213]
+    paths: ['support/operator/phase7h3c-activate.py','support/operator/phase7h3c-preview-probe.php','support/operator/tests/phase7h3c-activate-test.py','.github/workflows/mcp-phase7h3c-activate.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: |
+          set -Eeuo pipefail
+          php -l support/operator/phase7h3c-preview-probe.php
+          python3 -m py_compile support/operator/phase7h3c-activate.py
+          python3 -I support/operator/tests/phase7h3c-activate-test.py

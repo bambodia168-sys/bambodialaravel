@@ -1,0 +1,57 @@
+name: MCP Phase 7H.4 restored runtime composition
+on:
+  push:
+    branches: [ops/mcp-phase7h4-reconciliation-20261213]
+    paths:
+      - 'composer.lock'
+      - 'composer.json'
+      - '.github/workflows/mcp-phase7h4-composition.yml'
+      - 'tests/Feature/McpPhase7H4CompositionTest.php'
+permissions:
+  contents: read
+jobs:
+  composition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_URL: https://bambodia.com
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, xml, curl, zip, gd, openssl
+          coverage: none
+      - name: Locked dependency and runtime composition
+        run: |
+          set -Eeuo pipefail
+          verify_exact_blob() {
+            local file="$1" expected="$2" tree actual
+            tree="$(git rev-parse "HEAD:$file")"
+            actual="$(git hash-object --no-filters "$file")"
+            printf 'DEPENDENCY_PIN=%s EXPECTED=%s TREE=%s CHECKOUT=%s\n' "$file" "$expected" "$tree" "$actual"
+            test "$tree" = "$expected"
+            if [[ "$actual" != "$expected" ]]; then
+              # Recover exact accepted bytes from the pinned Git object, not a
+              # new dependency resolution or a relaxed fingerprint check.
+              git cat-file blob "$tree" > "$file"
+              echo "EXACT_TREE_BYTES_RESTORED=$file"
+            fi
+            test "$(git hash-object --no-filters "$file")" = "$expected"
+            echo "EXACT_DEPENDENCY_PIN_PASS=$file"
+          }
+          verify_exact_blob composer.lock 0737013512004982086e1a1bb6c42514c347430c
+          verify_exact_blob composer.json 3196a90bc09cb9fcb6789805dcdacbdacf1fe784
+          composer validate --no-check-publish
+          cp .env.example .env
+          composer install --prefer-dist --no-interaction --no-progress
+          php artisan key:generate
+          php artisan test tests/Feature/McpPhase7H4CompositionTest.php
