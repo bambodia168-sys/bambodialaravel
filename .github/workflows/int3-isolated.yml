@@ -1,14 +1,13 @@
 name: INT.3 exact unified candidate isolated compatibility
+# INT.3 blocked at locked audit; no automatic run. A fresh authorization
+# and a verified candidate/build artifact are required before future work.
 on:
-  push:
-    branches: [integration/int3-isolated-20261216]
-    paths:
-      - '.github/workflows/int3-isolated.yml'
-      - 'support/int3/UnifiedCandidateIntegrationTest.php'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   isolated:
+    if: ${{ false }} # HOLD: audit failure; do not rerun this historical harness
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -91,7 +90,10 @@ jobs:
           composer --no-cache --no-plugins check-platform-reqs --lock || platform=$?
           composer --no-cache --no-plugins audit --locked || audit=$?
           printf 'LOCK_VALIDATION_EXIT=%s PLATFORM_CHECK_EXIT=%s LOCK_AUDIT_EXIT=%s\n' "$validation" "$platform" "$audit"
-          test "$validation" = 0 && test "$platform" = 0 && test "$audit" = 0
+          if [[ "$validation" != 0 || "$platform" != 0 || "$audit" != 0 ]]; then
+            echo 'BLOCKED: locked validation, platform or security audit failed'
+            exit 1
+          fi
           printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
       - name: Install exact locked dependencies without scripts or plugins
         working-directory: candidate
@@ -100,6 +102,13 @@ jobs:
           composer --no-cache --no-plugins install --no-scripts --prefer-dist --no-interaction --no-progress
           printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
           composer --no-cache --no-plugins check-platform-reqs
+      - name: Verify prerequisite frontend build
+        working-directory: candidate
+        run: |
+          set -Eeuo pipefail
+          # No npm dependency resolution; require an independently verified
+          # accepted build artifact before running HTTP rendering tests.
+          test -s public/build/manifest.json || { echo 'BLOCKED: pinned Vite build artifact required'; exit 1; }
       - name: Offline isolated combination checks
         working-directory: candidate
         run: |
