@@ -1,0 +1,130 @@
+name: INT.3 exact unified candidate isolated compatibility
+on:
+  push:
+    branches: [integration/int3-isolated-20261216]
+    paths:
+      - '.github/workflows/int3-isolated.yml'
+      - 'support/int3/UnifiedCandidateIntegrationTest.php'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_ENV: testing
+      APP_URL: http://localhost
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      BROADCAST_CONNECTION: 'null'
+      COMPOSER_NO_INTERACTION: '1'
+      COMPOSER_NO_AUDIT: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: c8ca79294f353f6e849f13b71e973f342bf4cd09
+          fetch-depth: 2
+          persist-credentials: false
+          path: candidate
+      - name: Verify exact candidate tree and checkout
+        working-directory: candidate
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = c8ca79294f353f6e849f13b71e973f342bf4cd09
+          test "$(git rev-parse 'HEAD^{tree}')" = 43bb4294a40a9363699da6baebf4211cf7c0bcb5
+          test "$(git rev-parse HEAD^)" = 4777f3f17f76ec4b0ee620482454f0061737805c
+          python3 - <<'PY'
+          import csv,hashlib,io,pathlib,stat,subprocess
+          entries = []
+          for line in subprocess.check_output(['git','ls-tree','-r','-z','HEAD']).split(b'\0'):
+              if not line:
+                  continue
+              meta,path = line.split(b'\t',1)
+              mode,kind,sha = meta.decode().split()
+              path = path.decode()
+              assert kind == 'blob' and mode in ('100644','100755'), path
+              file = pathlib.Path(path)
+              assert file.is_file() and not file.is_symlink(), path
+              raw = file.read_bytes()
+              actual = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              assert actual == sha, 'Checkout byte mismatch: '+path
+              assert bool(file.stat().st_mode & stat.S_IXUSR) == (mode=='100755'), path
+              entries.append((path,mode,kind,sha))
+          assert len(entries)==1794
+          buf=io.StringIO(newline='')
+          w=csv.writer(buf,delimiter='\t',lineterminator='\n')
+          w.writerow(['path','mode','type','git_sha1'])
+          w.writerows(sorted(entries))
+          assert hashlib.sha256(buf.getvalue().encode()).hexdigest()=='364d11fc837a97fe58813b162c192ae4329de1bd2e082045f13b93d63c4cc2db'
+          print('EXACT_CHECKOUT_AND_TREE=1794/1794_PASS')
+          assert not pathlib.Path('public/404.html').exists()
+          PY
+          printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
+          test ! -e .env
+          test ! -d vendor
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: ctype, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, phar, session, simplexml, sodium, tokenizer, xml, xmlwriter, pdo_sqlite, pdo_mysql, curl, zip, gd, intl
+          tools: composer
+          coverage: none
+      - name: Strict locked validation, platform and security audit
+        working-directory: candidate
+        run: |
+          set -Eeuo pipefail
+          php -v
+          composer --version
+          php -r 'exit(version_compare(PHP_VERSION,"8.4.1",">=")?0:1);'
+          # Capture all three gate results, then stop on any nonzero status.
+          validation=0; platform=0; audit=0
+          composer --no-cache --no-plugins validate --strict --no-check-publish || validation=$?
+          composer --no-cache --no-plugins check-platform-reqs --lock || platform=$?
+          composer --no-cache --no-plugins audit --locked || audit=$?
+          printf 'LOCK_VALIDATION_EXIT=%s PLATFORM_CHECK_EXIT=%s LOCK_AUDIT_EXIT=%s\n' "$validation" "$platform" "$audit"
+          test "$validation" = 0 && test "$platform" = 0 && test "$audit" = 0
+          printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
+      - name: Install exact locked dependencies without scripts or plugins
+        working-directory: candidate
+        run: |
+          set -Eeuo pipefail
+          composer --no-cache --no-plugins install --no-scripts --prefer-dist --no-interaction --no-progress
+          printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
+          composer --no-cache --no-plugins check-platform-reqs
+      - name: Offline isolated combination checks
+        working-directory: candidate
+        run: |
+          set -Eeuo pipefail
+          # The only new test is an ephemeral copy from the CI harness.
+          cp ../harness/support/int3/UnifiedCandidateIntegrationTest.php tests/Feature/UnifiedCandidateIntegrationTest.php
+          # Namespace isolation plus fakes; no production environment, DB,
+          # credentials, SMTP, workers, scheduler or provider traffic.
+          key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+          runner="$(id -un)"
+          php_bin="$(command -v php)"
+          sudo unshare --net -- runuser -u "$runner" -- env -i PATH="$PATH" HOME="$HOME" \
+            APP_ENV=testing APP_URL=http://localhost APP_KEY="$key" APP_DEBUG=false \
+            DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= CACHE_STORE=array \
+            SESSION_DRIVER=array MAIL_MAILER=array QUEUE_CONNECTION=sync BROADCAST_CONNECTION=null \
+            BCRYPT_ROUNDS=4 TEST_PHP="$php_bin" bash -Eeuo pipefail -c '
+              test ! -e .env && test "$(ip route | wc -l)" = 0
+              echo APPLICATION_NETWORK_ISOLATION=PASS
+              "$TEST_PHP" artisan package:discover --ansi
+              # Lint only selected changed application/migration/translation PHP files.
+              git diff --name-only -z HEAD^ HEAD -- app routes database/migrations config lang bootstrap | while IFS= read -r -d "" f; do
+                if [[ "$f" == *.php ]]; then "$TEST_PHP" -l "$f" >/dev/null; fi
+              done
+              "$TEST_PHP" -l tests/Feature/UnifiedCandidateIntegrationTest.php
+              "$TEST_PHP" vendor/bin/phpunit tests/Feature/UnifiedCandidateIntegrationTest.php --do-not-cache-result
+            '
+          printf '%s\n' '5081ed6aba17dda75193f165af9f5d5b45a6ba4e2d00e22501d2143cf016e95e  composer.json' '90d57e46f43eaa396cee28a14afde652796db6cac6e22c1b7044082a199b5139  composer.lock' | sha256sum --strict -c -
+          git diff --exit-code -- composer.json composer.lock
