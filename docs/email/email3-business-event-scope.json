@@ -1,0 +1,262 @@
+{
+  "accepted_parent": "848cfb04517e8b1fa6b41db0a4e8c7f33c0195e9",
+  "status": "preparation_only",
+  "existing_transition_candidates": [
+    {
+      "key": "commerce.order.created",
+      "label": "Order placed / awaiting payment",
+      "group": "Orders",
+      "recipient": "buyer",
+      "source": "CommerceOrderController::place/cancel",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Use once per order; no paid claim. Keep unpaid reminder separate; free checkout uses completion flow.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.order.cancelled",
+      "label": "Order cancelled",
+      "group": "Orders",
+      "recipient": "buyer",
+      "source": "CommerceOrderController::place/cancel",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Only actual awaiting-payment cancellation; no refund claim.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.payment.pending",
+      "label": "Payment proof received / pending review",
+      "group": "Payments",
+      "recipient": "buyer",
+      "source": "CommercePaymentController::submit/reconcile/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Manual_review transition only, not gateway polling.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.payment.review_requested",
+      "label": "Payment proof ready for review",
+      "group": "Payments",
+      "recipient": "authorized finance reviewer",
+      "source": "CommercePaymentController::submit/reconcile/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "No attachment or bank data in email.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.payment.expired",
+      "label": "Payment attempt expired",
+      "group": "Payments",
+      "recipient": "buyer",
+      "source": "CommercePaymentController::submit/reconcile/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Attempt expiry is not order cancellation or payment failure.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.activated",
+      "label": "License activated",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Never include raw license key.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.suspended",
+      "label": "License suspended",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.status.changed",
+      "notes": "Route one status event to one dedicated template; preserve legacy customization fallback.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.resumed",
+      "label": "License resumed",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.status.changed",
+      "notes": "Actual suspended-to-active transition.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.revoked",
+      "label": "License revoked",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.status.changed",
+      "notes": "Permanent revocation.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.upgraded",
+      "label": "License upgraded",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.status.changed",
+      "notes": "Tier upgrade, not support renewal.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.key.rotated",
+      "label": "License key rotated",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.status.changed",
+      "notes": "No key in email.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.domain.changed",
+      "label": "License domain changed",
+      "group": "Licenses",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseLifecycle::activate/changeDomain/status/upgrade/rotate; Dashboard/IssuedLicenseController",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Actual permitted change; no invented approval request.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.support.submitted",
+      "label": "Support renewal request received",
+      "group": "Renewals",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseSupport::request/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": null,
+      "notes": "Existing license.support.requested remains reviewer notification.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.support.approved",
+      "label": "Support renewal approved",
+      "group": "Renewals",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseSupport::request/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.support.reviewed",
+      "notes": "Approval extends support, not license expiry.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.support.rejected",
+      "label": "Support renewal rejected",
+      "group": "Renewals",
+      "recipient": "license owner",
+      "source": "Support/ProductLicenseSupport::request/review",
+      "status": "existing_transition_missing_email",
+      "legacy_key": "license.support.reviewed",
+      "notes": "Never claim refund.",
+      "activation": "not connected; do not enable in audit"
+    }
+  ],
+  "deferred": [
+    {
+      "key": "commerce.payment.failed",
+      "label": "Payment failed",
+      "group": "Payments",
+      "recipient": "buyer",
+      "source": "CommercePaymentController / gateway adapters; terminal failure transition not verified",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Do not infer failure from exception, timeout, checkout_open or expiry; require verified terminal gateway failure.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.refund.requested",
+      "label": "Refund requested",
+      "group": "Payments",
+      "recipient": "authorized finance reviewer",
+      "source": "CommercePaymentController / gateway adapters; terminal failure transition not verified",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Confirm durable refund request workflow before activation.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.refund.decision",
+      "label": "Refund request decision",
+      "group": "Payments",
+      "recipient": "buyer",
+      "source": "CommercePaymentController / gateway adapters; terminal failure transition not verified",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Retain commerce.refund.confirmed for settled refund; distinguish approval from actual money returned.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.invoice.issued",
+      "label": "Invoice issued",
+      "group": "Invoices",
+      "recipient": "buyer",
+      "source": "No invoice model/controller identified in pinned main tree",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Verify actual issuance and invoice ID; receipt is not invoice.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.invoice.voided",
+      "label": "Invoice voided",
+      "group": "Invoices",
+      "recipient": "buyer",
+      "source": "No invoice model/controller identified in pinned main tree",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Verified void only, not deletion.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "commerce.invoice.payment_due",
+      "label": "Invoice payment reminder",
+      "group": "Invoices",
+      "recipient": "buyer",
+      "source": "No invoice model/controller identified in pinned main tree",
+      "status": "needs_workflow_verification",
+      "legacy_key": null,
+      "notes": "Only where invoice is payable, still outstanding, and reminder scheduler exists.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.support.expiring",
+      "label": "Support expiry reminder",
+      "group": "Renewals",
+      "recipient": "license owner",
+      "source": "Support expiry fields; reminder scheduler extension needed",
+      "status": "needs_scheduler",
+      "legacy_key": null,
+      "notes": "Exclude lifetime/revoked licenses; revalidate at send.",
+      "activation": "not connected; do not enable in audit"
+    },
+    {
+      "key": "license.support.expired",
+      "label": "Support expired",
+      "group": "Renewals",
+      "recipient": "license owner",
+      "source": "Support expiry fields; reminder scheduler extension needed",
+      "status": "needs_scheduler",
+      "legacy_key": null,
+      "notes": "License may still be active.",
+      "activation": "not connected; do not enable in audit"
+    }
+  ],
+  "activation_authorized": false
+}

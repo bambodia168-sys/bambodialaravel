@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><mask id="m"><circle cx="6" cy="6" r="3" fill="white"/><rect x="3" y="11" width="6" height="16" fill="white"/><polygon points="12,11 18,11 18,13 21,11 25,11 29,15 29,27 23,27 23,17 21,16 18,18 18,27 12,27" fill="white"/></mask><rect width="32" height="32" fill="#334f77" mask="url(#m)"/></svg>

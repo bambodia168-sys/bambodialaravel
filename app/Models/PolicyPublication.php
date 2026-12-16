@@ -28,12 +28,8 @@ class PolicyPublication extends Model
 
     public static function currentRegistrationTerms(): ?self
     {
-        return self::query()
-            ->with('policy')
-            ->whereHas('policy', fn ($query) => $query->where('status', 'published')
-                ->where('category', 'terms')
-                ->where('slug', 'terms-of-service'))
-            ->latest('id')
-            ->first();
+        return self::query()->with('policy')
+            ->whereHas('policy', fn ($query) => $query->where('status', 'published')->where('category', 'terms')->where('slug', 'terms-of-service'))
+            ->latest('id')->first();
     }
 }

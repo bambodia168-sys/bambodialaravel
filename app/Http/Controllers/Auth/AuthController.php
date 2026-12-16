@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Support\CheckoutCart;
 use App\Support\EmailOutbox;
+use App\Support\AccountSecurityEmails;
 use App\Support\Security\SignIn;
 use App\Models\User;
 use App\Models\UserTwoFactor;
@@ -47,7 +48,25 @@ class AuthController extends Controller
         }
 
         if (UserTwoFactor::query()->whereKey($request->user()->id)->exists()) {
-            return SignIn::challenge($request, $request->user(), $request->boolean('remember'));
+            $pendingId=$request->user()->id;
+            $remember=$request->boolean('remember');
+            $intended = $request->session()->get('url.intended');
+            $checkout = array_filter([
+                CheckoutCart::SESSION => $request->session()->get(CheckoutCart::SESSION),
+                CheckoutCart::INTENT => $request->session()->get(CheckoutCart::INTENT),
+            ], fn ($value) => $value !== null);
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $request->session()->put([
+                'twofactor.pending_id'=>$pendingId,
+                'twofactor.pending_at'=>now()->timestamp,
+                'twofactor.pending_remember'=>$remember,
+            ] + $checkout);
+            if (is_string($intended) && $intended !== '') {
+                $request->session()->put('url.intended', $intended);
+            }
+            return redirect()->route('login.two-factor');
         }
         $request->session()->regenerate();
         AuditEvent::record('auth.login.success', $request->user(), $request);
@@ -156,13 +175,20 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::min(12)],
         ]);
 
-        $status = Password::reset($values, function (User $user, string $password): void {
+        $completedUser = null;
+        $status = Password::reset($values, function (User $user, string $password) use (&$completedUser): void {
             $user->forceFill([
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
             ])->save();
             event(new PasswordReset($user));
+            $completedUser = $user;
         });
+        // The broker has successfully completed and consumed the reset token.
+        // Optional notification failure must not turn a successful reset into a failed response.
+        if ($status === Password::PASSWORD_RESET && $completedUser instanceof User) {
+            AccountSecurityEmails::passwordResetCompleted($completedUser, $request);
+        }
 
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', __($status))

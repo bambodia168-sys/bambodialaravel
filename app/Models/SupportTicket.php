@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SupportTransitionEmails;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +33,12 @@ class SupportTicket extends Model
                 }
             }
             throw new \RuntimeException('Unable to create a support ticket identifier.');
+        });
+        static::updated(function (self $ticket): void {
+            SupportTransitionEmails::invalidateChanged($ticket);
+        });
+        static::deleted(function (self $ticket): void {
+            SupportTransitionEmails::invalidate($ticket, SupportTransitionEmails::EVENTS);
         });
     }
 

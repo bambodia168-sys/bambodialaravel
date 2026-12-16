@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BuilderAccess;
+use App\Support\UserManagementAccess;
 use App\Models\AuditEvent;
 use App\Models\ContentEntry;
 use App\Models\MediaAsset;
+use App\Support\MarketplaceManagement;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceJob;
 use App\Support\Media\PrivateVideoStreamer;
@@ -22,8 +25,8 @@ class MediaLibraryController extends Controller
 {
     public function index(Request $request): View
     {
-        $studio = $request->routeIs('studio.media.*', 'account.media.*');
-        $accountMedia = $request->routeIs('account.media.*');
+        $studio = $request->routeIs('studio.media.*', 'account.media.*', 'localized.*.studio.media.*', 'localized.*.account.media.*');
+        $accountMedia = $request->routeIs('account.media.*', 'localized.*.account.media.*');
         $routePrefix = $accountMedia ? 'account.media' : ($studio ? 'studio.media' : 'dashboard.media');
         $assets = MediaAsset::query()
             ->with('owner:id,name,public_id')
@@ -34,27 +37,38 @@ class MediaLibraryController extends Controller
         return view('media.index', compact('assets', 'studio', 'accountMedia', 'routePrefix'));
     }
 
+    public function create(Request $request): View
+    {
+        $accountMedia = $request->routeIs('account.media.*', 'localized.*.account.media.*');
+        $studio = $accountMedia || $request->routeIs('studio.media.*', 'localized.*.studio.media.*');
+        $routePrefix = $accountMedia ? 'account.media' : ($studio ? 'studio.media' : 'dashboard.media');
+
+        return view('media.upload', compact('accountMedia', 'studio', 'routePrefix'));
+    }
+
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $fromBuilder = $request->routeIs('builder.media.store');
-        $fromPost = $request->routeIs('dashboard.posts.media.store');
-        $fromAccount = $request->routeIs('account.media.*');
-        $studio = $request->routeIs('studio.media.*') || $fromAccount || $fromBuilder;
+        $fromBuilder = $request->routeIs('builder.media.store', 'localized.*.builder.media.store');
+        $fromPost = $request->routeIs('dashboard.posts.media.store', 'localized.*.dashboard.posts.media.store');
+        $fromAccount = $request->routeIs('account.media.*', 'localized.*.account.media.*');
+        $studio = $request->routeIs('studio.media.*', 'localized.*.studio.media.*') || $fromAccount || $fromBuilder;
         if ($fromPost) {
             abort_unless(in_array($request->user()->role, ['admin', 'super_admin'], true), 403);
-            $request->validate([
-                'rights_confirmed' => ['accepted'],
-                'rights_basis' => ['required', Rule::in(['owned'])],
-            ]);
         }
+        $featured = $fromBuilder && $request->has('featured_type');
+        $ownerId = (int) $request->user()->id;
         if ($fromBuilder) {
-            abort_unless(in_array($request->user()->role, [
-                'freelancer', 'super_admin', 'customer', 'subscriber',
-            ], true), 403);
+            if ($featured) {
+                $ownerId = $this->featuredUploadOwner($request);
+            } else {
+                abort_unless(in_array($request->user()->role, [
+                    'freelancer', 'super_admin', 'customer', 'subscriber',
+                ], true), 403);
+            }
             $returnTo = (string) $request->input('return_to', '/builder');
             abort_unless(preg_match('~^/builder(?:\?type=(?:product|project|service|freelance|job)|\?=[0-9]{9})?$~D', $returnTo) === 1, 422);
         }
-        $data = $this->validateMetadata($request, true);
+        $data = $this->validateMetadata($request, true, $featured);
         $file = $request->file('image');
         $mime = $file->getMimeType();
         $video = in_array($mime, ['video/mp4', 'video/webm'], true);
@@ -87,7 +101,7 @@ class MediaLibraryController extends Controller
             'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
             'image/gif' => 'gif', 'video/mp4' => 'mp4', 'video/webm' => 'webm',
         };
-        $path = 'marketplace/previews/'.$request->user()->id.'/'.bin2hex(random_bytes(24)).'.'.$extension;
+        $path = 'marketplace/previews/'.$ownerId.'/'.bin2hex(random_bytes(24)).'.'.$extension;
         $storageDisk = config('filesystems.media_library_disk', 'local');
         abort_unless(in_array($storageDisk, ['local', 'r2'], true), 500, 'Invalid Media Library disk.');
         if (! Storage::disk($storageDisk)->putFileAs(dirname($path), $file, basename($path))) {
@@ -96,8 +110,9 @@ class MediaLibraryController extends Controller
 
         try {
             $asset = MediaAsset::query()->create([
+                ...($featured ? ['rights_basis' => 'unspecified', 'rights_holder' => ''] : []),
                 ...$data,
-                'user_id' => $request->user()->id,
+                'user_id' => $ownerId,
                 'original_name' => mb_substr(basename(str_replace('\\', '/', $file->getClientOriginalName())), 0, 180),
                 'storage_path' => $path,
                 'storage_disk' => $storageDisk,
@@ -105,6 +120,8 @@ class MediaLibraryController extends Controller
                 'bytes' => $file->getSize(),
                 'width' => $video ? 0 : $info[0],
                 'height' => $video ? 0 : $info[1],
+                'rights_basis' => 'unspecified',
+                'rights_holder' => '',
                 'review_status' => 'pending',
             ]);
         } catch (\Throwable $error) {
@@ -114,7 +131,7 @@ class MediaLibraryController extends Controller
 
         AuditEvent::record('media.uploaded', $request->user(), $request);
 
-        if (($fromBuilder || $fromPost) && $request->expectsJson()) {
+        if ($request->expectsJson()) {
             return response()->json([
                 'id' => $asset->id,
                 'public_id' => $asset->public_id,
@@ -191,6 +208,25 @@ class MediaLibraryController extends Controller
         return back()->with('status', 'Media review recorded.');
     }
 
+    private function ownsAttachedRecord(Request $request, MediaAsset $asset): bool
+    {
+        $actor = $request->user();
+        $type = $request->query('listing_type');
+        $reference = $request->query('listing');
+        if (! $actor || $actor->account_status !== 'active'
+            || ! in_array($type, [...MarketplaceListing::TYPES, 'job'], true)
+            || ! is_string($reference) || ! preg_match('/^[0-9]{9}$/D', $reference)) {
+            return false;
+        }
+
+        $record = $type === 'job'
+            ? MarketplaceJob::query()->where('client_id', $actor->id)
+            : MarketplaceListing::query()->where('user_id', $actor->id)->where('type', $type)->where('status', '!=', 'deleted');
+        $listing = $record->where('public_id', $reference)->first();
+
+        return $listing && in_array((int) $asset->id, array_map('intval', MarketplaceManagement::mediaIds($listing)), true);
+    }
+
     public function preview(Request $request, string $publicId): Response
     {
         abort_unless(preg_match('/^\d{9}$/D', $publicId) === 1, 404);
@@ -222,7 +258,7 @@ class MediaLibraryController extends Controller
                 ->where('status', 'published')->exists()
         );
 
-        abort_unless($owner || $admin || $public, 404);
+        abort_unless($owner || $admin || $public || $this->ownsAttachedRecord($request, $asset), 404);
 
         return self::servePreview($request, $asset);
     }
@@ -272,26 +308,60 @@ class MediaLibraryController extends Controller
 
     private function authorizeAsset(Request $request, MediaAsset $asset): void
     {
-        if ($request->routeIs('studio.media.*', 'account.media.*')) {
+        if ($request->routeIs('studio.media.*', 'account.media.*', 'localized.*.studio.media.*', 'localized.*.account.media.*')) {
             abort_unless((int) $asset->user_id === (int) $request->user()->id, 404);
             return;
         }
         abort_unless(in_array($request->user()->role, ['super_admin', 'admin'], true), 403);
     }
 
-    private function validateMetadata(Request $request, bool $withFile = false): array
+    private function featuredUploadOwner(Request $request): int
+    {
+        $data = $request->validate([
+            'featured_type' => ['required', Rule::in(BuilderAccess::TYPES)],
+            'featured_listing' => ['nullable', 'string', 'regex:/^[0-9]{9}$/D'],
+            'featured_managed' => ['sometimes', 'boolean'],
+        ]);
+        $actor = $request->user();
+        abort_unless($actor->account_status === 'active', 403);
+        $reference = $data['featured_listing'] ?? null;
+        if ($request->boolean('featured_managed')) {
+            abort_unless(UserManagementAccess::allows($actor, 'marketplace_review'), 403);
+            abort_if($reference === null, 422);
+            $record = MarketplaceManagement::record($data['featured_type'], $reference);
+            abort_unless(MarketplaceManagement::mayEdit($record), 409);
+
+            return MarketplaceManagement::ownerId($record);
+        }
+
+        BuilderAccess::assertEditable($actor, $data['featured_type'], $reference);
+
+        return (int) $actor->id;
+    }
+
+    private function validateMetadata(Request $request, bool $withFile = false, bool $featured = false): array
     {
         $rules = [
             'alt_text' => ['required', 'string', 'min:4', 'max:180'],
-            'rights_basis' => ['required', Rule::in(['owned', 'licensed'])],
-            'rights_holder' => ['required', 'string', 'min:2', 'max:180'],
-            'rights_note' => ['nullable', 'string', 'max:3000', 'required_if:rights_basis,licensed'],
         ];
+        $library = $request->routeIs('dashboard.media.*', 'studio.media.*', 'account.media.*', 'localized.*.studio.media.*', 'localized.*.account.media.*', 'localized.*.dashboard.media.*');
+        if ($library) {
+            $rules = [
+                'alt_text' => ['nullable', 'string', 'max:180'],
+            ];
+        }
         if ($withFile) {
             $rules['image'] = ['required', 'file', 'mimes:jpg,jpeg,png,webp,gif,mp4,webm',
                 'mimetypes:image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm', 'max:20480'];
         }
 
-        return $request->validate($rules);
+        $data = $request->validate($rules);
+        if ($library) {
+            // Empty metadata records no ownership assertion and needs no schema change.
+            $data['alt_text'] = $data['alt_text'] ?? ($withFile
+                ? mb_substr(pathinfo($request->file('image')->getClientOriginalName(), PATHINFO_FILENAME), 0, 180)
+                : '');
+        }
+        return $data;
     }
 }

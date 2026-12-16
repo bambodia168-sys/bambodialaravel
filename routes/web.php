@@ -39,6 +39,7 @@ use App\Http\Controllers\Dashboard\SiteSettingsController;
 use App\Http\Controllers\Dashboard\VideoPlayerSettingsController;
 use App\Http\Controllers\Dashboard\SmtpSettingsController;
 use App\Http\Controllers\Dashboard\EmailTemplateController;
+use App\Http\Controllers\Dashboard\EmailLayoutController;
 use App\Http\Controllers\Dashboard\EmailCampaignController;
 use App\Http\Controllers\MarketingPreferenceController;
 use App\Http\Controllers\Dashboard\SiteBrandingController;
@@ -464,6 +465,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/contracts/{contract}/disputes', [ContractCommunicationController::class,'dispute'])
         ->name('contracts.disputes.store')->middleware('throttle:2,1');
     Route::get('/my-jobs', [JobBoardController::class, 'mine'])->name('jobs.mine');
+    Route::patch('/my-jobs/{job}/status', [JobBoardController::class, 'changeStatus'])
+        ->middleware('throttle:15,1')->name('jobs.status');
     Route::post('/my-jobs', [JobBoardController::class, 'store'])->name('jobs.store')->middleware('throttle:5,1');
     Route::patch('/my-jobs/{job}/close', [JobBoardController::class, 'close'])->name('jobs.close');
     Route::get('/my-jobs/{job}/proposals', [JobBoardController::class, 'proposals'])->name('jobs.proposals');
@@ -480,6 +483,7 @@ Route::middleware('auth')->group(function (): void {
         ->name('account.licenses.support.request')->middleware('throttle:3,1');
     // Every signed-in member can manage only their own Media Library.
     Route::get('/account/media-library', [MediaLibraryController::class, 'index'])->name('account.media.index');
+    Route::get('/account/media-library/upload', [MediaLibraryController::class, 'create'])->name('account.media.create');
     Route::post('/account/media-library', [MediaLibraryController::class, 'store'])
         ->name('account.media.store')->middleware('throttle:10,1');
     Route::patch('/account/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('account.media.update');
@@ -592,6 +596,7 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/products', [CreatorProductController::class, 'store'])->name('studio.products.store')->middleware('throttle:10,1');
         Route::patch('/products/{product}', [CreatorProductController::class, 'update'])->name('studio.products.update')->middleware('throttle:10,1');
         Route::get('/media-library', [MediaLibraryController::class, 'index'])->name('studio.media.index');
+        Route::get('/media-library/upload', [MediaLibraryController::class, 'create'])->name('studio.media.create');
         Route::post('/media-library', [MediaLibraryController::class, 'store'])->name('studio.media.store')->middleware('throttle:10,1');
         Route::patch('/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('studio.media.update');
         Route::delete('/media-library/{asset}', [MediaLibraryController::class, 'destroy'])->name('studio.media.destroy');
@@ -734,6 +739,12 @@ Route::middleware('auth')->group(function (): void {
             Route::prefix('system-configuration')->middleware('role:super_admin')->group(function (): void {
                 Route::prefix('email-templates')->name('dashboard.email-templates.')->group(function (): void {
                     Route::get('/', [EmailTemplateController::class, 'index'])->name('index');
+                    Route::prefix('layout/{section}')->where(['section' => 'header|footer'])->name('layout.')->group(function (): void {
+                        Route::get('/', [EmailLayoutController::class, 'edit'])->name('edit');
+                        Route::post('/', [EmailLayoutController::class, 'save'])->middleware('throttle:15,1,email-layout-save:')->name('save');
+                        Route::match(['get', 'post'], '/preview', [EmailLayoutController::class, 'preview'])->middleware('throttle:30,1,email-layout-preview:')->name('preview');
+                        Route::delete('/', [EmailLayoutController::class, 'reset'])->middleware('throttle:8,1,email-layout-reset:')->name('reset');
+                    });
                     Route::post('/delivery/{delivery}/retry', [EmailTemplateController::class, 'retry'])->whereNumber('delivery')
                         ->middleware('throttle:8,1,email-delivery-retry:')->name('retry');
                     Route::get('/{event}/edit', [EmailTemplateController::class, 'edit'])->name('edit');
@@ -808,6 +819,8 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/license-manager', [LicenseManagerController::class, 'index'])->name('dashboard.licenses.index');
             Route::post('/license-manager', [LicenseManagerController::class, 'store'])->name('dashboard.licenses.store');
             Route::patch('/license-manager/{license}', [LicenseManagerController::class, 'update'])->name('dashboard.licenses.update');
+            Route::delete('/license-manager/{license}', [LicenseManagerController::class, 'destroy'])
+                ->name('dashboard.licenses.destroy')->middleware('throttle:10,1');
             Route::post('/license-manager/issue', [IssuedLicenseController::class,'issue'])
                 ->name('dashboard.licenses.issue')->middleware('throttle:5,1');
             Route::patch('/license-manager/issued/{license}/status', [IssuedLicenseController::class,'status'])
@@ -830,6 +843,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/player-settings', [VideoPlayerSettingsController::class, 'show'])->name('dashboard.player-settings');
             Route::patch('/player-settings', [VideoPlayerSettingsController::class, 'update'])
                 ->name('dashboard.player-settings.update')->middleware('throttle:20,1');
+            Route::get('/media-library/upload', [MediaLibraryController::class, 'create'])->name('dashboard.media.create');
             Route::post('/media-library', [MediaLibraryController::class, 'store'])->name('dashboard.media.store')->middleware('throttle:10,1');
             Route::patch('/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('dashboard.media.update');
             Route::delete('/media-library/{asset}', [MediaLibraryController::class, 'destroy'])->name('dashboard.media.destroy');

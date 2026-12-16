@@ -1,0 +1,793 @@
+{
+  "status": "EXACT_SOURCE_STAGED_COMPATIBILITY_PENDING",
+  "priorCandidate": "0a700364f2cbf653c48f0420d095ca01d400486c",
+  "availabilityReport": "/var/tmp/bambodia-email7b1-source-review-ugqnbdn4/source-review.json",
+  "availabilityReportSha256": "3f41bc909088a9a6b7dc7d17aa0c606f86c8cc34667409f28a931e78374963c8",
+  "sourceCaptureRecord": "9846bce8f2432e3faac2a1364668376c9430d7c8",
+  "counts": {
+    "paths": 110,
+    "unique": 102,
+    "available": 74,
+    "missing": 36,
+    "alreadyStaged": 2,
+    "newStaged": 72,
+    "priorRuntimeDecisions": 72,
+    "sourceDecisionsAfterStage": 144
+  },
+  "exact": [
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Account/ProductLicenseController.php",
+      "sha": "bc647ae972b1ff9a9ac4631cee3ae89ce98b716a",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Creator/ProductLicensesController.php",
+      "sha": "92ae9446d271cfed753f327a6c1f6eaef884c3ba",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Dashboard/LicenseManagerController.php",
+      "sha": "3a4f684b8e78e486da3740cf587de59013bd5bc3",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Dashboard/MarketplaceActionController.php",
+      "sha": "59020f318b86946c9a4170f57048eaefdfbb1fff",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Dashboard/UserOwnershipTransferController.php",
+      "sha": "ff0c4cbcd5294eb76de70d16ec2c307d4cc0dfb0",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/DeveloperController.php",
+      "sha": "86dca1ffb9f47326fb4fbf8de4f2fb5650153646",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/LicenseController.php",
+      "sha": "49e1f6cea5415ec2f4808598a8e14436617dab7d",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Middleware/SetLocale.php",
+      "sha": "c3a3b1d13a758e32312714cf8b7205604f06d3f9",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Models/ApiToken.php",
+      "sha": "2c45417fe96af994673bf09528fa4ed270c7dc62",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Models/LicenseDefinition.php",
+      "sha": "0e7a84446bc4d0264dadf6937fac8388af4e704a",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Models/SiteBrandAsset.php",
+      "sha": "c9ae4379cda016dd2d777a73c9434e702c62f354",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/BuilderFeaturedMedia.php",
+      "sha": "4e8ce35017fba9dbf2a1f9a99b8ec3b99aa42ca3",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/BuilderGallery.php",
+      "sha": "4ba73e52a385184a94115b5fd85f1123c99ea9ee",
+      "kind": "overlay",
+      "decision": "previously staged and reviewed"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/BuilderSubmissionTerms.php",
+      "sha": "9ba9fcce769d84215c2fdf70e1f1726d524fcf11",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/ProductReadiness.php",
+      "sha": "af1c2af424bd397927068118104f06cabd2679d2",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/SupportKnowledge.php",
+      "sha": "4c2c75c134fe41aaaec1577c779e666b4e1f5250",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "config/auth.php",
+      "sha": "d0c87999e4401f618631874edfaabb1989b32696",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "public/css/native-invoices.css",
+      "sha": "570a170475b0b7c4dd75705e327499e0df352e79",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/css/app.css",
+      "sha": "5a6547a907fdb46f7cb722293807c0294b617b77",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/components/license-definition-readonly.blade.php",
+      "sha": "470f1c1471f1076c44accf49ae8de6505cdbbce5",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/licenses.blade.php",
+      "sha": "cb4bf5614b2bd6b4c39cb789ba8b09a4b40dbf4b",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/partials/marketplace-actions.blade.php",
+      "sha": "ec064c99a89f4766e52ede8a3002bed8ec1d5b23",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/partials/marketplace-manager.blade.php",
+      "sha": "0a3b6ceed24d66968f9bdf22f6f2780137e2875c",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/post-builder.blade.php",
+      "sha": "8c9b3a5785fe084f87ccde4ec23192e5d072065c",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/user-transfer.blade.php",
+      "sha": "bb0243d2e151001e7c0cdb030eb9cfd48dc92ca1",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/invoices/index.blade.php",
+      "sha": "275096c75a9c38fc43669427e69a33b42c7dff14",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/invoices/show.blade.php",
+      "sha": "98fe06f3ab2b736d5bd50bf46b892ee2abae0054",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/layouts/partials/site-seo-head.blade.php",
+      "sha": "e66ab0383e3467147cf9df20d3fdca115bd63f86",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/licenses/show.blade.php",
+      "sha": "36e79ca98e311e2847eb5177b2abd5af0155f559",
+      "kind": "overlay",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Console/Commands/AddSpecialtyLicenseDrafts.php",
+      "sha": "936d36d85d56a453d9631173761e56191fc9f1af",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Api/BambodiaOAuthRegisterController.php",
+      "sha": "290f3d66998315235c9c6350e3b878d458344331",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Developer/McpConnectionCenterController.php",
+      "sha": "5b6bd7a594bcf91a86bfe1aac86894f5c7516634",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Controllers/Developer/OAuthConnectionController.php",
+      "sha": "77c4ff4393ad4a6e0efbfc0e90a32515aa545465",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Middleware/AuthenticateMcpToken.php",
+      "sha": "a1121c7c33e04a854dee24f12673d773b6caaaba",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Middleware/EnsureMcpOAuthConsentAdmin.php",
+      "sha": "641e625f4a12765a3e8da54916235ccb7b337835",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Http/Middleware/RequireMcpOAuthResource.php",
+      "sha": "ae8922d4a1a82a5dabf11df4877d5aab8fb8093d",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/BuilderSupplementalTerms.php",
+      "sha": "d0579f6eaf65e979112c404916d465f3dde80666",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/LicenseTerms.php",
+      "sha": "697426e9cddef32f43fd72159798aeb9f1b1e294",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/MarketplaceLifecycle.php",
+      "sha": "7b7d5d06aef92ddc3262e00d6eadd3c75967c562",
+      "kind": "extra",
+      "decision": "previously staged and reviewed"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/AdministrationTools.php",
+      "sha": "00fdd8e8410b04121ea4d712f3c5637f3f9c63cf",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/BambodiaPassportAccessToken.php",
+      "sha": "efe76294baf83b71cd477943bec261d617703306",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/BambodiaTools.php",
+      "sha": "0fd9df1e07d735b86c47e3434ea57e622e6d8d48",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/DraftMediaTools.php",
+      "sha": "307b773a568ff3bdf3cb73630728a943d9180573",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/McpAccessGrant.php",
+      "sha": "f2aad9c181ad83557a07931f1a2c720a7f7c588a",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "app/Support/Mcp/McpResource.php",
+      "sha": "cc44dc7a22f2eb0e780f4c568bc01578c7dbf479",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "config/mcp.php",
+      "sha": "215d9b15714e0a6b687191bdab44af54ace10450",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_00001_create_oauth_auth_codes_table.php",
+      "sha": "c700b50e84bc153885a6381dce7984f54b6e4aa2",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_00002_create_oauth_access_tokens_table.php",
+      "sha": "3e50f7f76d546c47abb780385eee36caa90dfe69",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_00003_create_oauth_refresh_tokens_table.php",
+      "sha": "afb3c55c9bd7d9bacf5fa35400cb67db5aa28a4f",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_00004_create_oauth_clients_table.php",
+      "sha": "9794dc860f7c99fb96772ac3d5a2573fe580d74e",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_00005_create_oauth_device_codes_table.php",
+      "sha": "ea078319ce0e1a7c098fd0e3768b58354be0801a",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_11_999999_add_bambodia_mcp_scopes_to_oauth_clients.php",
+      "sha": "5db953b9feb651c0bc573dc0829c68bcc3ee7bc9",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "database/migrations/2026_11_15_130000_add_formatted_license_terms.php",
+      "sha": "3ac7938c6ad5018f0c359842d5407ce81ff98827",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/builder/partials/supplemental-terms.blade.php",
+      "sha": "f69dbddc736c83653fcccbfb76c338673d64915a",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/components/license-terms-editor.blade.php",
+      "sha": "6619dd21ef27eb26090a94c637e6022566dc1f65",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/components/marketplace-owner-lifecycle.blade.php",
+      "sha": "f996a0f150258d7646cc3fa841cee7d806278ed2",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/partials/license-definitions.blade.php",
+      "sha": "d42488c9afc5199675308ee031fd289942414900",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/partials/license-issued.blade.php",
+      "sha": "0c8faa9960c4995b341e56d2159624ff74c39cd9",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/dashboard/partials/license-renewals.blade.php",
+      "sha": "a9a8b926c8df8a8742d1811e64602cfb88dc84c1",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/developer/mcp-connection.blade.php",
+      "sha": "b9f4f22c7bc19c2363ab55735c536ffa3c3b8f98",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/developer/oauth-connections.blade.php",
+      "sha": "a133fcc2ef8d02ea5f0e99a25424fefb4c85df98",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/401.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/402.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/403.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/404.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/419.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/429.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/4xx.blade.php",
+      "sha": "2764dc252d77881aebb4795a83e1ece708b81a85",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/500.blade.php",
+      "sha": "0c3a8ef0c7841d9a26e26360c018e5542b190806",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/503.blade.php",
+      "sha": "0c3a8ef0c7841d9a26e26360c018e5542b190806",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/5xx.blade.php",
+      "sha": "0c3a8ef0c7841d9a26e26360c018e5542b190806",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/client.blade.php",
+      "sha": "95612c79f87f9ab9e0cfff1abf47f138f07caf1b",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/server.blade.php",
+      "sha": "0d8c7753944ae7b1e566e3e151052d40f28bb3e6",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    },
+    {
+      "status": "GITHUB_EXACT",
+      "path": "resources/views/errors/status-mark.blade.php",
+      "sha": "d333f98244e3a3c4d582bfab55edd1e3892b6339",
+      "kind": "extra",
+      "decision": "exact live blob verified by operator; staged for combined compatibility review"
+    }
+  ],
+  "missing": [
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/BuilderController.php",
+      "sha": "41e7bbb4948374275dcf0ff9dec19c6071436bcf",
+      "reviewFile": "002.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/CommerceOrderController.php",
+      "sha": "37df5866fb9f7184c020719072b98fe699229f0c",
+      "reviewFile": "003.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/CreatorProfileController.php",
+      "sha": "c3fe52567c082a5748c5a380328208417307ef45",
+      "reviewFile": "004.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/ListingController.php",
+      "sha": "2f54467631d34894fd7c12a7f7aa1d4103c2e72c",
+      "reviewFile": "005.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Creator/ProductController.php",
+      "sha": "d8246af9a81a4f0e4b8a1065a22bacba02cdb537",
+      "reviewFile": "006.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Dashboard/SiteBrandingController.php",
+      "sha": "5d1051ec05840560f5ed5ac73f9cafdd7aa0b915",
+      "reviewFile": "010.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/HomeController.php",
+      "sha": "0572e8a02fdb32b8efe7565a2341f1e244d1fd93",
+      "reviewFile": "013.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/Marketplace/ListingController.php",
+      "sha": "aeaab59488c8ccb0fce41910af54a158c6a6c0cd",
+      "reviewFile": "015.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/MediaLibraryController.php",
+      "sha": "607f2a8d07b92ff402cc46521690498612cc0f68",
+      "reviewFile": "016.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Http/Controllers/SiteManifestController.php",
+      "sha": "01154071f12d91d84493b7984ecad6983529eea1",
+      "reviewFile": "017.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Models/PolicyPublication.php",
+      "sha": "6ccdd8f2f4ba23c665d25a6bdaff27782f482ad6",
+      "reviewFile": "021.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Models/User.php",
+      "sha": "d55b2eb8f64abfa242fe612ed772e723201682ca",
+      "reviewFile": "023.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Providers/AppServiceProvider.php",
+      "sha": "40120b21988c7d554a4d65231cd26a62707e3046",
+      "reviewFile": "024.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Support/MarketplaceManagement.php",
+      "sha": "9a47b2a50eab5ca43008c1f5b6d49f4ce059082d",
+      "reviewFile": "028.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "app/Support/PreviewContentReview.php",
+      "sha": "ccb907313edb23ace6d84a191a43e48b2882837c",
+      "reviewFile": "029.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "bootstrap/app.php",
+      "sha": "07e661cb5b51c2522c59fe3fbcfe8054ccbfc0de",
+      "reviewFile": "032.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "composer.json",
+      "sha": "3196a90bc09cb9fcb6789805dcdacbdacf1fe784",
+      "reviewFile": "033.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/account/listings.blade.php",
+      "sha": "9e496dc081720e831ac23535917a6267db327dce",
+      "reviewFile": "037.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/account/products.blade.php",
+      "sha": "3684a6be2b7037c57c44ce9cab38c4c28a6d7cba",
+      "reviewFile": "038.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/auth/partials/register-form.blade.php",
+      "sha": "47a84bf682d798564699bcd05c14ff5991bf9036",
+      "reviewFile": "039.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/builder/index.blade.php",
+      "sha": "62be2c8d03ad80ba096585b00d976245619029e9",
+      "reviewFile": "040.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/creators/index.blade.php",
+      "sha": "22a2c2c1138c08f34469c3e1612b2488ea7bb0e3",
+      "reviewFile": "042.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/creators/show.blade.php",
+      "sha": "d5db8a1e6b4715a39b4562c0377ee99c48305ef3",
+      "reviewFile": "043.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/dashboard/site-identity.blade.php",
+      "sha": "b5548be1a96991971ce5a1d4676ac07a6ff831cd",
+      "reviewFile": "048.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/home.blade.php",
+      "sha": "e85aa7b35acfd67bbe5f9bd41c455e8a9706ebc1",
+      "reviewFile": "050.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/jobs/mine.blade.php",
+      "sha": "21032a788c002f646d8056d674ce5289eaab41dc",
+      "reviewFile": "053.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/layouts/main.blade.php",
+      "sha": "e2a7c693c1c2892680a15823660d5e424b909adf",
+      "reviewFile": "054.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/layouts/partials/site-brand-head.blade.php",
+      "sha": "843529da5bd3762fe7de50c71f0c88ef84f25d12",
+      "reviewFile": "055.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/layouts/workspace.blade.php",
+      "sha": "e369935cfd94b752d376cdbf99e041697f8d8b2f",
+      "reviewFile": "057.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/marketplace/detail.blade.php",
+      "sha": "215afeb821a62a90d204be754df565adc9909399",
+      "reviewFile": "059.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/media/index.blade.php",
+      "sha": "b531edc6fb179db1eb2082f7b309eac481d3846e",
+      "reviewFile": "060.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "routes/console.php",
+      "sha": "2a4a7abb9c50fb0c9110d68a30f208e9a2c47cd7",
+      "reviewFile": "061.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "routes/web.php",
+      "sha": "fb8cb1ec8dc79d19fd76206915a69f727f7e0f88",
+      "reviewFile": "062.patch",
+      "kind": "overlay"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/auth/oauth/authorize.blade.php",
+      "sha": "6fbb1cd7ee2f04a2a5889a69c1bb97f701ef3c05",
+      "reviewFile": "087.source.txt",
+      "kind": "extra"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/components/freelancer-card.blade.php",
+      "sha": "cbe2619da64a8951693c0397a6baf51fd6877910",
+      "reviewFile": "089.source.txt",
+      "kind": "extra"
+    },
+    {
+      "status": "LOCAL_REVIEW_REQUIRED",
+      "path": "resources/views/media/upload.blade.php",
+      "sha": "1c2ed6303beea5030323d8d9f96579ead16f2415",
+      "reviewFile": "110.source.txt",
+      "kind": "extra"
+    }
+  ],
+  "absentPathsPending": 11,
+  "workflowPathsPending": 5
+}

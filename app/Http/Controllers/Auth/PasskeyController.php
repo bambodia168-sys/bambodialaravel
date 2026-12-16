@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Support\Security\SignIn;
+use App\Support\AccountSecurityEmails;
 use App\Support\SystemSecurity;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +50,8 @@ final class PasskeyController extends Controller
             abort(422, 'Could not verify this passkey. Start again.');
         }
 
-        AuditEvent::record('auth.passkey.registered', $user, $request);
+        $audit = AuditEvent::record('auth.passkey.registered', $user, $request);
+        AccountSecurityEmails::queueBestEffort($audit, $user);
 
         $request->session()->flash('passkey_status', 'Passkey saved successfully.');
 
@@ -90,7 +92,8 @@ final class PasskeyController extends Controller
     {
         $request->validate(['current_password' => ['required', 'current_password']]);
         $request->user()->passkeys()->findOrFail($passkey)->delete();
-        AuditEvent::record('auth.passkey.removed', $request->user(), $request);
+        $audit = AuditEvent::record('auth.passkey.removed', $request->user(), $request);
+        AccountSecurityEmails::queueBestEffort($audit, $request->user());
 
         return back()->with('status', 'Passkey removed.');
     }

@@ -123,6 +123,131 @@ class ProductLicenseLifecycleTest extends TestCase
         return ProductLicense::query()->firstOrFail();
     }
 
+    public function test_specific_license_emails_follow_actual_transitions_without_duplicate_or_private_payload(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $license = $this->issue();
+        $key = $license->key_ciphertext;
+        $events = \App\Support\LicenseLifecycleEmails::EVENTS;
+        foreach ($events as $event) {
+            $this->assertFalse(\App\Support\EmailOutbox::template($event)['enabled']);
+            \App\Models\EmailTemplate::query()->create(['event' => $event, 'enabled' => true]);
+        }
+        \App\Models\EmailTemplate::query()->create(['event'=>'license.status.changed', 'enabled'=>true, 'subject'=>'Existing custom status subject']);
+        \App\Models\EmailTemplate::query()->create(['event'=>'license.support.reviewed', 'enabled'=>true, 'subject'=>'Existing custom renewal subject']);
+        $payload = ['license_key'=>$key, 'product_id'=>$this->product->public_id, 'domain'=>'private-fixture.example.com'];
+        $this->postJson('/api/v1/licenses/activate', $payload)->assertOk();
+        $this->postJson('/api/v1/licenses/activate', $payload)->assertOk();
+        $this->assertSame(1, \App\Models\EmailDelivery::query()->where('event','license.activated')->count());
+        $this->actingAs($this->stranger)->patch('/account/licenses/'.$license->id.'/domain', [
+            'domain'=>'replacement.example.com','password'=>'StrongSecret1234!',
+        ])->assertNotFound();
+        $this->actingAs($this->customer)->patch('/account/licenses/'.$license->id.'/domain', [
+            'domain'=>'replacement.example.com','password'=>'StrongSecret1234!',
+        ])->assertRedirect();
+        $this->postJson('/api/v1/licenses/activate', array_replace($payload, ['domain'=>'replacement.example.com']))->assertOk();
+
+        $base = '/dashboard/license-manager/issued/'.$license->id;
+        $reason = 'Private compliance fixture reason not for email.';
+        $this->actingAs($this->admin)->patch($base.'/upgrade', ['reason'=>$reason,'confirm_manual_upgrade'=>'1'])->assertRedirect();
+        $this->patch($base.'/status', ['action'=>'suspend','reason'=>$reason,'confirm_change'=>'1'])->assertRedirect();
+        $this->patch($base.'/status', ['action'=>'suspend','reason'=>$reason,'confirm_change'=>'1'])->assertConflict();
+        $this->release->update(['status'=>'disabled']);
+        $this->patch($base.'/status', ['action'=>'activate','reason'=>$reason,'confirm_change'=>'1'])->assertConflict();
+        $this->assertDatabaseMissing('email_deliveries', ['event'=>'license.resumed']);
+        $this->release->update(['status'=>'approved']);
+        $this->patch($base.'/status', ['action'=>'activate','reason'=>$reason,'confirm_change'=>'1'])->assertRedirect();
+        $this->post($base.'/rotate', ['reason'=>$reason,'confirm_rotate'=>'1'])->assertRedirect();
+        $this->post($base.'/rotate', ['reason'=>$reason,'confirm_rotate'=>'1'])->assertRedirect();
+
+        $renewUrl = '/account/licenses/'.$license->id.'/support-renewals';
+        $this->actingAs($this->stranger)->post($renewUrl,['term'=>'twelve_months'])->assertNotFound();
+        $this->actingAs($this->customer)->post($renewUrl,['term'=>'twelve_months'])->assertRedirect();
+        $this->post($renewUrl,['term'=>'five_years'])->assertConflict();
+        $renewal=ProductLicenseSupportRequest::query()->sole();
+        $review='/dashboard/license-manager/support-renewals/'.$renewal->id.'/review';
+        $fields=['decision'=>'approve','reason'=>$reason,'confirm_manual'=>'1'];
+        $this->actingAs($this->staff)->post($review,$fields)->assertForbidden();
+        $this->actingAs($this->admin)->post($review,$fields)->assertRedirect();
+        $this->post($review,$fields)->assertConflict();
+        $this->actingAs($this->customer)->post($renewUrl,['term'=>'five_years'])->assertRedirect();
+        $next=ProductLicenseSupportRequest::query()->where('status','pending')->sole();
+        $this->actingAs($this->admin)->post('/dashboard/license-manager/support-renewals/'.$next->id.'/review',
+            array_replace($fields,['decision'=>'reject']))->assertRedirect();
+        $this->assertNull($license->fresh()->expires_at);
+        $this->patch($base.'/status',['action'=>'revoke','reason'=>$reason,'confirm_change'=>'1'])->assertRedirect();
+        $this->patch($base.'/status',['action'=>'activate','reason'=>$reason,'confirm_change'=>'1'])->assertConflict();
+
+        $counts=['license.activated'=>2,'license.key.rotated'=>2,'license.support.submitted'=>2];
+        foreach ($events as $event) {
+            $rows=\App\Models\EmailDelivery::query()->where('event',$event)->get();
+            $this->assertCount($counts[$event] ?? 1, $rows, $event);
+            foreach ($rows as $row) {
+                $this->assertSame($this->customer->id,$row->user_id);
+                $this->assertSame(route('account.licenses.index', absolute:false),$row->context['target_path']);
+                $json=json_encode($row->context, JSON_THROW_ON_ERROR);
+                foreach ([$key,$license->fresh()->key_ciphertext,$license->key_prefix,$reason,
+                    'private-fixture.example.com','replacement.example.com',$this->release->storage_path] as $private) {
+                    $this->assertStringNotContainsString($private,$json);
+                }
+                $mail=\App\Support\EmailOutbox::message(\App\Support\EmailOutbox::template($event),$this->customer,$row->context);
+                $this->assertSame(rtrim(config('app.url'),'/').route('account.licenses.index',absolute:false),$mail->actionUrl);
+            }
+        }
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.status.changed']);
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.support.reviewed']);
+        $this->assertDatabaseHas('account_notifications',['event'=>'license.status.changed','user_id'=>$this->customer->id]);
+        $this->assertDatabaseHas('account_notifications',['event'=>'license.support.reviewed','user_id'=>$this->customer->id]);
+        $this->assertSame('Existing custom status subject',\App\Support\EmailOutbox::template('license.status.changed')['subject']);
+        $this->assertSame('Existing custom renewal subject',\App\Support\EmailOutbox::template('license.support.reviewed')['subject']);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
+    public function test_license_email_legacy_fallback_and_transaction_rollback_preserve_existing_preferences(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $license=$this->issue();
+        $base='/dashboard/license-manager/issued/'.$license->id;
+        $reason='Fixture compliance decision with private explanation.';
+        \App\Models\EmailTemplate::query()->create(['event'=>'license.status.changed','enabled'=>true,'subject'=>'Custom legacy status']);
+        \App\Models\EmailTemplate::query()->create(['event'=>'license.support.reviewed','enabled'=>true,'subject'=>'Custom legacy renewal']);
+        $this->actingAs($this->admin)->patch($base.'/status',['action'=>'suspend','reason'=>$reason,'confirm_change'=>'1'])->assertRedirect();
+        $legacy=\App\Models\EmailDelivery::query()->where('event','license.status.changed')->sole();
+        $this->assertSame('Custom legacy status',\App\Support\EmailOutbox::template($legacy->event)['subject']);
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.suspended']);
+        \App\Models\EmailTemplate::query()->whereKey('license.status.changed')->update(['enabled'=>false]);
+        $this->patch($base.'/status',['action'=>'activate','reason'=>$reason,'confirm_change'=>'1'])->assertRedirect();
+        $this->assertSame(1,\App\Models\EmailDelivery::query()->where('event','license.status.changed')->count());
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.resumed']);
+        $this->actingAs($this->customer)->post('/account/licenses/'.$license->id.'/support-renewals',['term'=>'twelve_months'])->assertRedirect();
+        $renewal=ProductLicenseSupportRequest::query()->sole();
+        $this->actingAs($this->admin)->post('/dashboard/license-manager/support-renewals/'.$renewal->id.'/review',[
+            'decision'=>'approve','reason'=>$reason,'confirm_manual'=>'1',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('email_deliveries',['event'=>'license.support.reviewed','user_id'=>$this->customer->id]);
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.support.approved']);
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.support.submitted']);
+        \App\Models\EmailTemplate::query()->create(['event'=>'license.key.rotated','enabled'=>true]);
+        $key=$license->fresh()->key_ciphertext;
+        $eventCount=\App\Models\ProductLicenseEvent::query()->count();
+        $notificationCount=\App\Models\AccountNotification::query()->count();
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($license,$reason): void {
+                \App\Support\ProductLicenseLifecycle::rotate($license,$this->admin,$reason,legacyNotification:true);
+                $this->assertDatabaseHas('email_deliveries',['event'=>'license.key.rotated']);
+                throw new \RuntimeException('rollback fixture');
+            });
+            $this->fail('Expected rollback');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('rollback fixture',$e->getMessage());
+        }
+        $this->assertSame($key,$license->fresh()->key_ciphertext);
+        $this->assertSame($eventCount,\App\Models\ProductLicenseEvent::query()->count());
+        $this->assertSame($notificationCount,\App\Models\AccountNotification::query()->count());
+        $this->assertDatabaseMissing('email_deliveries',['event'=>'license.key.rotated']);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
     public function test_only_super_admin_can_issue_and_only_with_real_approved_product_and_entitlement(): void
     {
         $request=[

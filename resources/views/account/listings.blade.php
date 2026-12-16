@@ -38,7 +38,7 @@
               <td>{{ $listing->created_at->format('d M Y') }}</td>
               <td>
                 <x-row-action-menu :id="'account-listing-'.$listing->id" :label="$listing->title">
-                  <a href="{{ $listing->builderUrl() }}"><x-icon name="file-text" size="16"/> Details</a>
+                  <a href="{{ $listing->builderUrl() }}"><x-icon name="{{ in_array($listing->status, ['draft', 'rejected'], true) ? 'pencil' : 'file-text' }}" size="16"/> {{ in_array($listing->status, ['draft', 'rejected'], true) ? 'Edit in Builder Studio' : 'Details' }}</a>
                   @if($publicListingIds->has($listing->id))
                     <a href="{{ $listing->publicUrl() }}"><x-icon name="eye" size="16"/> Views</a>
                   @endif

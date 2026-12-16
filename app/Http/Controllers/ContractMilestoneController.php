@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountNotification;
+use App\Support\CollaborationEmails;
 use App\Models\AuditEvent;
 use App\Models\ContractMilestone;
 use App\Models\MilestoneReview;
@@ -86,7 +87,7 @@ class ContractMilestoneController extends Controller
             }
             abort_if(MilestoneReview::query()->where('milestone_submission_id',$submission->id)->exists(),
                 409,'This delivery already has a review.');
-            MilestoneReview::query()->create([
+            $review = MilestoneReview::query()->create([
                 'milestone_submission_id'=>$submission->id,
                 'reviewed_by'=>$request->user()->id,
                 'decision'=>$data['decision'],
@@ -101,7 +102,7 @@ class ContractMilestoneController extends Controller
                 'Milestone review recorded',
                 'The client '.($data['decision']==='accepted'?'accepted':'requested revisions for').
                     ' milestone '.$locked->sequence.'.',
-                '/contracts/'.$contract->public_id);
+                '/contracts/'.$contract->public_id, CollaborationEmails::select('contract.milestone.'.$data['decision']), ['source_id'=>(int)$review->id]);
             AuditEvent::record('contract.milestone.'.$data['decision'],$request->user(),$request);
         });
 

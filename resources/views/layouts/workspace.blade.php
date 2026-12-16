@@ -9,8 +9,8 @@
   <script>document.documentElement.dataset.theme = localStorage.getItem('bambodia-theme') || @json(\App\Models\SiteSetting::setting('site.default_theme'));</script>
   @vite(['resources/css/app.css','resources/js/app.js'])
   @include('layouts.partials.site-typography')
-  <link rel="stylesheet" href="{{ asset('css/workspace-notifications.css') }}?v=1">
-  <script defer src="{{ asset('js/workspace-notifications.js') }}?v=1"></script>
+  {{-- MCP page-scoped styles; preserves current workspace layout. --}}
+  @stack('workspace-head')
   <link rel="stylesheet" href="{{ asset('css/header-flag-scroll-top.css') }}?v=1">
   @if(request()->routeIs('dashboard.system-settings', 'dashboard.smtp.*', 'localized.*.dashboard.system-settings', 'localized.*.dashboard.smtp.*'))
     <link rel="stylesheet" href="{{ asset('css/smtp-settings.css') }}?v=1">
@@ -28,6 +28,8 @@
   <link rel="stylesheet" href="{{ asset('css/workspace-glass-sidebar.css') }}?v=4">
   <script defer src="{{ asset('js/workspace-glass-sidebar.js') }}?v=2"></script>
   @stack('head')
+  <link rel="stylesheet" href="{{ asset('css/workspace-notifications.css') }}?v=1">
+  <script defer src="{{ asset('js/workspace-notifications.js') }}?v=1"></script>
 </head>
 @php
   $workspace = trim($__env->yieldContent('workspace', 'account'));
@@ -106,7 +108,6 @@
         ['route'=>'dashboard.licenses.index','label'=>'License Manager','icon'=>'scroll-text'],
         ['route'=>'dashboard.creator-applications','label'=>'Creator Applications','icon'=>'user-round-check'],
         ['route'=>'dashboard.reviews','label'=>'Review Queue','icon'=>'clipboard-check'],
-        ['route'=>'dashboard.preview-visibility.index','label'=>'Preview Visibility','icon'=>'shield-check','roles'=>['super_admin']],
         ['route'=>'dashboard.notifications.index','label'=>'Notification Analytics','icon'=>'bell'],
       ]];
       $groups[] = ['heading'=>'System Configuration','items'=>[

@@ -1,0 +1,188 @@
+{
+  "candidate": "c4e8b29ba7ec862c75e8ee7c3fde7103c63251bd",
+  "productionEvidence": "PR #238 comment 7670278354",
+  "planned": 76,
+  "repositoryConnectedPlanned": 46,
+  "nativeConnectedPlanned": 2,
+  "productionDisconnected": 28,
+  "counts": {
+    "workflow_gap": 3,
+    "conditional_scheduler": 1,
+    "scheduler_candidate": 2,
+    "unsupported_workflow": 18,
+    "existing_event_candidate": 1,
+    "native_only": 1,
+    "security_source_required": 2
+  },
+  "entries": [
+    {
+      "event": "commerce.payment.failed",
+      "classification": "workflow_gap",
+      "evidence": "CommercePayment::LABELS and CommercePaymentController::reconcile/review",
+      "decision": "No persisted terminal failed state; expired/rejected/timeout are different. Require verified provider failure and state transition."
+    },
+    {
+      "event": "commerce.refund.requested",
+      "classification": "workflow_gap",
+      "evidence": "CommerceOrderOperation fields; StripeRefundController::store; CommerceSettlementController",
+      "decision": "Refund fields exist but inspected route verifies an already confirmed Stripe refund; no separate request producer established. Retain commerce.refund.confirmed."
+    },
+    {
+      "event": "commerce.refund.decision",
+      "classification": "workflow_gap",
+      "evidence": "StripeRefundController::store",
+      "decision": "No independent request decision producer established; confirmed settlement/access decision is not approval of a request."
+    },
+    {
+      "event": "commerce.invoice.payment_due",
+      "classification": "conditional_scheduler",
+      "evidence": "Native InvoiceLifecycleService::document and MarketplaceInvoice::due_on at 4e9d09d83b125e9943fc5a0a0d9d693f9f180372",
+      "decision": "Due date and invoice issuance evidence exist, but no dedicated reminder scheduler verified. Reconcile native baseline first; require issued nonvoid invoice, actual unpaid eligible order, verified recipient, feature gates, dedup and send-time revalidation. Do not use generic invoice sender."
+    },
+    {
+      "event": "license.support.expiring",
+      "classification": "scheduler_candidate",
+      "evidence": "ProductLicense::supportStatus; ProductLicenseSupport::review; EmailReminders::queueDue",
+      "decision": "Finite support expiry date exists. Define bounded notice window, expiry snapshot, one delivery per support period, verified active owner; exclude lifetime, revoked/ineligible licenses; no raw keys; revalidate renewal and expiry."
+    },
+    {
+      "event": "license.support.expired",
+      "classification": "scheduler_candidate",
+      "evidence": "ProductLicense::supportStatus; EmailReminders::queueDue",
+      "decision": "Genuine finite period ending; distinct from license revocation. Bounded scan and dedup, prevent stale/catch-up floods and renewed notices."
+    },
+    {
+      "event": "freelancer.application.submitted",
+      "classification": "unsupported_workflow",
+      "evidence": "CreatorApplicationController / ResumeController / existing EMAIL.4A acceptance",
+      "decision": "No distinct freelancer application review workflow verified; creator application is not interchangeable."
+    },
+    {
+      "event": "freelancer.application.approved",
+      "classification": "unsupported_workflow",
+      "evidence": "CreatorApplicationController / ResumeController / existing EMAIL.4A acceptance",
+      "decision": "No distinct freelancer application review workflow verified; creator application is not interchangeable."
+    },
+    {
+      "event": "freelancer.application.rejected",
+      "classification": "unsupported_workflow",
+      "evidence": "CreatorApplicationController / ResumeController / existing EMAIL.4A acceptance",
+      "decision": "No distinct freelancer application review workflow verified; creator application is not interchangeable."
+    },
+    {
+      "event": "freelancer.resume.submitted",
+      "classification": "unsupported_workflow",
+      "evidence": "FreelancerResume::is_visible; ResumeController::update",
+      "decision": "Saving or visibility is not a review submission or decision."
+    },
+    {
+      "event": "freelancer.resume.approved",
+      "classification": "unsupported_workflow",
+      "evidence": "FreelancerResume::is_visible; ResumeController::update",
+      "decision": "Saving or visibility is not a review submission or decision."
+    },
+    {
+      "event": "freelancer.resume.rejected",
+      "classification": "unsupported_workflow",
+      "evidence": "FreelancerResume::is_visible; ResumeController::update",
+      "decision": "Saving or visibility is not a review submission or decision."
+    },
+    {
+      "event": "account.kyc.requested",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.kyc.submitted",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.kyc.review_requested",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.kyc.additional_documents",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.kyc.approved",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.kyc.rejected",
+      "classification": "unsupported_workflow",
+      "evidence": "ManualAccountReview::METHODS and apply",
+      "decision": "Manual identity review explicitly does not store document-review material; no formal document workflow verified."
+    },
+    {
+      "event": "account.role.changed",
+      "classification": "existing_event_candidate",
+      "evidence": "UserManagerController::update, changedRole and user.role.changed; existing management ledger",
+      "decision": "Genuine authorized role mutation; target-bound dedicated ledger ID, verified mailbox and actual role change; role/status cycles, legacy fallback, no secret or unrelated recipient. Inspect other role producers; limit initial scope to authorized admin update."
+    },
+    {
+      "event": "staff.approval.requested",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "staff.approved",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "staff.rejected",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "admin.approval.requested",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "admin.approved",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "admin.rejected",
+      "classification": "unsupported_workflow",
+      "evidence": "UserManagerController::store/update",
+      "decision": "Direct administrative role creation/change is not an application approval process."
+    },
+    {
+      "event": "account.password.reset",
+      "classification": "native_only",
+      "evidence": "AuthController::sendResetLink / Password broker",
+      "decision": "Native tokenized delivery is authoritative. Keep generic template disconnected; no generic reset URL or duplicate sender."
+    },
+    {
+      "event": "account.security.suspicious_login",
+      "classification": "security_source_required",
+      "evidence": "Security/SecurityAlertMonitor::scan",
+      "decision": "Aggregate rule counts and operator alerts are not account-specific risk evidence."
+    },
+    {
+      "event": "account.security.failed_login",
+      "classification": "security_source_required",
+      "evidence": "AuthController::authenticate; Security/SecurityAlertMonitor::scan",
+      "decision": "Failed login audit actor is null; no safe per-account attribution verified. Require new explicit risk design, anti-enumeration, rate limiting and mailbox eligibility."
+    }
+  ],
+  "runtimeChanges": false
+}

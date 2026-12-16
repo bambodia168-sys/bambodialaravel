@@ -189,9 +189,9 @@ final class ProductLicenseLifecycle
         // installed script must call /api/v1/licenses/activate using its key.
     }
 
-    public static function status(ProductLicense $license, string $action, User $actor, string $reason): void
+    public static function status(ProductLicense $license, string $action, User $actor, string $reason, bool $legacyNotification = false): void
     {
-        DB::transaction(function () use ($license,$action,$actor,$reason): void {
+        DB::transaction(function () use ($license,$action,$actor,$reason,$legacyNotification): void {
             $locked = ProductLicense::query()->lockForUpdate()->findOrFail($license->id);
             abort_if($locked->status === 'revoked',409,'Revocation is permanent.');
             if ($action === 'suspend') {
@@ -210,13 +210,13 @@ final class ProductLicenseLifecycle
                 ProductLicenseActivation::query()->where('product_license_id',$locked->id)
                     ->where('status','active')->update(['status'=>'deactivated','deactivated_at'=>now()]);
             } else abort(422);
-            self::event($locked,$action,$actor->id,null,null,$reason);
+            self::event($locked,$action,$actor->id,null,null,$reason,$legacyNotification);
         });
     }
 
-    public static function upgrade(ProductLicense $license, User $administrator, string $reason): void
+    public static function upgrade(ProductLicense $license, User $administrator, string $reason, bool $legacyNotification = false): void
     {
-        DB::transaction(function () use ($license,$administrator,$reason): void {
+        DB::transaction(function () use ($license,$administrator,$reason,$legacyNotification): void {
             $locked = ProductLicense::query()->lockForUpdate()->findOrFail($license->id);
             abort_unless($locked->status === 'active' && $locked->tier === 'regular',409);
             $locked->load(['entitlement','definition','product','version']);
@@ -227,13 +227,13 @@ final class ProductLicenseLifecycle
             abort_unless($extended && $extended->status === 'active'
                 && $extended->allowsTier('extended'),409);
             $locked->update(['tier'=>'extended','license_definition_id'=>$extended->id]);
-            self::event($locked,'upgraded',$administrator->id,null,null,$reason);
+            self::event($locked,'upgraded',$administrator->id,null,null,$reason,$legacyNotification);
         });
     }
 
-    public static function rotate(ProductLicense $license, User $actor, string $reason): void
+    public static function rotate(ProductLicense $license, User $actor, string $reason, bool $legacyNotification = false): void
     {
-        DB::transaction(function () use ($license,$actor,$reason): void {
+        DB::transaction(function () use ($license,$actor,$reason,$legacyNotification): void {
             $locked = ProductLicense::query()->lockForUpdate()->findOrFail($license->id);
             abort_if($locked->status === 'revoked',409);
             $secret = 'BAM-'.strtoupper(bin2hex(random_bytes(24)));
@@ -242,17 +242,18 @@ final class ProductLicenseLifecycle
                 'key_prefix'=>substr($secret,0,12),
                 'key_ciphertext'=>$secret,
             ]);
-            self::event($locked,'key.rotated',$actor->id,null,null,$reason);
+            self::event($locked,'key.rotated',$actor->id,null,null,$reason,$legacyNotification);
         });
     }
 
     private static function event(ProductLicense $license, string $action, ?int $actorId,
-        ?string $previous, ?string $domain, ?string $reason = null): void
+        ?string $previous, ?string $domain, ?string $reason = null, bool $legacyNotification = false): void
     {
-        ProductLicenseEvent::query()->create([
+        $record = ProductLicenseEvent::query()->create([
             'product_license_id'=>$license->id,'actor_id'=>$actorId,'action'=>$action,
             'previous_domain'=>$previous,'domain'=>$domain,'reason'=>$reason,
             'created_at'=>now(),
         ]);
+        LicenseLifecycleEmails::recorded($license, $record, $legacyNotification);
     }
 }
