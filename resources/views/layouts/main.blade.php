@@ -35,6 +35,12 @@
   <link rel="stylesheet" href="{{ asset('css/system-configuration.css') }}">
 @endif
 </head>
+@php
+  // Read each navigation-only feature state once per render. Actual controller
+  // access checks continue to consult the live backend flag independently.
+  $marketplaceSearchEnabled=\App\Models\FeatureFlag::isEnabled('marketplace_search');
+  $registrationEnabled=\App\Models\FeatureFlag::isEnabled('registration');
+@endphp
 <body class="site-body" @if($contentControls) data-public-content-controls="{{ implode(' ', $contentControls) }}" @endif>
 @if($contentControls)<script defer src="{{ asset('js/public-content-controls.js') }}"></script>@endif
 <x-flash-feedback :validation-errors="$errors->all()" />
@@ -46,7 +52,7 @@
         <img class="brand-logo-dark" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" decoding="async">
       </span>
     </a>
-    @if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))
+    @if($marketplaceSearchEnabled)
     @php
       $categoryGroups = \App\Models\MarketplaceCategory::query()
         ->where('is_active', true)
@@ -88,14 +94,14 @@
       </div>
     </details>
     @endif
-    @if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))
+    @if($marketplaceSearchEnabled)
     <form class="nav-search" action="{{ url('/search') }}" method="get">
       <x-icon name="search" size="19"/>
       <input type="search" name="q" value="{{ request('q') }}" aria-label="Search marketplace" placeholder="{{ __('ui.search_placeholder') }}">
       <button type="submit">{{ __('ui.search') }}</button>
     </form>
     @endif
-    @if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))
+    @if($marketplaceSearchEnabled)
     <details class="dropdown nav-mobile-search" data-public-mobile-search>
       <summary class="nav-mobile-search-trigger" aria-label="Open marketplace search" title="Search marketplace">
         <x-icon name="search" size="21"/>
@@ -153,7 +159,7 @@
         <summary class="profile-trigger" aria-label="Account menu"><x-profile-avatar/></summary>
         <div class="dropdown-panel profile-panel">
           <a href="{{ route('login') }}"><x-icon name="log-in" size="16"/> {{ __('ui.sign_in') }}</a>
-          @if(\App\Models\FeatureFlag::isEnabled('registration'))<a href="{{ route('register') }}"><x-icon name="user-plus" size="16"/> {{ __('ui.join') }}</a>@endif
+          @if($registrationEnabled)<a href="{{ route('register') }}"><x-icon name="user-plus" size="16"/> {{ __('ui.join') }}</a>@endif
           <div class="profile-theme-row">
             <button type="button" class="profile-theme-toggle" data-theme-toggle>
               <span class="theme-icon-moon"><x-icon name="moon" size="17"/></span>
@@ -204,9 +210,9 @@
       <a href="{{ route('creators.index') }}">Browse Creators</a>
       @if(Route::has('contact'))<a href="{{ route('contact') }}">Contact</a>@endif
     </div>
-    <div><h3>{{ __('ui.marketplace') }}</h3>@if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
-    <div><h3>{{ __('ui.for_users') }}</h3>@auth<a href="{{ url('/account?='.auth()->user()->public_id) }}">Client Account</a>@else @if(\App\Models\FeatureFlag::isEnabled('registration'))<a href="{{ route('register') }}">Client Account</a>@endif @endauth
-      @if(auth()->check() && auth()->user()->isCreator())<a href="{{ url('/studio?='.auth()->user()->public_id) }}">Creator Account</a>@else @if(\App\Models\FeatureFlag::isEnabled('registration'))<a href="{{ route('register') }}">Creator Account</a>@endif @endif
+    <div><h3>{{ __('ui.marketplace') }}</h3>@if($marketplaceSearchEnabled)<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
+    <div><h3>{{ __('ui.for_users') }}</h3>@auth<a href="{{ url('/account?='.auth()->user()->public_id) }}">Client Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Client Account</a>@endif @endauth
+      @if(auth()->check() && auth()->user()->isCreator())<a href="{{ url('/studio?='.auth()->user()->public_id) }}">Creator Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Creator Account</a>@endif @endif
       @if(Route::has('support'))<a href="{{ route('support') }}">Support Center</a>@endif
       @if(\App\Models\SiteSetting::setting('site.support_email')!=='')
         <a href="mailto:{{ \App\Models\SiteSetting::setting('site.support_email') }}">{{ __('ui.footer_email_support') }}</a>
