@@ -31,7 +31,7 @@ class FeatureManagerTest extends TestCase
         $this->actingAs($admin)->get('/dashboard/feature-manager')->assertOk();
         $registration = FeatureFlag::query()->where('key', 'registration')->firstOrFail();
 
-        $this->patch('/dashboard/feature-manager/'.$registration->id, ['enabled' => '0'])
+        $this->patch('/dashboard/feature-manager/'.$registration->id, ['enabled'=>'0','expected_enabled'=>'1','expected_revision'=>0,'reason'=>'Controlled route test','confirm'=>1])
             ->assertRedirect();
 
         $this->post('/logout')->assertRedirect();
