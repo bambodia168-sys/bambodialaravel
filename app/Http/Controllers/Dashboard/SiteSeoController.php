@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\SetLocale;
 use App\Models\AuditEvent;
 use App\Models\SiteSeoPage;
+use App\Support\SeoIndexing;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,7 +16,7 @@ final class SiteSeoController extends Controller
     private function validated(Request $request, ?SiteSeoPage $page = null): array
     {
         $data = $request->validate([
-            'path' => ['required', 'string', 'max:180', 'regex:~^/(?:[a-zA-Z0-9_-]+/?)*$~'],
+            'path' => ['required', 'string', 'max:180', 'regex:~^/[^\s]*$~D'],
             'locale' => ['required', Rule::in(SetLocale::SUPPORTED)],
             'title' => ['required', 'string', 'min:4', 'max:180'],
             'description' => ['required', 'string', 'min:12', 'max:320'],
@@ -26,11 +27,7 @@ final class SiteSeoController extends Controller
             'is_active' => ['required', 'boolean'],
         ]);
         $path = rtrim($data['path'], '/') ?: '/';
-        $first = explode('/', ltrim($path, '/'))[0] ?? '';
-        abort_if(in_array($first, [
-            'dashboard','account','studio','developer','api','login','register',
-            'forgot-password','reset-password','logout','storage','build','installer',
-        ], true) || in_array($first, SetLocale::SUPPORTED, true), 422, 'SEO overrides must target public, unprefixed routes.');
+        abort_unless(SeoIndexing::validOverrideKey($path), 422, 'SEO overrides must target canonical public, unprefixed routes.');
 
         $duplicate = SiteSeoPage::query()->where('path', $path)->where('locale', $data['locale'])
             ->when($page, fn ($q) => $q->where('id', '!=', $page->id))->exists();
@@ -39,8 +36,17 @@ final class SiteSeoController extends Controller
         if ($data['canonical_url'] ?? false) {
             $canonicalHost = parse_url($data['canonical_url'], PHP_URL_HOST);
             $siteHost = parse_url(config('app.url'), PHP_URL_HOST);
-            abort_unless(strcasecmp((string) $canonicalHost, (string) $siteHost) === 0, 422,
-                'Canonical URLs must use this website host.');
+            abort_unless(strcasecmp((string) $canonicalHost, (string) $siteHost) === 0
+                && parse_url($data['canonical_url'], PHP_URL_USER) === null
+                && parse_url($data['canonical_url'], PHP_URL_PASS) === null
+                && parse_url($data['canonical_url'], PHP_URL_FRAGMENT) === null
+                && parse_url($data['canonical_url'], PHP_URL_PORT) === parse_url(config('app.url'), PHP_URL_PORT), 422,
+                'Canonical URLs must use this website host without credentials or fragments.');
+            $canonicalRequest = Request::create($data['canonical_url']);
+            $canonicalKey = SiteSeoPage::publicPath($canonicalRequest);
+            $query = parse_url($data['canonical_url'], PHP_URL_QUERY);
+            abort_unless(SeoIndexing::validOverrideKey($canonicalKey.($query !== null ? '?'.$query : '')), 422,
+                'Canonical URLs must target a public route.');
         }
         $data['path'] = $path;
         $data['keywords'] = $data['keywords'] ?? null;

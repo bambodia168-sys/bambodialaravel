@@ -61,9 +61,24 @@ class SiteSettingsController extends Controller
             ]);
         }
         if ($group === 'seo') {
+            $tab = $request->query('tab', 'general');
+            abort_unless(is_string($tab) && array_key_exists($tab, \App\Support\SeoManager::TABS), 404);
+            $search = $request->query('q');
+            $search = is_string($search) ? mb_substr(trim($search),0,100) : '';
+            $language = $request->query('language');
+            $language = is_string($language) && array_key_exists($language, SiteLanguage::CATALOG) ? $language : '';
+            $pages = SiteSeoPage::query()->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('path','like','%'.$search.'%')->orWhere('title','like','%'.$search.'%')))
+                ->when($language !== '', fn ($q) => $q->where('locale',$language))
+                ->orderByDesc('updated_at')->paginate(10)->withQueryString();
+            $entries = in_array($tab, ['sitemap','audit','redirects','console'],true) ? \App\Support\SeoCatalog::entries() : [];
+            $console = app(\App\Support\SearchConsole::class);
             return view('dashboard.site-seo', [
-                'definitions'=>$definitions,'saved'=>$saved,'group'=>$group,
-                'pages'=>SiteSeoPage::query()->orderByDesc('updated_at')->paginate(10)->withQueryString(),
+                'definitions'=>$definitions,'saved'=>$saved,'group'=>$group,'tab'=>$tab,'pages'=>$pages,'search'=>$search,'language'=>$language,
+                'entries'=>$entries,'issues'=>$tab === 'audit' ? \App\Support\SeoManager::audit($entries) : [],
+                'redirects'=>$tab === 'redirects' ? \App\Support\SeoRedirects::rules() : [],
+                'console'=>$tab === 'console' ? $console->report() : [],'consoleProperty'=>$console->property(),
+                'languages'=>SiteLanguage::activeCodes(), 'identity'=>SiteIdentity::metadata(app()->getLocale()),
+                'sharingImage'=>SiteIdentity::sharingImage(app()->getLocale()),
             ]);
         }
         return view('dashboard.site-settings',compact('definitions','saved','group'));

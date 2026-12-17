@@ -42,6 +42,7 @@ use App\Http\Controllers\Dashboard\EmailCampaignController;
 use App\Http\Controllers\MarketingPreferenceController;
 use App\Http\Controllers\Dashboard\SiteBrandingController;
 use App\Http\Controllers\Dashboard\SiteSeoController;
+use App\Http\Controllers\Dashboard\SeoManagerController;
 use App\Http\Controllers\Dashboard\SiteSocialController;
 use App\Http\Controllers\Dashboard\SiteLanguageController;
 use App\Http\Controllers\Dashboard\SiteTypographyController;
@@ -746,6 +747,9 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/seo-settings/pages', [SiteSeoController::class, 'store'])->name('dashboard.seo.pages.store')->middleware('throttle:10,1');
             Route::patch('/seo-settings/pages/{page}', [SiteSeoController::class, 'update'])->name('dashboard.seo.pages.update')->middleware('throttle:20,1');
             Route::delete('/seo-settings/pages/{page}', [SiteSeoController::class, 'destroy'])->name('dashboard.seo.pages.destroy')->middleware('throttle:10,1');
+            Route::post('/seo-settings/redirects', [SeoManagerController::class, 'saveRedirect'])->name('dashboard.seo.redirects.store')->middleware('throttle:10,1');
+            Route::delete('/seo-settings/redirects', [SeoManagerController::class, 'deleteRedirect'])->name('dashboard.seo.redirects.destroy')->middleware('throttle:10,1');
+            Route::post('/seo-settings/console/inspect', [SeoManagerController::class, 'inspect'])->name('dashboard.seo.console.inspect')->middleware('throttle:5,1');
             Route::get('/footer-social', [SiteSocialController::class, 'index'])->name('dashboard.social.index');
             Route::post('/footer-social', [SiteSocialController::class, 'store'])->name('dashboard.social.store')->middleware('throttle:10,1');
             Route::patch('/footer-social/{link}', [SiteSocialController::class, 'update'])->name('dashboard.social.update')->middleware('throttle:20,1');
@@ -917,3 +921,6 @@ foreach (\App\Http\Middleware\SetLocale::SUPPORTED as $languageCode) {
 // Crawl discovery endpoints are site-wide rather than language-prefixed.
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('seo.robots');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
+
+// Only unmatched GET requests may use managed legacy redirects; all other URLs remain 404.
+Route::fallback([SeoController::class, 'missing']);

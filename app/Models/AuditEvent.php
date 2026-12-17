@@ -166,6 +166,8 @@ class AuditEvent extends Model
         'site.seo.created',
         'site.seo.updated',
         'site.seo.deleted',
+        'site.seo.redirect.saved',
+        'site.seo.redirect.deleted',
         'site.social.created',
         'site.social.updated',
         'site.social.deleted',
