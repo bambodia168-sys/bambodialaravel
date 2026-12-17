@@ -9,6 +9,8 @@ final class TurnstileBotProtection extends Model
 {
     public $incrementing = false;
 
+    protected $hidden = ['secret_key'];
+
     protected $fillable = [
         'id','site_key','secret_key','is_enabled','protect_login','protect_registration',
         'protect_password_reset','tested_at','updated_by',
@@ -51,3 +53,4 @@ final class TurnstileBotProtection extends Model
         return $field && $config->{$field} ? $config : null;
     }
 }
+
