@@ -692,6 +692,9 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/ai-draft-studio', [AiDraftSettingsController::class,'disconnect'])
                     ->name('dashboard.ai-draft.disconnect')->middleware('throttle:3,1');
                 Route::get('/bot-protection', [TurnstileProtectionController::class,'index'])->name('dashboard.turnstile.index');
+                Route::post('/bot-protection/waf/connect', [\App\Http\Controllers\Dashboard\CloudflareWafController::class,'connect'])->name('dashboard.turnstile.waf.connect')->middleware('throttle:3,1');
+                Route::post('/bot-protection/waf/refresh', [\App\Http\Controllers\Dashboard\CloudflareWafController::class,'refresh'])->name('dashboard.turnstile.waf.refresh')->middleware('throttle:2,1');
+                Route::delete('/bot-protection/waf', [\App\Http\Controllers\Dashboard\CloudflareWafController::class,'disconnect'])->name('dashboard.turnstile.waf.disconnect')->middleware('throttle:3,1');
                 Route::patch('/bot-protection/policy', [TurnstileProtectionController::class,'policy'])->name('dashboard.turnstile.policy')->middleware('throttle:8,1');
                 Route::post('/bot-protection/configure', [TurnstileProtectionController::class,'configure'])->name('dashboard.turnstile.configure')->middleware('throttle:5,1');
                 Route::post('/bot-protection/test', [TurnstileProtectionController::class,'verify'])->name('dashboard.turnstile.verify')->middleware('throttle:8,1');

@@ -188,16 +188,7 @@
 </section>
 @endif
 @if($tab==='waf')
-<section class="panel" style="margin-top:20px">
-  <div class="panel-head"><div><h2>Cloudflare WAF readiness</h2><p>Turnstile credentials do not grant Cloudflare zone or firewall management access.</p></div><a class="btn subtle" href="https://dash.cloudflare.com/" rel="noopener noreferrer" target="_blank">Open Cloudflare dashboard</a></div>
-  <div class="table-scroll"><table class="data-table"><thead><tr><th>Control</th><th>State</th></tr></thead><tbody>
-    <tr><td>Turnstile</td><td>{{ $config?->is_enabled?'Enabled':'Disabled' }}</td></tr>
-    <tr><td>Cloudflare zone, subscription and firewall rules</td><td>Not connected / not verified</td></tr>
-    <tr><td>WAF rule management</td><td>External management only; no firewall changes made</td></tr>
-    <tr><td>DDoS and managed rules</td><td>Verify in Cloudflare for this zone and plan</td></tr>
-  </tbody></table></div>
-  <p class="hint" style="padding:18px 22px">Before enabling edge challenges, validate the zone, plan, payment and OAuth callbacks, API clients, crawler access and emergency recovery. Do not infer WAF coverage from an active Turnstile widget.</p>
-</section>
+@include('dashboard.partials.cloudflare-waf-center')
 @endif
 @if($tab==='coverage')
 <section class="panel" style="margin-top:20px">

@@ -66,6 +66,13 @@ Artisan::command('security:bot-prune', function (): int {
 })->purpose('Retain 90 UTC calendar days of bot monitoring aggregates');
 Schedule::command('security:bot-prune')->dailyAt('03:25')->withoutOverlapping();
 
+Artisan::command('security:waf-sync', function (): int {
+    $state=app(\App\Support\Security\CloudflareWafMonitor::class)->refresh();
+    $this->info('Cloudflare WAF monitoring: '.$state);
+    return 0;
+})->purpose('Read and sanitize Cloudflare WAF inventory and event sample; never change edge settings');
+Schedule::command('security:waf-sync')->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground();
+
 
 
 /**
