@@ -8,6 +8,7 @@ use App\Models\MediaAsset;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceJob;
 use App\Support\Media\PrivateVideoStreamer;
+use App\Support\Media\PreviewVariants;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -241,6 +242,17 @@ class MediaLibraryController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cross-Origin-Resource-Policy' => 'same-origin',
         ];
+        // Derivative selection happens only after the existing access and source
+        // existence checks. All variants remain private and no-store.
+        $headers['Vary'] = 'Accept';
+        if ($variant = PreviewVariants::responseFile($request, $asset)) {
+            [$path, $mime] = $variant;
+            $headers['Content-Type'] = $mime;
+            $response = response()->file($path, $headers);
+            $response->setPrivate();
+            $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+            return $response;
+        }
         if ($storageDisk === 'local') {
             $response = response()->file($disk->path($asset->storage_path), $headers);
             // BinaryFileResponse can set "public" caching while preparing file

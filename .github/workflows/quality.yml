@@ -17,7 +17,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, fileinfo, xml, curl, zip
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, fileinfo, xml, curl, zip, gd
           coverage: none
       - name: Node
         uses: actions/setup-node@v4
@@ -279,6 +279,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bambodia-Home-Discovery-Vite
+          path: public/build/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain advanced performance Vite artifact
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/advanced-public-performance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bambodia-Advanced-Performance-Vite
           path: public/build/
           if-no-files-found: error
           retention-days: 7

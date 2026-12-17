@@ -1,9 +1,13 @@
 import '../css/video-player.css';
-import { initBlogPremiumPlayers } from './blog-premium-player.js';
 import { initConfiguredPlayers } from './video-player.js';
 
-document.addEventListener('DOMContentLoaded', initBlogPremiumPlayers);
+// Settings and configured players must initialize before the page is interactive.
+// The legacy blog player progressively enhances native video controls only where used.
 document.addEventListener('DOMContentLoaded', initConfiguredPlayers);
+if (document.querySelector('[data-blog-premium-player]')) {
+    import('./blog-premium-player.js').then(({ initBlogPremiumPlayers }) => initBlogPremiumPlayers())
+        .catch(() => console.warn('Blog player enhancement unavailable'));
+}
 
 const root = document.documentElement;
 

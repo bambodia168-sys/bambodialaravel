@@ -17,9 +17,9 @@
   <div class="marketplace-card-media">
     <a class="marketplace-card-art" href="{{ $listing->publicUrl() }}" aria-label="View {{ $listing->title }}">
       @if($listing->featuredAsset && in_array($listing->featured_kind, ['image','animated'],true))
-        <img src="{{ $listing->featuredAsset->previewUrl() }}" alt="{{ $listing->featuredAsset->alt_text ?: $listing->title }}" loading="lazy" decoding="async">
+        <img src="{{ $listing->featuredAsset->previewUrl() }}" alt="{{ $listing->featuredAsset->alt_text ?: $listing->title }}" @if($variantSrcset=\App\Support\Media\PreviewVariants::srcset($listing->featuredAsset)) srcset="{{ $variantSrcset }}" sizes="(max-width: 600px) 90vw, (max-width: 1024px) 45vw, 320px" @endif loading="lazy" decoding="async">
       @elseif($listing->type==='product' && $listing->coverAsset)
-        <img src="{{ $listing->coverAsset->previewUrl() }}" alt="{{ $listing->coverAsset->alt_text ?: $listing->title }}" loading="lazy" decoding="async">
+        <img src="{{ $listing->coverAsset->previewUrl() }}" alt="{{ $listing->coverAsset->alt_text ?: $listing->title }}" @if($variantSrcset=\App\Support\Media\PreviewVariants::srcset($listing->coverAsset)) srcset="{{ $variantSrcset }}" sizes="(max-width: 600px) 90vw, (max-width: 1024px) 45vw, 320px" @endif loading="lazy" decoding="async">
       @else
         <span class="marketplace-card-placeholder" @if($listing->featured_kind==='color' && preg_match('/^#[0-9a-fA-F]{6}$/D',(string)$listing->featured_color)) style="background:{{ $listing->featured_color }}" @endif>
           <x-icon :name="match($listing->type){'product'=>'package','project'=>'layers','freelance'=>'briefcase',default=>'settings'}" size="38"/>
