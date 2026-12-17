@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', $article->title.' · Knowledge Base')
+@section('meta_description', \App\Support\SeoIndexing::description($article->excerpt ?: \App\Support\PolicyContent::plain($article->body)))
 @section('content')
 <div class="container inner-page support-article-layout">
   <aside class="panel support-article-sidebar" aria-label="Help navigation">

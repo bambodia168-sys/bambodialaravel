@@ -1,5 +1,18 @@
 @extends('layouts.main')
-@section('title','Search Marketplace')
+@php
+  $seoType = match ($type) {
+    'product' => 'Digital Products',
+    'project' => 'Projects',
+    'service' => 'Professional Services',
+    'freelance' => 'Freelance Offers',
+    default => 'Marketplace',
+  };
+  $seoCategory = $categories->first(fn ($category) => (string) $category->public_id === $selectedCategory
+    && ($type === '' || $category->type === $type));
+  $seoBrowseTitle = $seoCategory ? $seoCategory->name.' · '.$seoType : ($type === '' ? 'Search Marketplace' : 'Browse '.$seoType);
+@endphp
+@section('title', $seoBrowseTitle)
+@section('meta_description', $seoCategory ? 'Explore approved '.$seoCategory->name.' listings on Bambodia.' : 'Discover approved '.strtolower($seoType).' from independent creators on Bambodia.')
 @section('content')
 @php
   $browseTitle = match($type){

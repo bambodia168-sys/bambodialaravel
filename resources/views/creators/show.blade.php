@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title',$creator->name.' · Creator Portfolio')
+@section('meta_description', \App\Support\SeoIndexing::description($profile?->headline ?: 'Explore '.$creator->name.' and their approved marketplace work on Bambodia.'))
 @section('content')
 @php
   $personal=$profile ? $creator->userProfile : null;

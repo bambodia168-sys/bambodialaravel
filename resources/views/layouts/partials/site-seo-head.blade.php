@@ -13,12 +13,10 @@
   $requestedDescription=trim($__env->yieldContent('meta_description',''));
   $pageDescription=$seoPage?->description
     ?: ($requestedDescription!=='' ? $requestedDescription : $identity['description']);
-  $privatePath=request()->is('login','register','forgot-password','reset-password*',
-    'dashboard*','account*','studio*','developer*','checkout*','cart*');
-  $robots=$privatePath ? 'noindex,nofollow'
-    : ($seoPage ? ($seoPage->is_indexable?'index,follow':'noindex,nofollow')
-        : \App\Models\SiteSetting::setting('seo.default_robots'));
-  $canonical=$seoPage?->canonical_url ?: url()->current();
+  $privatePath=!\App\Support\SeoIndexing::isPublicRoute(request());
+  $robots=\App\Support\SeoIndexing::robots(request(), $seoPage, $__env->yieldContent('seo_noindex') === '1');
+  $canonical=(!$privatePath ? $seoPage?->canonical_url : null)
+    ?: \App\Support\SeoIndexing::canonical(request(), trim($__env->yieldContent('canonical_path','')) ?: null);
   $facebookAppId=trim(\App\Models\SiteSetting::setting('seo.facebook_app_id'));
   $keywords=$seoPage?->keywords ?: \App\Models\SiteSetting::setting('seo.default_keywords');
   $ogImage=trim($__env->yieldContent('social_image',''))

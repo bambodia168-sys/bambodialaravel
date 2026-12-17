@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title',$job->title)
+@section('meta_description', \App\Support\SeoIndexing::description($job->description))
+@section('seo_noindex', \App\Support\PreviewContentReview::isPreviewTitle($job->title) ? '1' : '0')
 @section('social_image', \App\Support\SiteIdentity::featuredImage(in_array($job->featured_kind, ['image', 'animated'], true) ? $job->featuredAsset : null))
 @section('content')
 @php($layoutSample = str_starts_with($job->title, '[LAYOUT TEST] '))
