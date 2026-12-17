@@ -109,7 +109,7 @@
             <td>{{ $entry->requester?->name??'Former administrator' }}<br><small style="overflow-wrap:anywhere">{{ $entry->reason }}</small></td>
             <td><span class="role-pill">{{ ucfirst($entry->status) }}</span>@if($entry->outcome)<p style="overflow-wrap:anywhere">{{ $entry->outcome }}</p>@endif @if($entry->processed_at)<small>{{ $time($entry->processed_at) }}{{ $entry->resolver?' · '.$entry->resolver->name:'' }}</small>@endif</td>
             <td>@if($entry->status==='pending')
-                <button type="button" class="btn subtle compact" data-modal-open="cancel-{{ $entry->id }}">Cancel</button>
+                <x-row-action-menu :id="'feature-schedule-'.$entry->id" :label="$available[$entry->feature_key]['label']"><button type="button" data-modal-open="cancel-{{ $entry->id }}"><x-icon name="x" size="16"/> Cancel</button></x-row-action-menu>
                 <dialog class="config-dialog" id="cancel-{{ $entry->id }}"><form action="{{ route('dashboard.features.cancel',$entry) }}" method="post">@csrf @method('PATCH')
                     <h2>Cancel scheduled change?</h2><p>Live state is unchanged.</p>
                     <label for="cancel-reason-{{ $entry->id }}">Reason</label><textarea id="cancel-reason-{{ $entry->id }}" name="reason" required minlength="8" maxlength="240" rows="3"></textarea>
@@ -135,7 +135,7 @@
             <td>{{ $time($change->created_at) }}</td><td>{{ $change->actor?->name??'Former administrator' }}<br><small>{{ $names[$change->source]??$change->source }}</small>@if($change->rollback_of_id)<br><small>Restored change #{{ $change->rollback_of_id }}</small>@endif</td>
             <td style="overflow-wrap:anywhere">{{ $change->reason }}</td>
             <td>@if($canRollback)
-                <button type="button" class="btn compact subtle" data-modal-open="rollback-{{ $change->id }}">Restore previous</button>
+                <x-row-action-menu :id="'feature-history-'.$change->id" :label="$available[$change->feature_key]['label']"><button type="button" data-modal-open="rollback-{{ $change->id }}"><x-icon name="undo-2" size="16"/> Restore previous</button></x-row-action-menu>
                 <dialog class="config-dialog" id="rollback-{{ $change->id }}"><form method="post" action="{{ route('dashboard.features.rollback',$change) }}">@csrf
                     <h2>Restore previous state</h2><p>{{ $available[$change->feature_key]['label'] }}: {{ $state($change->to_enabled) }} → {{ $state($change->from_enabled) }}. Global change; pending schedule will be cancelled.</p>
                     <p>{{ !$change->from_enabled?$available[$change->feature_key]['off']:'Restore the covered feature on new requests.' }}</p>
