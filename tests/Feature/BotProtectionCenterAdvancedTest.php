@@ -95,20 +95,21 @@ final class BotProtectionCenterAdvancedTest extends TestCase
     {
         $this->cfg();
         $user=$this->user('customer');
+        $publisher=$this->user();
         $policy=Policy::query()->create(['title'=>'Terms of Service','body'=>'Test terms','category'=>'terms','status'=>'published','jurisdiction'=>'global']);
         $terms=PolicyPublication::query()->create([
             'policy_id'=>$policy->id,'revision'=>1,'title'=>$policy->title,'category'=>'terms','jurisdiction'=>'global',
-            'body_snapshot'=>'Test terms','sha256'=>PolicyPublication::digestFor($policy),'created_at'=>now(),
+            'body_snapshot'=>'Test terms','sha256'=>PolicyPublication::digestFor($policy),'created_at'=>now(),'published_by'=>$publisher->id,
         ]);
         $registration=['name'=>'Example member','email'=>'new-member@example.test','password'=>'LongPassword123!',
             'password_confirmation'=>'LongPassword123!','terms_accepted'=>1,'terms_publication_id'=>$terms->id];
-        $this->post(route('register.store'),$registration)->assertSessionHasErrors('turnstile');
+        $this->withServerVariables(['REMOTE_ADDR'=>'192.0.2.11'])->post(route('register.store'),$registration)->assertSessionHasErrors('turnstile');
         $this->assertDatabaseMissing('users',['email'=>'new-member@example.test']);
-        $this->post(route('login.store'),['email'=>$user->email,'password'=>'LongPassword123!'])->assertSessionHasErrors('turnstile');
-        $this->post(route('password.email'),['email'=>'nonexistent@example.test'])->assertSessionHasErrors('turnstile');
+        $this->withServerVariables(['REMOTE_ADDR'=>'192.0.2.12'])->post(route('login.store'),['email'=>$user->email,'password'=>'LongPassword123!'])->assertSessionHasErrors('turnstile');
+        $this->withServerVariables(['REMOTE_ADDR'=>'192.0.2.13'])->post(route('password.email'),['email'=>'nonexistent@example.test'])->assertSessionHasErrors('turnstile');
         Http::fakeSequence(self::URL)->push($this->success('reset'))->push($this->success('register'));
         $this->post(route('password.email'),['email'=>'nonexistent@example.test','cf-turnstile-response'=>'test-reset'])->assertSessionDoesntHaveErrors('turnstile');
-        $this->post(route('register.store'),$registration+['cf-turnstile-response'=>'test-register'])->assertRedirect()->assertSessionDoesntHaveErrors('turnstile');
+        $this->withServerVariables(['REMOTE_ADDR'=>'192.0.2.11'])->post(route('register.store'),$registration+['cf-turnstile-response'=>'test-register'])->assertRedirect()->assertSessionDoesntHaveErrors('turnstile');
         $this->assertDatabaseHas('users',['email'=>'new-member@example.test']);
         $data=BotProtectionTelemetry::summary();
         $this->assertSame(1,$data['byAction']['login']['missing_token']);
