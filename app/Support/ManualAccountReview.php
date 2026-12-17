@@ -28,17 +28,27 @@ final class ManualAccountReview
             || in_array($target->role, ['customer', 'subscriber', 'freelancer'], true);
     }
 
-    public static function apply(Request $request, User $target, string $decision, string $method, string $note): void
+    public static function apply(Request $request, User $target, string $decision, string $method, string $note, ?int $expectedReviewEvent = null): void
     {
         $actor = $request->user();
         abort_unless($actor && self::canReview($actor, $target), 403);
-        abort_unless(in_array($decision, ['verified','revoked'], true), 422);
-        DB::transaction(function () use ($request, $target, $decision, $method, $note, $actor): void {
-            $locked = User::query()->lockForUpdate()->findOrFail($target->id);
-            abort_unless(self::canReview($actor, $locked),403);
-            if ($decision === 'verified') {
+        abort_unless(in_array($decision, ['verified','renewed','revoked'], true), 422);
+        DB::transaction(function () use ($request, $target, $decision, $method, $note, $actor, $expectedReviewEvent): void {
+            $participants = User::query()->whereKey([$actor->id, $target->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $reviewer = $participants->get($actor->id);
+            $locked = $participants->get($target->id);
+            abort_unless($reviewer && $locked && self::canReview($reviewer, $locked), 403);
+            $actor = $reviewer;
+            if (in_array($decision, ['verified','renewed'], true)) {
                 abort_unless($locked->account_status === 'active', 409, 'Only active accounts can be verified.');
-                abort_if($locked->account_review_status === 'verified',409, 'Account already manually verified.');
+                if ($decision === 'renewed') {
+                    abort_unless($locked->account_review_status === 'verified',409, 'Only verified accounts may be renewed.');
+                    $latest = (int) DB::table('user_account_review_events')->where('user_id', $locked->id)->max('id');
+                    abort_unless($expectedReviewEvent !== null && $expectedReviewEvent === $latest, 409, 'Review history changed. Reload before renewing.');
+                } else {
+                    abort_if($locked->account_review_status === 'verified',409, 'Account already manually verified.');
+                }
                 $locked->account_verified_at = now();
                 $locked->account_verified_by = $actor->id;
                 $locked->account_review_method = $method;
@@ -48,16 +58,20 @@ final class ManualAccountReview
                 $locked->account_verified_by = null;
                 $locked->account_review_method = null;
             }
-            $locked->account_review_status = $decision;
+            $locked->account_review_status = $decision === 'renewed' ? 'verified' : $decision;
             $locked->account_review_note = $note;
             $locked->save();
             self::event($locked, $actor, $decision, $method, $note);
             EmailOutbox::queue('account.profile_verified', $locked->id, (string) Str::uuid(), [
-                'title' => $decision === 'verified' ? 'Your profile was verified' : 'Your profile verification was revoked',
+                'title' => match ($decision) {
+                    'verified' => 'Your profile was verified',
+                    'renewed' => 'Your profile verification was renewed',
+                    default => 'Your profile verification was revoked',
+                },
                 'message' => 'Open your account to review the current verification status.',
             ], route('account', absolute: false));
             AuditEvent::record(
-                $decision === 'verified' ? 'user.account.verified' : 'user.account.revoked',
+                $decision === 'revoked' ? 'user.account.revoked' : 'user.account.verified',
                 $actor, $request
             );
         },3);
