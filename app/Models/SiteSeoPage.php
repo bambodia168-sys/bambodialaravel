@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Collection;
+use App\Support\RequestReadMemo;
 
 final class SiteSeoPage extends Model
 {
@@ -31,10 +33,15 @@ final class SiteSeoPage extends Model
 
     public static function forRequest(Request $request): ?self
     {
-        $path = self::publicPath($request);
         $key = \App\Support\SeoIndexing::key($request);
-        $pages = self::query()->whereIn('path', array_unique([$key, $path]))
-            ->where('is_active', true)->whereIn('locale', array_unique([app()->getLocale(), 'en']))->get();
-        return \App\Support\SeoIndexing::overrideFor($pages, $key, app()->getLocale());
+        return \App\Support\SeoIndexing::overrideFor(self::activeForKey($key), $key, app()->getLocale());
+    }
+
+    /** At most one bounded read for the page's metadata and its language alternates. */
+    public static function activeForKey(string $key): Collection
+    {
+        return RequestReadMemo::remember(self::class.':'.$key, fn () => self::query()
+            ->whereIn('path', array_unique([$key, explode('?', $key, 2)[0]]))
+            ->where('is_active', true)->get());
     }
 }
