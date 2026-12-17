@@ -33,7 +33,7 @@ final class AdvancedPublicPerformanceTest extends TestCase
     public function test_private_variants_are_smaller_negotiated_and_do_not_grant_access(): void
     {
         Storage::fake('local');
-        $owner=User::factory()->create(['role'=>'freelancer']);
+        $owner=User::query()->create(['name'=>'Performance fixture','email'=>'performance-owner@example.test','password'=>'IsolatedPerformanceTestPassword123!','role'=>'freelancer']);
         $asset=$this->fixture($owner);
         $this->assertSame('generated',PreviewVariants::prepare($asset));
         $this->assertSame('current',PreviewVariants::prepare($asset));
