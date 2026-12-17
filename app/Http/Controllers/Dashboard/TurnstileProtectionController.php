@@ -6,33 +6,67 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\TurnstileBotProtection;
 use App\Support\Security\BotProtectionInsights;
+use App\Support\Security\BotProtectionMonitoring;
 use App\Support\Security\BotProtectionTelemetry;
 use App\Support\Security\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class TurnstileProtectionController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|StreamedResponse
     {
         $tab=$request->query('tab','overview');
         $period=$request->query('period','7');
-        abort_unless(in_array($tab,['overview','configuration','traffic','coverage','activity'],true),404);
-        abort_unless(in_array($period,['1','7'],true),404);
+        abort_unless(in_array($tab,['overview','configuration','traffic','coverage','activity','threats','policies','limits','alerts','waf','health','reports'],true),404);
+        abort_unless(in_array($period,['1','7','30','90'],true),404);
 
+        if ($request->query('export')!==null) {
+            abort_unless($tab==='reports' && $request->query('export')==='csv',404);
+            $rows=BotProtectionMonitoring::rows((int)$period);
+            return response()->streamDownload(function () use ($rows): void {
+                $out=fopen('php://output','w');
+                fputcsv($out,['utc_hour','action','outcome','attempts','provider_calls','total_processing_ms'],',','"','');
+                foreach ($rows as $row) {
+                    fputcsv($out,[$row->bucket,$row->action,$row->outcome,$row->attempts,$row->provider_calls,$row->duration_ms],',','"','');
+                }
+                fclose($out);
+            },'bambodia-bot-protection-'.$period.'d.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+        }
         $config=TurnstileBotProtection::current();
         return response()->view('dashboard.turnstile-protection', [
             'config'=>$config,
             'tab'=>$tab,
             'period'=>$period,
             'telemetry'=>in_array($tab,['overview','traffic'],true)?BotProtectionTelemetry::summary($tab==='overview'?7:(int)$period):null,
+            'monitoring'=>in_array($tab,['overview','traffic','health','reports'],true)?BotProtectionMonitoring::summary($tab==='overview'?7:(int)$period):null,
+            'policies'=>in_array($tab,['policies','alerts','threats'],true)?BotProtectionMonitoring::policies():[],
+            'signals'=>in_array($tab,['threats','alerts'],true)?BotProtectionMonitoring::signals():[],
+            'marketplaceLimits'=>$tab==='limits'?BotProtectionInsights::marketplaceLimits():[],
             'coverage'=>in_array($tab,['overview','coverage'],true)?BotProtectionInsights::coverage($config):[],
             'activity'=>$tab==='activity'?BotProtectionInsights::audit():[],
             'freshTest'=>$config?->tested_at && $config->tested_at->lte(now()) && $config->tested_at->gt(now()->subMinutes(30)),
             'hostname'=>parse_url((string)config('app.url'),PHP_URL_HOST),
         ])->header('Cache-Control','private, no-store');
+    }
+
+    public function policy(Request $request): RedirectResponse
+    {
+        $data=$request->validate([
+            'event'=>['required','string',\Illuminate\Validation\Rule::in(array_keys(BotProtectionMonitoring::POLICIES))],
+            'enabled'=>['required','boolean'],
+            'threshold'=>['required','integer','min:1','max:10000'],
+        ]);
+        DB::transaction(function () use ($data,$request): void {
+            DB::table('bot_protection_policies')->upsert([
+                ['event'=>$data['event'],'enabled'=>(bool)$data['enabled'],'threshold'=>(int)$data['threshold']],
+            ],['event'],['enabled','threshold']);
+            AuditEvent::record('security.bot.policy.updated',$request->user(),$request);
+        },3);
+        return redirect()->route('dashboard.turnstile.index',['tab'=>'policies'])->with('status','Monitoring policy saved. Enforcement and rate limits are unchanged.');
     }
 
     public function configure(Request $request): RedirectResponse
