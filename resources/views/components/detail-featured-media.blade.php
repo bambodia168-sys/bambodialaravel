@@ -11,7 +11,7 @@
   <span class="premium-detail-floating-type"><x-icon :name="$typeIcon" size="16"/> {{ ucfirst($kind) }}</span>
   @if($asset && in_array($item->featured_kind, ['image','animated'],true))
     <img class="premium-showcase-cover premium-detail-media-content" src="{{ $asset->previewUrl() }}"
-      alt="{{ $asset->alt_text ?: $item->title }}" decoding="async">
+      alt="{{ $asset->alt_text ?: $item->title }}" @if($variantSrcset=\App\Support\Media\PreviewVariants::srcset($asset,true)) srcset="{{ $variantSrcset }}" sizes="(max-width: 768px) 94vw, 760px" @endif decoding="async" fetchpriority="high">
   @elseif($asset && $item->featured_kind === 'video')
     <x-configured-video :media="$asset" :title="$item->title" class="premium-detail-media-content"/>
   @elseif($youtubeId)
@@ -33,7 +33,7 @@
     </div>
   @elseif($productCover)
     <img class="premium-showcase-cover premium-detail-media-content" src="{{ $productCover->previewUrl() }}"
-      alt="{{ $productCover->alt_text ?: $item->title }}" decoding="async">
+      alt="{{ $productCover->alt_text ?: $item->title }}" @if($variantSrcset=\App\Support\Media\PreviewVariants::srcset($productCover,true)) srcset="{{ $variantSrcset }}" sizes="(max-width: 768px) 94vw, 760px" @endif decoding="async" fetchpriority="high">
   @else
     <div class="premium-showcase-placeholder premium-showcase-{{ $kind }} premium-detail-media-content">
       <span class="premium-showcase-symbol"><x-icon :name="$typeIcon" size="58"/></span>
