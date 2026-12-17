@@ -1,34 +1,52 @@
 @extends('layouts.dashboard')
-@section('title','Security Dashboard')
+@section('title','Security Dashboard · Security Center')
 @section('content')
-<div class="page-intro"><div class="eyebrow">Access & Monitoring</div><h1>Security Dashboard</h1><p>Operational security activity recorded by Bambodia, not simulated analytics. Counts below reflect stored events.</p></div>
-<div class="metrics">
+<div class="page-intro"><h1>Security Center</h1><p>Monitor recorded security activity, investigate alerts and review access controls.</p></div>
+<nav class="panel" aria-label="Security Center sections">
+  <div class="panel-head user-manager-heading-actions">
+    @foreach($sections as $key=>$label)
+      <a href="{{ route('security.index',['section'=>$key]) }}" class="btn {{ $section===$key?'primary':'subtle' }}" @if($section===$key) aria-current="page" @endif>{{ $label }}</a>
+    @endforeach
+  </div>
+</nav>
+<div class="metrics" style="margin-top:20px">
   <div class="metric"><span><x-icon name="activity"/> Events in past 24 hours</span><strong>{{ number_format($eventsToday) }}</strong></div>
   <div class="metric"><span><x-icon name="shield"/> Failed logins in past 24 hours</span><strong>{{ number_format($failedLoginsToday) }}</strong></div>
-  <div class="metric"><span><x-icon name="key"/> Unexpired active tokens</span><strong>{{ number_format($activeTokens) }}</strong></div>
+  <div class="metric"><span><x-icon name="key"/> Unexpired, non-revoked API tokens</span><strong>{{ number_format($activeTokens) }}</strong></div>
   <div class="metric"><span><x-icon name="alert-triangle"/> Alerts awaiting review</span>
     <strong>{{ number_format($openAlerts) }}</strong><small>{{ number_format($alertsToday) }} generated in the past 24 hours</small>
   </div>
 </div>
-@include('security.alert-center')
-<section class="panel" style="margin-top:20px">
-  <div class="panel-head"><div><h2>Access audit <span class="count">{{ $events->total() }}</span></h2><p>IP addresses are not stored in raw form; fingerprints rotate daily.</p></div>
-    <form method="get" class="table-search"><x-icon name="filter" size="16"/>
-      <select name="event" class="table-select" aria-label="Filter security event">
-        <option value="">All events</option>
-        @foreach($availableEvents as $type)
-          <option value="{{ $type }}" @selected($eventFilter === $type)>{{ str_replace('.', ' / ', $type) }}</option>
+@if($section==='overview')
+  <section class="panel" style="margin-top:20px">
+    <div class="panel-head">
+      <div><h2>Security signals · last seven calendar days</h2><p>Actual recorded events, by day in the application timezone. Failed attempts do not by themselves establish that an attack occurred.</p></div>
+      <a class="btn subtle" href="{{ route('security.index',['section'=>'audit','category'=>'auth','period'=>'7']) }}">Investigate authentication</a>
+    </div>
+    <div class="table-scroll"><table class="data-table">
+      <thead><tr><th>Recorded signal</th>@foreach($signals['days'] as $date=>$counts)<th>{{ \Carbon\Carbon::parse($date)->format('d M') }}</th>@endforeach<th>Total</th></tr></thead>
+      <tbody>
+        @foreach($signals['types'] as $event=>$label)
+          <tr><td><a href="{{ route('security.index',['section'=>'audit','event'=>$event,'period'=>'7']) }}">{{ $label }}</a></td>
+            @php $total=0; @endphp
+            @foreach($signals['days'] as $counts)
+              @php $total+=$counts[$event]; @endphp
+              <td>{{ number_format($counts[$event]) }}</td>
+            @endforeach
+            <td><strong>{{ number_format($total) }}</strong></td>
+          </tr>
         @endforeach
-      </select><button class="btn subtle" type="submit">Filter</button>
-    </form>
-  </div>
-  <div class="table-scroll"><table class="data-table"><thead><tr><th>Time</th><th>Recorded event</th><th>Account</th><th>Public ID</th><th>Daily network fingerprint</th></tr></thead><tbody>
-    @forelse($events as $event)
-      <tr><td>{{ $event->created_at->format('d M Y H:i:s') }}</td><td><strong>{{ str_replace('.', ' / ', $event->event) }}</strong></td><td>{{ $event->actor?->name ?? 'Unauthenticated' }}</td><td class="mono">{{ $event->actor?->public_id ?? '—' }}</td><td class="mono">{{ $event->ip_fingerprint ?? '—' }}</td></tr>
-    @empty
-      <tr><td class="empty-cell" colspan="5">No events were recorded for this filter.</td></tr>
-    @endforelse
-  </tbody></table></div>
-  <x-pagination :paginator="$events"/>
-</section>
+      </tbody>
+    </table></div>
+  </section>
+@endif
+@if(in_array($section,['overview','alerts'],true))
+  @include('security.alert-center')
+@endif
+@if(in_array($section,['overview','audit'],true))
+  @include('security.audit-explorer')
+@endif
+@if($section==='access')
+  @include('security.access-posture')
+@endif
 @endsection

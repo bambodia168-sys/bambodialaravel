@@ -14,17 +14,25 @@
       </button>
     </div>
   </div>
+  <div style="padding:0 22px 18px">
+    <p><strong>{{ $ruleHealth['enabled'] }}</strong> enabled rules · <strong>{{ $ruleHealth['overdue'] }}</strong> with missing, overdue or inconsistent check timestamps.</p>
+    <p class="hint">Checks older than five minutes require attention. A recent check could be manual and is not proof that the scheduler is healthy.</p>
+    <p class="hint">Additional monitorable events cover authenticator and passkey changes, account state changes, credentials, API tokens and vault malware scan results. Enable rules individually with appropriate thresholds.</p>
+  </div>
   <div class="table-scroll">
     <table class="data-table">
-      <thead><tr><th>Rule</th><th>Audit event</th><th>Trigger</th><th>Observed now</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Rule</th><th>Audit event</th><th>Trigger</th><th>Observed now</th><th>Evaluation status</th><th>Last evaluated</th><th>Action</th></tr></thead>
       <tbody>
         @forelse($alertRules as $rule)
           <tr>
             <td><strong>{{ $rule->name }}</strong><small style="display:block;color:var(--muted)">Cooldown {{ $rule->cooldown_minutes===1440?'24h':$rule->cooldown_minutes.'m' }}</small></td>
             <td>{{ $monitorEvents[$rule->event] ?? $rule->event }}</td>
             <td>{{ $rule->threshold }} events / {{ $rule->window_minutes }} min</td>
-            <td>{{ number_format($rule->observed_count) }}</td>
-            <td><span class="role-pill">{{ $rule->is_enabled?'Enabled':'Off' }}</span></td>
+            <td>{{ number_format($rule->observed_count) }}
+              @if($rule->observed_count >= $rule->threshold)<small style="display:block;color:var(--muted)">Threshold reached</small>@endif
+            </td>
+            <td><span class="role-pill">{{ $rule->health_label }}</span></td>
+            <td>{{ $rule->last_checked_at?->format('d M Y H:i:s')??'—' }}</td>
             <td>
               <x-row-action-menu :id="'security-rule-'.$rule->id" :label="$rule->name">
                 <button type="button" data-modal-open="security-rule-edit-{{ $rule->id }}"><x-icon name="pencil" size="16"/> Edit</button>
@@ -47,7 +55,7 @@
             </td>
           </tr>
         @empty
-          <tr><td colspan="6" class="empty-cell">No alert rules yet. Add a rule to monitor a selected audit event.</td></tr>
+          <tr><td colspan="7" class="empty-cell">No alert rules yet. Add a rule to monitor a selected audit event.</td></tr>
         @endforelse
       </tbody>
     </table>
@@ -64,6 +72,27 @@
     <div><h2>Security alerts <span class="count">{{ $alerts->total() }}</span></h2>
       <p>Recorded alert history. Acknowledgment marks an alert as reviewed; it does not delete audit evidence.</p></div>
   </div>
+  @if($alertId)
+    <div style="padding:0 22px 18px"><p>Showing the selected alert.</p><a class="btn subtle" href="{{ route('security.index',['section'=>'alerts']) }}">Show all alerts</a></div>
+  @else
+    <form class="user-manager-filters" method="get" action="{{ route('security.index') }}" style="padding:0 22px 18px" aria-label="Alert filters">
+      <input type="hidden" name="section" value="alerts">
+      <select name="alert_state" aria-label="Alert state">
+        @foreach(['all'=>'All states','open'=>'Needs review','acknowledged'=>'Acknowledged'] as $key=>$label)
+          <option value="{{ $key }}" @selected($alertState===$key)>{{ $label }}</option>
+        @endforeach
+      </select>
+      <select name="alert_event" aria-label="Alert event">
+        <option value="">All monitored events</option>
+        @foreach($monitorEvents as $key=>$label)<option value="{{ $key }}" @selected($alertEvent===$key)>{{ $label }}</option>@endforeach
+      </select>
+      <select name="alert_period" aria-label="Alert period">
+        @foreach($periods as $key=>$label)<option value="{{ $key }}" @selected($alertPeriod===(string)$key)>{{ $label }}</option>@endforeach
+      </select>
+      <button class="btn primary compact" type="submit">Apply alert filters</button>
+      <a class="btn subtle" href="{{ route('security.index',['section'=>'alerts']) }}">Reset</a>
+    </form>
+  @endif
   <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th>Detected</th><th>Alert</th><th>Observed</th><th>State</th><th>Action</th></tr></thead>
@@ -72,7 +101,10 @@
           <tr @if(request()->query('alert')==(string)$alert->id) style="outline:2px solid var(--line)" @endif>
             <td>{{ $alert->created_at->format('d M Y H:i') }} UTC</td>
             <td><strong>{{ $alert->rule_name }}</strong><small style="display:block;color:var(--muted)">{{ $monitorEvents[$alert->event]??$alert->event }}</small></td>
-            <td>{{ number_format($alert->observed_count) }} events</td>
+            <td>{{ number_format($alert->observed_count) }} events
+              <small style="display:block;color:var(--muted)">{{ $alert->observed_from->format('d M H:i') }} – {{ $alert->observed_until->format('d M H:i') }}</small>
+              <a href="{{ route('security.index',['section'=>'audit','evidence_alert'=>$alert->id]) }}">View audit evidence</a>
+            </td>
             <td><span class="role-pill">{{ $alert->acknowledged_at ? 'Acknowledged' : 'Needs review' }}</span>
               @if($alert->acknowledged_at)
                 <small style="display:block;color:var(--muted)">by {{ $alert->acknowledger?->name??'Former admin' }}</small>
@@ -108,3 +140,4 @@
     </div>
   </form>
 </dialog>
+

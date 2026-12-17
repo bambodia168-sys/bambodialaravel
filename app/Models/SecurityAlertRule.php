@@ -20,6 +20,19 @@ final class SecurityAlertRule extends Model
         'security.turnstile.removed' => 'Bot protection disconnected',
         'cloud.upload_mode.changed' => 'Cloud upload destination changed',
         'user.account.invalidated' => 'Account verification invalidated',
+        'auth.two_factor.disabled' => 'Two-factor authentication disabled',
+        'auth.two_factor.authenticator.removed' => 'Authenticator device removed',
+        'auth.passkey.removed' => 'Passkey removed',
+        'auth.social.disconnected' => 'External sign-in disconnected',
+        'user.password.reset' => 'Administrator password reset',
+        'user.status.changed' => 'Account state changed',
+        'user.account.revoked' => 'Account verification revoked',
+        'developer.token.revoked' => 'Developer API token revoked',
+        'support.credential.revealed' => 'Support credential accessed',
+        'vault.malware.infected' => 'Vault malware detection',
+        'vault.malware.error' => 'Vault malware scan error',
+        'security.alert.rule.deleted' => 'Security alert rule deleted',
+        'cloud.connection.deleted' => 'Cloud connection removed',
     ];
 
     public const WINDOWS = [5, 15, 60, 240];
@@ -47,3 +60,4 @@ final class SecurityAlertRule extends Model
         return $this->hasMany(SecurityAlert::class);
     }
 }
+
