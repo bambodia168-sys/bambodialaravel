@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\SecurityAlertRule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 final class SecurityAlertRuleController extends Controller
@@ -28,8 +29,11 @@ final class SecurityAlertRuleController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        SecurityAlertRule::query()->create($this->validated($request));
-        AuditEvent::record('security.alert.rule.created', $request->user(), $request);
+        $values=$this->validated($request);
+        DB::transaction(function () use ($request,$values): void {
+            SecurityAlertRule::query()->create($values);
+            AuditEvent::record('security.alert.rule.created', $request->user(), $request);
+        },3);
 
         return back()->with('status', 'Audit alert rule added. Run the security monitor to evaluate enabled rules.');
     }
@@ -37,22 +41,29 @@ final class SecurityAlertRuleController extends Controller
     public function update(Request $request, SecurityAlertRule $rule): RedirectResponse
     {
         $values = $this->validated($request, $rule);
-        if ($rule->event !== $values['event']) {
-            // A new event selection starts with a fresh evaluation/cooldown.
-            $values['last_checked_at'] = null;
-            $values['last_triggered_at'] = null;
-        }
-        $rule->update($values);
-        AuditEvent::record('security.alert.rule.updated', $request->user(), $request);
+        DB::transaction(function () use ($request,$rule,$values): void {
+            $locked=SecurityAlertRule::query()->lockForUpdate()->findOrFail($rule->id);
+            if ($locked->event !== $values['event']) {
+                // A new event selection starts with a fresh evaluation/cooldown.
+                $values['last_checked_at'] = null;
+                $values['last_triggered_at'] = null;
+            }
+            $locked->update($values);
+            AuditEvent::record('security.alert.rule.updated', $request->user(), $request);
+        },3);
 
         return back()->with('status', 'Audit alert rule updated.');
     }
 
     public function destroy(Request $request, SecurityAlertRule $rule): RedirectResponse
     {
-        $rule->delete(); // Existing alert history remains, with a null rule FK.
-        AuditEvent::record('security.alert.rule.deleted', $request->user(), $request);
+        DB::transaction(function () use ($request,$rule): void {
+            SecurityAlertRule::query()->lockForUpdate()->findOrFail($rule->id)->delete();
+            // Existing alert history remains, with a null rule foreign key.
+            AuditEvent::record('security.alert.rule.deleted', $request->user(), $request);
+        },3);
 
         return back()->with('status', 'Rule deleted. Previously recorded alerts remain available.');
     }
 }
+

@@ -7,6 +7,7 @@ use App\Models\SecurityAlert;
 use App\Support\Security\SecurityAlertMonitor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class SecurityAlertController extends Controller
 {
@@ -18,7 +19,8 @@ final class SecurityAlertController extends Controller
 
     public function acknowledge(Request $request, SecurityAlert $alert): RedirectResponse
     {
-        if ($alert->acknowledged_at === null) {
+        DB::transaction(function () use ($alert,$request): void {
+            if ($alert->acknowledged_at !== null) return;
             // Atomic update prevents concurrent acknowledgement overwrites.
             $changed = SecurityAlert::query()
                 ->whereKey($alert->id)
@@ -31,8 +33,9 @@ final class SecurityAlertController extends Controller
             if ($changed) {
                 AuditEvent::record('security.alert.acknowledged', $request->user(), $request);
             }
-        }
+        },3);
 
         return back()->with('status', 'Security alert acknowledged.');
     }
 }
+
