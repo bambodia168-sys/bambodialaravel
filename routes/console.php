@@ -73,6 +73,13 @@ Artisan::command('security:waf-sync', function (): int {
 })->purpose('Read and sanitize Cloudflare WAF inventory and event sample; never change edge settings');
 Schedule::command('security:waf-sync')->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground();
 
+Artisan::command('features:apply-due', function (): int {
+    $counts=app(\App\Support\Security\FeatureChangeControl::class)->runDue();
+    $this->info('Feature changes: '.$counts['applied'].' applied, '.$counts['skipped'].' skipped.');
+    return 0;
+})->purpose('Apply explicitly approved due feature changes; skip stale or unauthorized requests');
+Schedule::command('features:apply-due')->everyMinute()->withoutOverlapping(5);
+
 
 
 /**

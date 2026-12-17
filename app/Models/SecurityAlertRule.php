@@ -27,6 +27,8 @@ final class SecurityAlertRule extends Model
         'security.waf.rules.changed' => 'Cloudflare WAF configuration changed',
         'security.waf.block_sample' => 'Cloudflare WAF high observed block sample',
         'security.waf.disconnected' => 'Cloudflare WAF monitoring disconnected',
+        'feature.flag.changed' => 'Operational feature state changed',
+        'feature.flag.schedule.skipped' => 'Scheduled feature change skipped',
         'cloud.upload_mode.changed' => 'Cloud upload destination changed',
         'user.account.invalidated' => 'Account verification invalidated',
         'auth.two_factor.disabled' => 'Two-factor authentication disabled',

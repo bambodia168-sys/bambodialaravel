@@ -861,7 +861,10 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/entitlements/{entitlement}/revoke', [ProductEntitlementController::class, 'revoke'])
                 ->name('dashboard.entitlements.revoke');
             Route::get('/feature-manager', [FeatureManagerController::class, 'index'])->name('dashboard.features');
-            Route::patch('/feature-manager/{feature}', [FeatureManagerController::class, 'update'])->name('dashboard.features.update');
+            Route::patch('/feature-manager/{feature}', [FeatureManagerController::class, 'update'])->name('dashboard.features.update')->middleware('throttle:8,1');
+            Route::post('/feature-manager/{feature}/schedule', [FeatureManagerController::class, 'schedule'])->name('dashboard.features.schedule')->middleware('throttle:6,1');
+            Route::patch('/feature-manager/schedules/{schedule}/cancel', [FeatureManagerController::class, 'cancel'])->name('dashboard.features.cancel')->middleware('throttle:6,1');
+            Route::post('/feature-manager/changes/{change}/rollback', [FeatureManagerController::class, 'rollback'])->name('dashboard.features.rollback')->middleware('throttle:6,1');
             Route::get('/user-manager', [UserManagerController::class,'index'])->name('dashboard.users');
             Route::get('/user-manager/create', [UserManagerController::class,'create'])->name('dashboard.users.create');
             Route::post('/user-manager', [UserManagerController::class,'store'])->name('dashboard.users.store')->middleware('throttle:10,1');
