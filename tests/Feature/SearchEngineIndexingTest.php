@@ -31,7 +31,14 @@ final class SearchEngineIndexingTest extends TestCase
 
     private function category(): MarketplaceCategory
     {
+        $admin = User::query()->create([
+            'name' => 'SEO Category Admin', 'role' => 'admin',
+            'email' => uniqid('seo-admin', true).'@example.test',
+            'password' => 'SecurePasswordOne!',
+        ]);
+
         return MarketplaceCategory::query()->create([
+            'created_by' => $admin->id,
             'type' => 'service', 'name' => 'Technical Review', 'is_active' => true,
             'description' => 'Professional technical review services.',
         ]);
