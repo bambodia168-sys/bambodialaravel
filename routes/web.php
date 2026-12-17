@@ -692,6 +692,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/ai-draft-studio', [AiDraftSettingsController::class,'disconnect'])
                     ->name('dashboard.ai-draft.disconnect')->middleware('throttle:3,1');
                 Route::get('/bot-protection', [TurnstileProtectionController::class,'index'])->name('dashboard.turnstile.index');
+                Route::patch('/bot-protection/policy', [TurnstileProtectionController::class,'policy'])->name('dashboard.turnstile.policy')->middleware('throttle:8,1');
                 Route::post('/bot-protection/configure', [TurnstileProtectionController::class,'configure'])->name('dashboard.turnstile.configure')->middleware('throttle:5,1');
                 Route::post('/bot-protection/test', [TurnstileProtectionController::class,'verify'])->name('dashboard.turnstile.verify')->middleware('throttle:8,1');
                 Route::patch('/bot-protection/status', [TurnstileProtectionController::class,'status'])->name('dashboard.turnstile.status')->middleware('throttle:8,1');
