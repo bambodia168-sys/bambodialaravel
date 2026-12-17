@@ -20,7 +20,7 @@
     @php($freelancerStyles = \Illuminate\Support\Arr::shuffle([1, 2, 3, 4]))
     <div class="public-creator-grid public-creator-grid--directory">
       @forelse($creators as $creator)
-        <x-public-creator-card :creator="$creator" :badges="\App\Support\CreatorBadgeAwards::earned($creator, $badgeCatalog)" :style="$freelancerStyles[$loop->index] ?? null"/>
+        <x-public-creator-card :creator="$creator" :badges="$creatorBadges->get($creator->id, collect())" :style="$freelancerStyles[$loop->index] ?? null"/>
       @empty
         <div class="marketplace-empty">No public creator profiles match your search.</div>
       @endforelse
