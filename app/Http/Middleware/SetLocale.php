@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use App\Support\RequestReadMemo;
 use App\Models\SiteSetting;
 use App\Models\SiteLanguage;
 use App\Models\SiteTranslationEntry;
@@ -17,6 +18,18 @@ class SetLocale
     public const SUPPORTED = ['en', 'zh', 'km', 'ko', 'ja', 'th', 'vi', 'de', 'fr', 'hi', 'id', 'ms', 'es'];
 
     public function handle(Request $request, Closure $next): Response
+    {
+        RequestReadMemo::begin($request);
+        try {
+            return $this->localized($request, $next);
+        } finally {
+            RequestReadMemo::end($request);
+            // Never leak a localized path formatter or memo to another request.
+            URL::formatPathUsing(static fn (string $path): string => $path);
+        }
+    }
+
+    private function localized(Request $request, Closure $next): Response
     {
         $pathLanguage = $request->segment(1);
         $persisted = $request->user()?->locale
@@ -35,12 +48,17 @@ class SetLocale
         // custom term could hide all remaining built-in Khmer/Chinese/etc terms.
         app('translator')->get('ui', [], $language, false);
         $english = require lang_path('en/ui.php');
-        foreach (SiteTranslationEntry::query()->where('language_code',$language)->get() as $entry) {
+        $lines = [];
+        foreach (SiteTranslationEntry::query()->where('language_code',$language)
+            ->get(['translation_key','translation_value','is_translated']) as $entry) {
             $translated = $entry->is_translated && trim((string)$entry->translation_value)!==''
                 ? $entry->translation_value : ($english[$entry->translation_key] ?? null);
             if ($translated !== null) {
-                Lang::addLines(['ui.'.$entry->translation_key=>$translated],$language);
+                $lines['ui.'.$entry->translation_key] = $translated;
             }
+        }
+        if ($lines !== []) {
+            Lang::addLines($lines, $language);
         }
         $request->attributes->set('bambodia_language', $language);
 
@@ -58,12 +76,6 @@ class SetLocale
             });
         }
 
-        try {
-            return $next($request);
-        } finally {
-            // Avoid leaking one request's locale to the next request in tests
-            // or to an Octane-style long-running application process.
-            URL::formatPathUsing(static fn (string $path): string => $path);
-        }
+        return $next($request);
     }
 }
