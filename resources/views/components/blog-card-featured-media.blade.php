@@ -16,6 +16,7 @@
 @if($isImage)
   <img src="{{ $featuredMedia->previewUrl() }}"
        alt="{{ $featuredMedia->alt_text ?: $post->title }}"
+       @if($variantSrcset=\App\Support\Media\PreviewVariants::srcset($featuredMedia)) srcset="{{ $variantSrcset }}" sizes="(max-width: 600px) 90vw, (max-width: 1024px) 45vw, 320px" @endif
        loading="lazy" decoding="async">
 @elseif($isVideo)
   {{-- A private uploaded video is only requested via the existing access-controlled
