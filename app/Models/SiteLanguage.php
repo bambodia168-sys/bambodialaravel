@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Support\RequestReadMemo;
 
 final class SiteLanguage extends Model
 {
@@ -27,7 +28,12 @@ final class SiteLanguage extends Model
 
     public static function activeCodes(): array
     {
-        $codes = static::query()->where('is_enabled',true)->pluck('code')->all();
-        return array_values(array_unique(['en', ...$codes]));
+        return array_values(array_unique(['en', ...array_keys(self::activeNames())]));
+    }
+
+    public static function activeNames(): array
+    {
+        return RequestReadMemo::remember(self::class, static fn (): array =>
+            static::query()->where('is_enabled',true)->pluck('name','code')->all());
     }
 }
