@@ -32,10 +32,9 @@ final class SiteSeoPage extends Model
     public static function forRequest(Request $request): ?self
     {
         $path = self::publicPath($request);
-        $locale = app()->getLocale();
-        return self::query()->where('path', $path)->where('is_active', true)
-            ->whereIn('locale', array_values(array_unique([$locale, 'en'])))
-            ->orderByRaw('CASE WHEN locale = ? THEN 0 ELSE 1 END', [$locale])
-            ->first();
+        $key = \App\Support\SeoIndexing::key($request);
+        $pages = self::query()->whereIn('path', array_unique([$key, $path]))
+            ->where('is_active', true)->whereIn('locale', array_unique([app()->getLocale(), 'en']))->get();
+        return \App\Support\SeoIndexing::overrideFor($pages, $key, app()->getLocale());
     }
 }

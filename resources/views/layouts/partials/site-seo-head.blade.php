@@ -21,6 +21,8 @@
   $keywords=$seoPage?->keywords ?: \App\Models\SiteSetting::setting('seo.default_keywords');
   $ogImage=trim($__env->yieldContent('social_image',''))
     ?: ($seoPage?->og_image_url ?: \App\Support\SiteIdentity::sharingImage($locale));
+  $alternates=\App\Support\SeoIndexing::alternates(request(), $canonical, $robots);
+  $schema=(!$privatePath && $robots === 'index,follow') ? \App\Support\SeoStructuredData::graph(request(), $canonical, $pageTitle, $pageDescription, $ogImage, ($listing??null) instanceof \App\Models\MarketplaceListing ? $listing : null, ($entry??null) instanceof \App\Models\ContentEntry ? $entry : null) : [];
 @endphp
 <title>{{ $pageTitle }}</title>
 <meta name="description" content="{{ $pageDescription }}">
@@ -40,3 +42,9 @@
 <meta name="twitter:title" content="{{ $pageTitle }}">
 <meta name="twitter:description" content="{{ $pageDescription }}">
 @if($ogImage!=='')<meta name="twitter:image" content="{{ $ogImage }}">@endif
+@foreach($alternates as $language => $alternate)
+<link rel="alternate" hreflang="{{ $language }}" href="{{ $alternate }}">
+@endforeach
+@if($schema)
+<script type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
+@endif

@@ -95,6 +95,75 @@ final class SeoIndexing
         return self::absolute($path, http_build_query($params, '', '&', PHP_QUERY_RFC3986), $locale);
     }
 
+    /** Database override keys use the canonical public identity, without locale. */
+    public static function key(Request $request): string
+    {
+        $canonical = self::canonical($request);
+        $query = parse_url($canonical, PHP_URL_QUERY);
+        return SiteSeoPage::publicPath($request).($query !== null ? '?'.$query : '');
+    }
+
+    public static function overrideFor($pages, string $key, string $locale): ?SiteSeoPage
+    {
+        $path = explode('?', $key, 2)[0];
+        foreach (array_unique([$key, $path]) as $candidate) {
+            $matches = $pages->filter(fn ($page) => $page->path === $candidate && $page->is_active);
+            $page = $matches->firstWhere('locale', $locale);
+            if ($page) return $page;
+            if ($path !== '/' && ($page = $matches->firstWhere('locale', 'en'))) return $page;
+        }
+
+        return null;
+    }
+
+    /** Recognize only approved public routes and canonical query syntax. */
+    public static function validOverrideKey(string $key): bool
+    {
+        if (strlen($key) > 180 || ! preg_match('~^/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]*(?:\?[a-zA-Z0-9_=&%-]+)?$~D', $key)) return false;
+        $path = explode('?', $key, 2)[0];
+        if (in_array(explode('/', ltrim($path, '/'))[0], SetLocale::SUPPORTED, true)) return false;
+        try {
+            $request = Request::create($key, 'GET');
+            $route = app('router')->getRoutes()->match($request);
+            $request->setRouteResolver(fn () => $route);
+            if (! self::isPublicRoute($request)) return false;
+            return self::key($request) === $key;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            return false;
+        }
+    }
+
+    public static function alternates(Request $request, string $canonical, string $robots): array
+    {
+        if ($robots !== 'index,follow' || ! SiteSetting::enabled('seo.hreflang') || ! self::isPublicRoute($request)) return [];
+        $key = self::key($request);
+        [$path, $query] = array_pad(explode('?', $key, 2), 2, '');
+        // Never annotate arbitrary filtered/paginated searches or conflicting canonicals.
+        if ($query !== '' && ! preg_match('/^type=(product|project|service|freelance)(?:&category=[0-9]+)?$/D', $query)
+            && ! preg_match('/^=[0-9]{9}-[a-z0-9-]+$/D', $query)) return [];
+        if ($canonical !== self::absolute($path, $query, self::pathLocale($request))) return [];
+        $active = \App\Models\SiteLanguage::activeCodes();
+        $pages = SiteSeoPage::query()->whereIn('path', array_unique([$key, $path]))->where('is_active', true)->get();
+        $result = [];
+        $isDiscovery = in_array(self::routeName($request), ['home','marketplace.search','jobs','blog','creators.index','support','policy-center'], true);
+        // Content/detail pages are annotated only with explicit translated metadata.
+        foreach ($active as $lang) {
+            if (! $isDiscovery && ! $pages->contains(fn ($page) => $page->path === $key && $page->locale === $lang)) continue;
+            $url = self::absolute($path, $query, $lang);
+            $override = self::overrideFor($pages, $key, $lang);
+            if (self::configuredRobots($override) === 'index,follow' && (! $override?->canonical_url || $override->canonical_url === $url)) {
+                $result[$lang] = $url;
+            }
+        }
+        $default = SiteSetting::setting('site.default_locale');
+        $default = in_array($default, $active, true) ? $default : 'en';
+        $defaultOverride = self::overrideFor($pages, $key, $default);
+        $defaultUrl = self::absolute($path, $query);
+        if (self::configuredRobots($defaultOverride) === 'index,follow'
+            && (! $defaultOverride?->canonical_url || $defaultOverride->canonical_url === $defaultUrl)) $result['x-default'] = $defaultUrl;
+        return count($result) > 1 && in_array($canonical, $result, true) ? $result : [];
+    }
+
     public static function robots(Request $request, ?SiteSeoPage $page, bool $preview = false): string
     {
         if (! self::isPublicRoute($request) || $preview) {
