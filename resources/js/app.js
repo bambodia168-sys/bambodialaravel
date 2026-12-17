@@ -1,9 +1,16 @@
 import '../css/video-player.css';
-import { initBlogPremiumPlayers } from './blog-premium-player.js';
-import { initConfiguredPlayers } from './video-player.js';
-
-document.addEventListener('DOMContentLoaded', initBlogPremiumPlayers);
-document.addEventListener('DOMContentLoaded', initConfiguredPlayers);
+// Player CSS remains available for layout stability; controller modules load
+// only on pages that actually use their controls.
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.querySelector('[data-blog-premium-player]')) {
+        import('./blog-premium-player.js').then(({ initBlogPremiumPlayers }) => initBlogPremiumPlayers())
+            .catch(() => console.warn('Blog player enhancement unavailable'));
+    }
+    if (document.querySelector('[data-player-settings-form], [data-configured-player]')) {
+        import('./video-player.js').then(({ initConfiguredPlayers }) => initConfiguredPlayers())
+            .catch(() => console.warn('Video player enhancement unavailable'));
+    }
+});
 
 const root = document.documentElement;
 
