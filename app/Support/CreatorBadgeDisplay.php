@@ -11,10 +11,11 @@ final class CreatorBadgeDisplay
 
     public static function settings(): object
     {
-        return DB::table('creator_badge_settings')->where('id',1)->first() ?? (object)[
-            'display_mode'=>'badge',
-            'badge_size'=>'standard',
-            'tooltips_enabled'=>true,
-        ];
+        return clone RequestReadMemo::remember(self::class, static fn () =>
+            DB::table('creator_badge_settings')->where('id',1)->first() ?? (object)[
+                'display_mode'=>'badge',
+                'badge_size'=>'standard',
+                'tooltips_enabled'=>true,
+            ]);
     }
 }
