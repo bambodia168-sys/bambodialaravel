@@ -274,3 +274,20 @@ Artisan::command('support:purge-credentials', function (): int {
 })->purpose('Cryptographically erase expired temporary ticket credentials');
 
 Schedule::command('support:purge-credentials')->hourly()->withoutOverlapping();
+
+// Bounded, private performance work; never cache authenticated HTML or media.
+Schedule::command('performance:prepare-previews --limit=12 --seconds=45')
+    ->everyTenMinutes()->withoutOverlapping(20)->runInBackground();
+
+Artisan::command('performance:sample', function (): int {
+    $results=\App\Support\Performance\PublicTiming::sample();
+    $this->info(json_encode($results,JSON_THROW_ON_ERROR));
+    return collect($results)->every(fn ($r)=>$r['http']===200) ? 0 : 1;
+})->purpose('Record guest HTTP performance without retaining response content');
+
+Artisan::command('performance:report {--hours=24}', function (): int {
+    $this->info(json_encode(\App\Support\Performance\PublicTiming::report((int)$this->option('hours')),JSON_THROW_ON_ERROR));
+    return 0;
+})->purpose('Show aggregate public route uptime and response-time percentiles');
+
+Schedule::command('performance:sample')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
