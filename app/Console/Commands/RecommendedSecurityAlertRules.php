@@ -32,6 +32,8 @@ final class RecommendedSecurityAlertRules extends Command
         'security.waf.rules.changed' => [1, 15, 60],
         'security.waf.block_sample' => [1, 15, 60],
         'security.waf.disconnected' => [1, 15, 60],
+        'feature.flag.changed' => [1, 15, 60],
+        'feature.flag.schedule.skipped' => [1, 15, 60],
         'cloud.upload_mode.changed' => [1, 15, 60],
         'user.account.invalidated' => [1, 15, 60],
         'auth.two_factor.disabled' => [1, 15, 60],
