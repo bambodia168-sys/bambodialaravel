@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Support\RequestReadMemo;
 use Illuminate\Support\Facades\Storage;
 
 final class SiteBrandAsset extends Model
@@ -28,7 +29,12 @@ final class SiteBrandAsset extends Model
             throw new \InvalidArgumentException('Unknown branding asset slot.');
         }
 
-        $file = static::query()->whereKey($slot)->first();
+        $files = RequestReadMemo::remember(
+            self::class,
+            fn () => static::query()->whereIn('slot', array_keys(self::SLOTS))->get(['slot','storage_path'])->keyBy('slot'),
+            fn () => static::query()->whereKey($slot)->get(['slot','storage_path'])->keyBy('slot'),
+        );
+        $file = $files->get($slot);
         return $file
             ? Storage::disk('public')->url($file->storage_path)
             : asset(self::SLOTS[$slot]['fallback']);
