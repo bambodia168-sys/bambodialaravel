@@ -54,6 +54,19 @@ Artisan::command('security:alerts-scan', function (): int {
 
 Schedule::command('security:alerts-scan')->everyMinute()->withoutOverlapping();
 
+Artisan::command('security:bot-scan', function (): int {
+    $this->info(app(\App\Support\Security\BotProtectionMonitoring::class)->scan().' aggregate bot signals recorded.');
+    return 0;
+})->purpose('Evaluate observed bot challenge thresholds; never block users');
+Schedule::command('security:bot-scan')->everyMinute()->withoutOverlapping();
+
+Artisan::command('security:bot-prune', function (): int {
+    $this->info(app(\App\Support\Security\BotProtectionMonitoring::class)->prune().' expired aggregate bot records removed.');
+    return 0;
+})->purpose('Retain 90 UTC calendar days of bot monitoring aggregates');
+Schedule::command('security:bot-prune')->dailyAt('03:25')->withoutOverlapping();
+
+
 
 /**
  * Read-only publication inventory. Safe for an operator to run in production,

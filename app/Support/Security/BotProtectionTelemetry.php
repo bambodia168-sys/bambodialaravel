@@ -32,11 +32,12 @@ final class BotProtectionTelemetry
      * account identifier, credential or provider response is ever retained.
      * Failure to record telemetry never changes the verification decision.
      */
-    public static function record(string $action, string $outcome): void
+    public static function record(string $action, string $outcome, ?int $duration = null): void
     {
         if (! isset(self::ACTIONS[$action], self::OUTCOMES[$outcome])) {
             return;
         }
+        BotProtectionMonitoring::record($action,$outcome,$duration);
         try {
             $key=self::key(now()->utc()->toDateString(),$action,$outcome);
             Cache::add($key,0,now()->addDays(8));

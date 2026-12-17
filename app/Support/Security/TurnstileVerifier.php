@@ -18,12 +18,14 @@ final class TurnstileVerifier
 
     public static function verifyOutcome(TurnstileBotProtection $config, Request $request, string $action): string
     {
-        $outcome=self::evaluate($config,$request,$action);
-        BotProtectionTelemetry::record($action,$outcome);
+        $providerAttempt=false;
+        $started=hrtime(true);
+        $outcome=self::evaluate($config,$request,$action,$providerAttempt);
+        BotProtectionTelemetry::record($action,$outcome,$providerAttempt?(int)((hrtime(true)-$started)/1000000):null);
         return $outcome;
     }
 
-    private static function evaluate(TurnstileBotProtection $config, Request $request, string $action): string
+    private static function evaluate(TurnstileBotProtection $config, Request $request, string $action, bool &$providerAttempt): string
     {
         if (! isset(BotProtectionTelemetry::ACTIONS[$action])) {
             return 'configuration_error';
@@ -37,6 +39,7 @@ final class TurnstileVerifier
         }
 
         try {
+            $providerAttempt=true;
             $response=Http::asForm()->withoutRedirecting()->connectTimeout(3)->timeout(6)->post(self::VERIFY_URL,[
                 'secret'=>$config->secret_key,
                 'response'=>$token,

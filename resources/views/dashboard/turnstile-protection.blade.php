@@ -1,14 +1,24 @@
 @extends('layouts.dashboard')
-@section('title','Bot Protection Center')
+@section('title','Bot Protection Center Pro')
 @section('content')
 <div class="page-intro">
-  <h1>Bot Protection Center</h1>
-  <p>Manage Cloudflare Turnstile, review server-side verification outcomes and inspect authentication route coverage.</p>
+  <h1>Bot Protection Center Pro</h1>
+  <p>Monitor automated abuse signals, manage challenge protection and review security operations.</p>
 </div>
 <nav class="panel" aria-label="Bot Protection Center sections">
-  <div class="panel-head user-manager-heading-actions">
-    @foreach(['overview'=>'Overview','configuration'=>'Configuration','traffic'=>'Verification analytics','coverage'=>'Route coverage','activity'=>'Activity & diagnostics'] as $key=>$label)
-      <a href="{{ route('dashboard.turnstile.index',['tab'=>$key]) }}" class="btn {{ $tab===$key?'primary':'subtle' }}" @if($tab===$key) aria-current="page" @endif>{{ $label }}</a>
+  <div style="padding:18px 22px;display:grid;gap:14px">
+    @foreach([
+        'Monitor'=>['overview'=>'Overview','traffic'=>'Analytics','threats'=>'Threat intelligence','health'=>'Provider health','alerts'=>'Security alerts','reports'=>'Reports'],
+        'Manage'=>['configuration'=>'Configuration','policies'=>'Monitoring policies','coverage'=>'Route coverage','limits'=>'Rate-limit inventory','waf'=>'Cloudflare WAF','activity'=>'Activity & diagnostics'],
+    ] as $group=>$tabs)
+      <div style="display:grid;gap:8px">
+        <span class="hint" style="font-weight:700">{{ $group }}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          @foreach($tabs as $key=>$label)
+            <a href="{{ route('dashboard.turnstile.index',['tab'=>$key]) }}" class="btn {{ $tab===$key?'primary':'subtle' }}" @if($tab===$key) aria-current="page" @endif>{{ $label }}</a>
+          @endforeach
+        </div>
+      </div>
     @endforeach
   </div>
 </nav>
@@ -20,16 +30,22 @@
 </div>
 @if($tab==='overview')
 <section class="panel" style="margin-top:20px">
-  <div class="panel-head"><div><h2>Cloudflare Turnstile health</h2><p>Enabled challenges are fail-closed. A provider error cannot silently turn off protection. An old connection test does not disable existing active checks.</p></div><a class="btn subtle" href="{{ route('dashboard.turnstile.index',['tab'=>'activity']) }}">Review diagnostics</a></div>
+  <div class="panel-head"><div><h2>Security operations</h2><p>Cloudflare Turnstile · Seven UTC calendar days of new durable monitoring observations. Rejections are signals, not proof of an attack.</p></div><a class="btn subtle" href="{{ route('dashboard.turnstile.index',['tab'=>'traffic']) }}">View analytics</a></div>
   <div class="metrics" style="padding:0 22px 18px">
-    <div class="metric"><span>Verified requests · 7 days</span><strong>{{ $telemetry['available']&&$telemetry['observations']?number_format($telemetry['totals']['verified']):'—' }}</strong></div>
-    <div class="metric"><span>Rejected requests · 7 days</span><strong>{{ $telemetry['available']&&$telemetry['observations']?number_format($telemetry['totals']['rejected']):'—' }}</strong></div>
-    <div class="metric"><span>Provider or configuration issues</span><strong>{{ $telemetry['available']&&$telemetry['observations']?number_format($telemetry['totals']['provider_issues']):'—' }}</strong></div>
+    <div class="metric"><span>Verified challenges</span><strong>{{ number_format($monitoring['totals']['verified']) }}</strong></div>
+    <div class="metric"><span>Rejected challenges</span><strong>{{ number_format($monitoring['totals']['rejected']) }}</strong></div>
+    <div class="metric"><span>Provider / credential issues</span><strong>{{ number_format($monitoring['totals']['provider_issues']) }}</strong></div>
+    <div class="metric"><span>Observed provider calls</span><strong>{{ number_format($monitoring['totals']['provider_calls']) }}</strong></div>
   </div>
-  <p class="hint" style="padding:0 22px 18px"> {{ !$telemetry['available']?'Verification counters are currently unavailable.':(!$telemetry['observations']?'No verification outcomes recorded in the selected period.':'Counts reflect actual server-side verification attempts, not confirmed attacks.') }} <a href="{{ route('dashboard.turnstile.index',['tab'=>'traffic']) }}">View verification analytics</a>.</p>
+  <p class="hint" style="padding:0 22px 18px">{{ $monitoring['latest']?'Latest recorded UTC hour: '.$monitoring['latest']:'No new durable observations yet. Monitoring begins with this release.' }} Existing enforcement is unchanged and fails closed.</p>
 </section>
+<div class="metrics" style="margin-top:20px">
+  @foreach(['threats'=>['Threat intelligence','Inspect observed threshold signals'],'policies'=>['Monitoring policies','Configure alert thresholds without blocking users'],'health'=>['Provider health','Review actual provider outcomes'],'reports'=>['Security reports','Download aggregate CSV evidence']] as $key=>[$label,$description])
+    <div class="metric"><span>{{ $label }}</span><p>{{ $description }}</p><a class="btn subtle" href="{{ route('dashboard.turnstile.index',['tab'=>$key]) }}">Open {{ strtolower($label) }}</a></div>
+  @endforeach
+</div>
 @endif
-@if(in_array($tab,['overview','configuration'],true))
+@if($tab==='configuration')
 <section class="panel" style="margin-top:20px">
   <div class="panel-head"><div><h2>Cloudflare keys</h2><p>Add a Turnstile widget from your Cloudflare dashboard using this website hostname. Never paste keys into public HTML.</p></div></div>
   <form class="settings-form" method="post" action="{{ route('dashboard.turnstile.configure') }}" autocomplete="off">
@@ -90,36 +106,97 @@
 @endif
 
 @endif
-@if($tab==='traffic')
+@if(in_array($tab,['traffic','health','reports'],true))
 <section class="panel" style="margin-top:20px">
-  <div class="panel-head"><div><h2>Verification analytics</h2><p>Daily aggregate server-side outcomes since this feature was installed. Counts exclude requests that never reached an enabled challenge. Cache counters are best-effort and may reset on cache eviction.</p></div></div>
+  <div class="panel-head"><div><h2>{{ ['traffic'=>'Verification analytics','health'=>'Observed provider health','reports'=>'Security reports'][$tab] }}</h2><p>Durable aggregate data, retained for 90 UTC calendar days. Administrative tests are separated from public traffic. Data starts with this release; old cache counters are not imported.</p></div>
+    @if($tab==='reports')<a class="btn primary" href="{{ route('dashboard.turnstile.index',['tab'=>'reports','period'=>$period,'export'=>'csv']) }}">Download hourly CSV</a>@endif
+  </div>
   <form method="get" action="{{ route('dashboard.turnstile.index') }}" class="settings-form">
-    <input type="hidden" name="tab" value="traffic">
-    <label for="period">Reporting period (UTC)</label>
-    <select name="period" id="period"><option value="1" @selected($period==='1')>Today</option><option value="7" @selected($period==='7')>Last seven calendar days</option></select>
+    <input type="hidden" name="tab" value="{{ $tab }}">
+    <label for="period">Reporting period (UTC calendar days)</label>
+    <select name="period" id="period">@foreach([1=>'Today',7=>'Last 7 days',30=>'Last 30 days',90=>'Last 90 days'] as $value=>$label)<option value="{{ $value }}" @selected((int)$period===$value)>{{ $label }}</option>@endforeach</select>
     <button class="btn primary" type="submit">Apply period</button>
   </form>
-  @if(!$telemetry['available'])
-    <p class="hint" style="padding:20px">Verification counters are unavailable. Enforcement remains independent of analytics.</p>
-  @elseif(!$telemetry['observations'])
-    <p class="hint" style="padding:20px">No verification outcomes recorded in this period. New requests will populate the counters.</p>
+  <div class="metrics" style="padding:0 22px 18px">
+    <div class="metric"><span>Verified challenges</span><strong>{{ number_format($monitoring['totals']['verified']) }}</strong></div>
+    <div class="metric"><span>Rejected challenges</span><strong>{{ number_format($monitoring['totals']['rejected']) }}</strong></div>
+    <div class="metric"><span>Provider / credential issues</span><strong>{{ number_format($monitoring['totals']['provider_issues']) }}</strong></div>
+    <div class="metric"><span>Administrative test attempts</span><strong>{{ number_format($monitoring['totals']['admin_tests']) }}</strong></div>
+  </div>
+  @if($tab==='health')
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>Provider indicator</th><th>Observed state</th></tr></thead><tbody>
+      <tr><td>Public provider calls</td><td>{{ number_format($monitoring['totals']['provider_calls']) }}</td></tr>
+      <tr><td>Mean provider-attempt processing time</td><td>{{ $monitoring['totals']['provider_calls']?number_format($monitoring['totals']['duration_ms']/$monitoring['totals']['provider_calls']).' ms':'No samples' }}</td></tr>
+      <tr><td>Latest verified public challenge (UTC hour)</td><td>{{ $monitoring['lastVerified']??'Not observed' }}</td></tr>
+      <tr><td>Latest provider issue (UTC hour)</td><td>{{ $monitoring['lastIssue']??'Not observed' }}</td></tr>
+      <tr><td>Provider failure handling</td><td>Fail closed for enabled forms</td></tr>
+    </tbody></table></div>
+    <p class="hint" style="padding:18px 22px">This is passive observation, not an uptime probe or health guarantee. A period without traffic is not evidence of provider availability. <a href="{{ route('dashboard.turnstile.index',['tab'=>'configuration']) }}">Run a real connection test.</a></p>
   @else
-    <div class="table-scroll"><table class="data-table">
-      <thead><tr><th>Outcome</th>@foreach(\App\Support\Security\BotProtectionTelemetry::ACTIONS as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
-      <tbody>
-        @foreach(\App\Support\Security\BotProtectionTelemetry::OUTCOMES as $key=>$label)
-          <tr><td>{{ $label }}</td>@foreach($telemetry['byAction'] as $counts)<td>{{ number_format($counts[$key]) }}</td>@endforeach</tr>
-        @endforeach
-        <tr><td><strong>Total validation attempts</strong></td>@foreach($telemetry['byAction'] as $counts)<td><strong>{{ number_format(array_sum($counts)) }}</strong></td>@endforeach</tr>
-      </tbody>
-    </table></div>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>UTC date</th><th>Verified</th><th>Rejected</th><th>Provider/configuration issues (subset)</th></tr></thead><tbody>
-    @foreach($telemetry['byDay'] as $date=>$counts)
-      <tr><td>{{ $date }}</td><td>{{ number_format($counts['verified']) }}</td><td>{{ number_format($counts['rejected']) }}</td><td>{{ number_format($counts['provider_issues']) }}</td></tr>
-    @endforeach
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>Outcome</th>@foreach(\App\Support\Security\BotProtectionTelemetry::ACTIONS as $label)<th>{{ $label }}</th>@endforeach</tr></thead><tbody>
+      @foreach(\App\Support\Security\BotProtectionTelemetry::OUTCOMES as $key=>$label)
+        <tr><td>{{ $label }}</td>@foreach($monitoring['actions'] as $counts)<td>{{ number_format($counts[$key]) }}</td>@endforeach</tr>
+      @endforeach
+    </tbody></table></div>
+    <div class="panel-head"><h2>Daily public outcomes</h2></div>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>UTC date</th><th>Verified</th><th>Rejected</th><th>Provider issues (subset)</th></tr></thead><tbody>
+      @forelse($monitoring['daily'] as $date=>$counts)
+        <tr><td>{{ $date }}</td><td>{{ number_format($counts['verified']) }}</td><td>{{ number_format($counts['rejected']) }}</td><td>{{ number_format($counts['provider_issues']) }}</td></tr>
+      @empty<tr><td colspan="4" class="empty-cell">No public observations in this period.</td></tr>@endforelse
     </tbody></table></div>
   @endif
-  <p class="hint" style="padding:0 22px 18px">No raw IP addresses, tokens, secret keys, account identifiers, or provider response bodies are stored in these counters. Administrative connection tests are separated from public form statistics.</p>
+  <p class="hint" style="padding:18px 22px">Only fixed action and outcome categories, aggregate counts and processing time are stored. No IPs, account IDs, tokens, secrets or response payloads. Recording is best-effort and never changes verification decisions.</p>
+</section>
+@endif
+@if($tab==='policies')
+<section class="panel" style="margin-top:20px">
+  <div class="panel-head"><div><h2>Monitoring policies</h2><p>Configure observations per fixed UTC hour. A threshold creates one signal per policy per hour; it never suspends, blocks, or changes a customer's challenge.</p></div></div>
+  @foreach($policies as $event=>$policy)
+    <form method="post" action="{{ route('dashboard.turnstile.policy') }}" class="settings-form" style="border-top:1px solid var(--border, #d5dae3)">
+      @csrf @method('PATCH')
+      <h3>{{ $policy['label'] }}</h3><input type="hidden" name="event" value="{{ $event }}">
+      <p class="hint">{{ $policy['action']==='register'?'Registration only':'All public protected forms' }} · {{ implode(', ',array_map(fn($outcome)=>\App\Support\Security\BotProtectionTelemetry::OUTCOMES[$outcome],$policy['outcomes'])) }}</p>
+      <label for="threshold-{{ $loop->index }}">Events per UTC hour</label><input id="threshold-{{ $loop->index }}" type="number" name="threshold" min="1" max="10000" required value="{{ $policy['threshold'] }}">
+      <label for="enabled-{{ $loop->index }}">Monitoring state</label><select id="enabled-{{ $loop->index }}" name="enabled"><option value="1" @selected($policy['enabled'])>Enabled</option><option value="0" @selected(!$policy['enabled'])>Paused</option></select>
+      <button type="submit" class="btn primary">Save policy</button>
+    </form>
+  @endforeach
+</section>
+@endif
+@if(in_array($tab,['threats','alerts'],true))
+<section class="panel" style="margin-top:20px">
+  <div class="panel-head"><div><h2>{{ $tab==='threats'?'Observed threat signals':'Security Center alert integration' }}</h2><p>Rules evaluate aggregate challenge outcomes. A signal is a threshold crossing, not proof of malicious activity. The Security Center independently applies its enabled alert rules and cooldowns.</p></div><a class="btn subtle" href="{{ route('security.index',['section'=>'alerts']) }}">Open Security Center</a></div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>Signal</th><th>Hourly threshold</th><th>Monitoring</th><th>Alert rule</th></tr></thead><tbody>
+    @foreach($policies as $policy)<tr><td>{{ $policy['label'] }}</td><td>{{ number_format($policy['threshold']) }}</td><td>{{ $policy['enabled']?'Enabled':'Paused' }}</td><td>{{ $policy['alert_enabled']?'Enabled in Security Center':'Not enabled' }}</td></tr>@endforeach
+  </tbody></table></div>
+</section>
+<section class="panel" style="margin-top:20px">
+  <div class="panel-head"><div><h2>Recent signals</h2><p>Up to 100 recorded threshold crossings; values are the observed count when the signal first fired.</p></div><a class="btn subtle" href="{{ route('dashboard.turnstile.index',['tab'=>'policies']) }}">Manage thresholds</a></div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>Signal</th><th>UTC hour</th><th>Observed / threshold</th><th>Detected UTC</th></tr></thead><tbody>
+    @forelse($signals as $signal)<tr><td>{{ $policies[$signal->event]['label']??'Archived signal' }}</td><td>{{ $signal->bucket }}</td><td>{{ number_format($signal->observed) }} / {{ number_format($signal->threshold) }}</td><td>{{ $signal->detected_at }}</td></tr>
+    @empty<tr><td colspan="4" class="empty-cell">No recorded threshold crossings.</td></tr>@endforelse
+  </tbody></table></div>
+</section>
+@endif
+@if($tab==='limits')
+<section class="panel" style="margin-top:20px">
+  <div class="panel-head"><div><h2>Marketplace rate-limit inventory</h2><p>Read-only inspection of actual route middleware. A route without a route-level throttle may have independent authentication, authorization, or controller controls.</p></div></div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>Operation</th><th>Registered route</th><th>Route-level throttle</th></tr></thead><tbody>
+    @foreach($marketplaceLimits as $row)<tr><td>{{ $row['label'] }}</td><td class="mono">{{ implode(' / ',$row['methods']) }} {{ $row['route']?'/'.$row['route']:'Not registered' }}</td><td>{{ $row['limits']?implode('; ',$row['limits']):'No route-level throttle found' }}</td></tr>@endforeach
+  </tbody></table></div>
+  <p class="hint" style="padding:18px 22px">Existing rate limits are unchanged. Review business traffic and false-positive impact before changing any limiter. Search indexing, payment callbacks, API and MCP clients are not challenged by this upgrade.</p>
+</section>
+@endif
+@if($tab==='waf')
+<section class="panel" style="margin-top:20px">
+  <div class="panel-head"><div><h2>Cloudflare WAF readiness</h2><p>Turnstile credentials do not grant Cloudflare zone or firewall management access.</p></div><a class="btn subtle" href="https://dash.cloudflare.com/" rel="noopener noreferrer" target="_blank">Open Cloudflare dashboard</a></div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>Control</th><th>State</th></tr></thead><tbody>
+    <tr><td>Turnstile</td><td>{{ $config?->is_enabled?'Enabled':'Disabled' }}</td></tr>
+    <tr><td>Cloudflare zone, subscription and firewall rules</td><td>Not connected / not verified</td></tr>
+    <tr><td>WAF rule management</td><td>External management only; no firewall changes made</td></tr>
+    <tr><td>DDoS and managed rules</td><td>Verify in Cloudflare for this zone and plan</td></tr>
+  </tbody></table></div>
+  <p class="hint" style="padding:18px 22px">Before enabling edge challenges, validate the zone, plan, payment and OAuth callbacks, API clients, crawler access and emergency recovery. Do not infer WAF coverage from an active Turnstile widget.</p>
 </section>
 @endif
 @if($tab==='coverage')
