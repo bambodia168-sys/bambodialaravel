@@ -1,6 +1,6 @@
 @props(['compact' => false])
 @php
-$names = \App\Models\SiteLanguage::query()->where('is_enabled',true)->pluck('name','code')->all();
+$names = \App\Models\SiteLanguage::activeNames();
 $current = app()->getLocale();
 @endphp
 <details {{ $attributes->class(['language-menu', 'auth-language-menu' => $compact]) }}>

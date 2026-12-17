@@ -10,6 +10,7 @@ use App\Models\MarketplaceListing;
 use App\Models\SavedListing;
 use App\Models\SavedJob;
 use App\Models\User;
+use App\Support\CreatorBadgeAwards;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,6 +22,7 @@ class HomeController extends Controller
         $searchEnabled=FeatureFlag::isEnabled('marketplace_search');
         $recentListings=new Collection();
         $freelancers=collect();
+        $creatorBadges=collect();
         $badgeCatalog=collect();
         $listingTotals=collect();
         $savedIds=[];
@@ -75,6 +77,7 @@ class HomeController extends Controller
 
             if ($freelancers->isNotEmpty()) {
                 $badgeCatalog=CreatorBadge::query()->where('enabled', true)->orderBy('sort_order')->get();
+                $creatorBadges=CreatorBadgeAwards::earnedForCreators($freelancers, $badgeCatalog);
             }
 
             if($request->user()){
@@ -101,7 +104,7 @@ class HomeController extends Controller
             : [];
 
         return view('home',compact(
-            'searchEnabled','recentListings','freelancers','badgeCatalog','listingTotals','savedIds','recentJobs','savedJobIds','recentPosts'
+            'searchEnabled','recentListings','freelancers','creatorBadges','badgeCatalog','listingTotals','savedIds','recentJobs','savedJobIds','recentPosts'
         ));
     }
 }

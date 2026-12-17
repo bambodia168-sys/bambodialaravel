@@ -53,7 +53,9 @@ class CreatorProfileController extends Controller
             ->orderBy('name')->orderBy('id')->paginate(10)->withQueryString();
         $badgeCatalog=CreatorBadge::query()->where('enabled', true)->orderBy('sort_order')->get();
 
-        return view('creators.index',compact('creators','search','badgeCatalog'));
+        $creatorBadges=CreatorBadgeAwards::earnedForCreators($creators->getCollection(),$badgeCatalog);
+
+        return view('creators.index',compact('creators','search','creatorBadges','badgeCatalog'));
     }
 
     public function show(Request $request,string $creator): View

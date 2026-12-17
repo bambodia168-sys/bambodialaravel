@@ -143,7 +143,7 @@ final class SeoIndexing
             && ! preg_match('/^=[0-9]{9}-[a-z0-9-]+$/D', $query)) return [];
         if ($canonical !== self::absolute($path, $query, self::pathLocale($request))) return [];
         $active = \App\Models\SiteLanguage::activeCodes();
-        $pages = SiteSeoPage::query()->whereIn('path', array_unique([$key, $path]))->where('is_active', true)->get();
+        $pages = SiteSeoPage::activeForKey($key);
         $result = [];
         $isDiscovery = in_array(self::routeName($request), ['home','marketplace.search','jobs','blog','creators.index','support','policy-center'], true);
         // Content/detail pages are annotated only with explicit translated metadata.

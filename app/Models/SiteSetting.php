@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Support\RequestReadMemo;
 
 class SiteSetting extends Model
 {
@@ -104,8 +105,13 @@ class SiteSetting extends Model
             throw new \InvalidArgumentException('Unknown site setting.');
         }
 
-        return (string)(self::query()->whereKey($key)->value('value')
-            ?? $default ?? self::DEFINITIONS[$key]['default']);
+        $values = RequestReadMemo::remember(
+            self::class,
+            fn () => self::query()->whereIn('key', array_keys(self::DEFINITIONS))->pluck('value','key'),
+            fn () => self::query()->whereKey($key)->pluck('value','key'),
+        );
+
+        return (string)($values->get($key) ?? $default ?? self::DEFINITIONS[$key]['default']);
     }
 
     public static function enabled(string $key): bool { return self::setting($key)==='1'; }
