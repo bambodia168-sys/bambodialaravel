@@ -107,6 +107,7 @@ use App\Http\Controllers\Dashboard\FeatureManagerController;
 use App\Http\Controllers\Dashboard\ContentManagerController;
 use App\Http\Controllers\Dashboard\PostManagerController;
 use App\Http\Controllers\Dashboard\PolicyManagerController;
+use App\Http\Controllers\SeoController;
 use App\Support\OrderReference;
 use Illuminate\Support\Facades\Route;
 
@@ -152,6 +153,14 @@ foreach (['product', 'project', 'freelance', 'service'] as $type) {
 }
 
 // Dedicated authenticated pages for resource comments and private support.
+// Preserve legacy indexed marketplace URLs after the storefront route change.
+Route::get('/marketplace', [SeoController::class, 'legacyIndex'])->name('legacy.marketplace.index');
+Route::get('/marketplace/category/{slug}', [SeoController::class, 'legacyCategory'])
+    ->where('slug', '[a-z0-9-]+')->name('legacy.marketplace.category');
+Route::get('/marketplace/{type}', [SeoController::class, 'legacyType'])
+    ->whereIn('type', ['products', 'projects', 'services', 'freelance', 'freelancers'])
+    ->name('legacy.marketplace.type');
+
 // Public listing/job detail URLs remain unchanged.
 Route::middleware('auth')->prefix('detail')->group(function (): void {
     Route::get('/{kind}/{reference}-{slug}/comments', [DetailDiscussionController::class,'comments'])
@@ -904,3 +913,7 @@ foreach (\App\Http\Middleware\SetLocale::SUPPORTED as $languageCode) {
         }
     }
 }
+
+// Crawl discovery endpoints are site-wide rather than language-prefixed.
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('seo.robots');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');

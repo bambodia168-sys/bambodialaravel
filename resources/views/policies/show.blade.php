@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title',$policy->title)
+@section('canonical_path', '/policies/'.$policy->public_code.'-'.$policy->slug)
+@section('meta_description', \App\Support\SeoIndexing::description(\App\Support\PolicyContent::plain($policy->body)))
 @section('content')
 <div class="container inner-page policy-single-premium">
   <div class="policy-layout">

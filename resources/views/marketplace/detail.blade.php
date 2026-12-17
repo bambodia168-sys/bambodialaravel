@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title',$listing->title)
+@section('meta_description', \App\Support\SeoIndexing::description($listing->description))
+@section('seo_noindex', \App\Support\PreviewContentReview::isPreviewTitle($listing->title) ? '1' : '0')
 @section('social_image', \App\Support\SiteIdentity::featuredImage(in_array($listing->featured_kind, ['image', 'animated'], true) ? $listing->featuredAsset : null) ?: \App\Support\SiteIdentity::featuredImage($listing->type === 'product' ? $listing->coverAsset : null))
 @section('content')
 @php
