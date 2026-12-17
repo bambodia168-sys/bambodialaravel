@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\TurnstileBotProtection;
 use App\Support\Security\BotProtectionInsights;
+use App\Support\Security\CloudflareWafMonitor;
 use App\Support\Security\BotProtectionMonitoring;
 use App\Support\Security\BotProtectionTelemetry;
 use App\Support\Security\TurnstileVerifier;
@@ -36,9 +37,13 @@ final class TurnstileProtectionController extends Controller
                 fclose($out);
             },'bambodia-bot-protection-'.$period.'d.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
         }
+        $wafSection=$request->query('waf_section','overview');
+        if ($tab==='waf') abort_unless(in_array($wafSection,CloudflareWafMonitor::SECTIONS,true),404);
         $config=TurnstileBotProtection::current();
         return response()->view('dashboard.turnstile-protection', [
             'config'=>$config,
+            'wafSection'=>$wafSection,
+            'waf'=>$tab==='waf'?app(CloudflareWafMonitor::class)->dashboard():null,
             'tab'=>$tab,
             'period'=>$period,
             'telemetry'=>in_array($tab,['overview','traffic'],true)?BotProtectionTelemetry::summary($tab==='overview'?7:(int)$period):null,
