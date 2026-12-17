@@ -50,7 +50,7 @@ final class SeoManagerUpgradeTest extends TestCase
         $this->actingAs($this->account());
         $this->post('/dashboard/seo-settings/pages',$this->page('/search?type=service','Professional Service Marketplace'))->assertRedirect();
         $this->post('/dashboard/seo-settings/pages',$this->page('/search?type=product','Independent Digital Products'))->assertRedirect();
-        $this->get('/search?type=service&sort=newest')->assertOk()->assertSee('<title>Professional Service Marketplace</title>',false)->assertDontSee('<title>Independent Digital Products</title>',false);
+        $this->get('/search?type=service&sort=price_low')->assertOk()->assertSee('<title>Professional Service Marketplace</title>',false)->assertDontSee('<title>Independent Digital Products</title>',false);
         $this->get('/search?type=product')->assertOk()->assertSee('<title>Independent Digital Products</title>',false);
         $this->get('/dashboard/seo-settings?tab=pages&q=Professional')->assertOk()->assertSee('Professional Service Marketplace')->assertDontSee('Independent Digital Products');
         $this->post('/dashboard/seo-settings/pages',$this->page('/cart','Private Checkout'))->assertStatus(422);
@@ -61,6 +61,17 @@ final class SeoManagerUpgradeTest extends TestCase
         $this->get('/search?type=service')->assertOk()->assertSee('content="noindex,nofollow"',false);
         $this->get('/sitemap.xml')->assertDontSee('<loc>'.$this->url('/search?type=service').'</loc>',false)
             ->assertSee('<loc>'.$this->url('/search?type=product').'</loc>',false);
+    }
+
+    public function test_individual_listing_uses_exact_public_query_key(): void
+    {
+        $admin=$this->account();
+        $listing=MarketplaceListing::query()->create(['user_id'=>$admin->id,'type'=>'service','title'=>'First Individual Service','description'=>'A real creative service for customers.','status'=>'published']);
+        $other=MarketplaceListing::query()->create(['user_id'=>$admin->id,'type'=>'service','title'=>'Second Individual Service','description'=>'Another real creative service.','status'=>'published']);
+        $path='/service?='.$listing->public_id.'-'.$listing->slug;
+        $this->actingAs($admin)->post('/dashboard/seo-settings/pages',$this->page($path,'Unique Service SEO Title'))->assertRedirect();
+        $this->get($path)->assertOk()->assertSee('<title>Unique Service SEO Title</title>',false);
+        $this->get('/service?='.$other->public_id.'-'.$other->slug)->assertOk()->assertDontSee('<title>Unique Service SEO Title</title>',false);
     }
 
     public function test_structured_data_matches_public_content_and_can_be_disabled(): void
