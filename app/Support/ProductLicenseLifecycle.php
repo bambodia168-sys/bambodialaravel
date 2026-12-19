@@ -107,6 +107,8 @@ final class ProductLicenseLifecycle
             || (int)$license->entitlement->product_file_version_id !== (int)$version->id
             || (int)$license->entitlement->user_id !== (int)$license->user_id
             || $definition->status !== 'active'
+            || ! in_array($license->tier, ['regular', 'extended'], true)
+            || ! $definition->allowsTier($license->tier)
             || ! $version->isApproved()) return false;
 
         $expectedDefinition = $license->tier === 'regular'

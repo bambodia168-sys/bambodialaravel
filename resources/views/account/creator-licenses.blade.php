@@ -1,10 +1,14 @@
 @extends('layouts.workspace')
 @section('workspace','creator')
 @section('title','My Products — Licenses')
+@push('head')
+  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=2">
+@endpush
 @section('content')
 <div class="container inner-page">
   <div class="page-intro"><div class="eyebrow">Creator Studio · Product Licensing</div><h1>Product Licenses</h1>
     <p>View licenses issued for your published downloadable products, their activation status and release history. Customer keys remain private.</p></div>
+  @include('components.product-license-launch', ['administration' => false])
   <section class="panel">
     <div class="panel-head"><h2>Licenses for your products <span class="count">{{ $licenses->total() }}</span></h2></div>
     <div class="table-scroll"><table class="data-table">
