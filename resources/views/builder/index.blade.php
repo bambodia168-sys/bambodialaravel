@@ -443,7 +443,7 @@
                   <div><span class="studio-step">04</span><h3 id="studio-license-title">Product license</h3></div>
                   <span class="studio-step-caption">License options & pricing</span>
                 </div>
-                <p class="studio-help">Set the selling price for each license tier. Link each tier to a published, administrator-reviewed license definition. A different license may grant different usage rights.</p>
+                <p class="studio-help">Set the selling price for each license tier. Link each tier to a published, administrator-reviewed license definition. A different license may grant different usage rights. Select explicitly typed terms for new launches; unclassified legacy terms need administrator review. Read the actual terms before assigning them.</p>
                 <div class="studio-license-tiers">
                   <div class="studio-license-tier">
                     <h4><x-icon name="file-check" size="19"/> Regular License</h4>
@@ -455,7 +455,7 @@
                         @foreach($regularLicenses as $license)
                           <option value="{{ $license->id }}" data-license-definition-url="{{ $license->publicUrl() }}"
                             data-license-definition-summary="{{ \Illuminate\Support\Str::limit($license->permissions, 180) }}"
-                            @selected((string)old('license_definition_id',$record?->license_definition_id)===(string)$license->id)>{{ $license->name }} · v{{ $license->version }}{{ $license->tier === null ? ' (legacy)' : '' }}</option>
+                            @selected((string)old('license_definition_id',$record?->license_definition_id)===(string)$license->id)>{{ $license->name }} · v{{ $license->version }}{{ $license->tier === null ? ' (unclassified — review needed)' : '' }}</option>
                         @endforeach
                       </select>
                       <div class="studio-definition-preview">
@@ -482,7 +482,7 @@
                         @foreach($extendedLicenses as $license)
                           <option value="{{ $license->id }}" data-license-definition-url="{{ $license->publicUrl() }}"
                             data-license-definition-summary="{{ \Illuminate\Support\Str::limit($license->permissions, 180) }}"
-                            @selected((string)old('extended_license_definition_id',$record?->extended_license_definition_id)===(string)$license->id)>{{ $license->name }} · v{{ $license->version }}{{ $license->tier === null ? ' (legacy)' : '' }}</option>
+                            @selected((string)old('extended_license_definition_id',$record?->extended_license_definition_id)===(string)$license->id)>{{ $license->name }} · v{{ $license->version }}{{ $license->tier === null ? ' (unclassified — review needed)' : '' }}</option>
                         @endforeach
                       </select>
                       <div class="studio-definition-preview">

@@ -8,6 +8,7 @@ use App\Models\ProductLicenseEvent;
 use App\Models\User;
 use App\Models\AccountNotification;
 use App\Models\AuditEvent;
+use App\Support\ProductLicensingReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
@@ -44,6 +45,8 @@ class ProductLicensesController extends Controller
 
     public function index(Request $request): View
     {
+        $launchSummary = ProductLicensingReadiness::summary((int) $request->user()->id);
+        $launchQueue = ProductLicensingReadiness::queue((int) $request->user()->id);
         $licenses=ProductLicense::query()
             ->whereHas('product',fn($q)=>$q->where('user_id',$request->user()->id)->where('type','product'))
             ->with(['product:id,title,public_id,type,user_id',
@@ -54,6 +57,6 @@ class ProductLicensesController extends Controller
                 'events:id,product_license_id,action,domain,created_at',
                 'supportRequests:id,product_license_id,term,status,created_at'])
             ->latest()->paginate(10);
-        return view('account.creator-licenses',compact('licenses'));
+        return view('account.creator-licenses',compact('licenses','launchSummary','launchQueue'));
     }
 }

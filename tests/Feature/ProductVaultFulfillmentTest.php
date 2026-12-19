@@ -10,6 +10,7 @@ use App\Models\ProductEntitlement;
 use App\Models\ProductFileVersion;
 use App\Models\User;
 use App\Support\VaultMalwareScanner;
+use App\Support\ProductLicenseLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -162,6 +163,23 @@ class ProductVaultFulfillmentTest extends TestCase
 
         return ProductEntitlement::query()->where('user_id', $this->customer->id)
             ->where('product_file_version_id', $version->id)->firstOrFail();
+    }
+
+    public function test_issued_license_rejects_mismatched_typed_definition_but_preserves_legacy_terms(): void
+    {
+        $release = $this->upload();
+        $this->approve($release);
+        $entitlement = $this->grant($release);
+        $license = ProductLicenseLifecycle::issueManual($entitlement, 'regular', $this->superAdmin,
+            'Approved fixture entitlement for the owner.');
+        // Earlier unclassified terms remain valid for their originally issued tier.
+        $this->assertTrue(ProductLicenseLifecycle::eligible($license->fresh()));
+        $definition = $this->product->licenseDefinition;
+        $definition->update(['tier'=>'regular']);
+        $this->assertTrue(ProductLicenseLifecycle::eligible($license->fresh()));
+        // Simulate inconsistent data, not an authorized change to a definition.
+        $definition->update(['tier'=>'extended']);
+        $this->assertFalse(ProductLicenseLifecycle::eligible($license->fresh()));
     }
 
     public function test_creator_file_is_private_pending_review_and_immutable(): void

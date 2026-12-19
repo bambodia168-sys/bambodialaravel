@@ -9,6 +9,7 @@ use App\Models\MarketplaceListing;
 use App\Models\ProductLicense;
 use App\Models\ProductEntitlement;
 use App\Models\ProductLicenseSupportRequest;
+use App\Support\ProductLicensingReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,7 +20,16 @@ class LicenseManagerController extends Controller
     public function index(Request $request): View
     {
         $search = mb_substr(trim((string) $request->query('search', '')), 0, 120);
+        $definitionTier = $request->query('definition_tier', 'all');
+        if (! in_array($definitionTier, ['all', 'regular', 'extended', 'unclassified'], true)) $definitionTier = 'all';
+        $definitionStatus = $request->query('definition_status', 'all');
+        if (! in_array($definitionStatus, ['all', 'active', 'draft'], true)) $definitionStatus = 'all';
+        $launchSummary = ProductLicensingReadiness::summary();
+        $launchQueue = ProductLicensingReadiness::queue();
         $licenses = LicenseDefinition::query()
+            ->when($definitionTier === 'unclassified', fn ($q) => $q->whereNull('tier'))
+            ->when(in_array($definitionTier, ['regular', 'extended'], true), fn ($q) => $q->where('tier', $definitionTier))
+            ->when($definitionStatus !== 'all', fn ($q) => $q->where('status', $definitionStatus))
             ->withCount(['listings','extendedListings','issuedLicenses'])
             ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search): void {
                 $q->where('name', 'like', '%'.$search.'%')->orWhere('code', 'like', '%'.$search.'%');
@@ -65,6 +75,7 @@ class LicenseManagerController extends Controller
             ->latest()->paginate(10,['*'],'support_page')->withQueryString();
         $issuable = $request->user()->role === 'super_admin'
             ? ProductEntitlement::query()->where('status','active')
+                ->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->whereDoesntHave('license')
                 ->whereHas('version',fn($q)=>$q->where('status','approved')
                     ->where('malware_scan_status','clean')->where('rights_review_status','verified')
@@ -73,7 +84,7 @@ class LicenseManagerController extends Controller
                 ->latest()->limit(100)->get()
             : collect();
 
-        return view('dashboard.licenses', compact('licenses', 'search','issued','issuable','supportRenewals','issuedSearch','issuedSort'));
+        return view('dashboard.licenses', compact('licenses', 'search','issued','issuable','supportRenewals','issuedSearch','issuedSort','definitionTier','definitionStatus','launchSummary','launchQueue'));
     }
 
     public function store(Request $request): RedirectResponse

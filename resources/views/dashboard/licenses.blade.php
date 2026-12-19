@@ -1,7 +1,11 @@
 @extends('layouts.dashboard')
 @section('title','License Manager')
+@push('head')
+  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=2">
+@endpush
 @section('content')
 <div class="page-intro"><div class="eyebrow">Marketplace Governance</div><h1>License Manager</h1><p>Manage reusable Regular and Extended license terms and the unique product licenses issued to customers.</p></div>
+@include('components.product-license-launch', ['administration' => true])
 <section class="license-definition-guide" aria-labelledby="license-definitions-guide">
   <div class="license-definition-guide-header">
     <div><span class="eyebrow">License Definitions</span>
@@ -25,12 +29,25 @@
   </div>
   <p class="license-definition-guide-footer"><x-icon name="shield" size="16"/> Starter language is editable guidance, not an automatically approved legal policy. Review and publish each definition before products use it.</p>
 </section>
-<section class="panel">
+<section class="panel" id="license-definitions">
   <div class="panel-head">
     <div><h2>License definitions <span class="count">{{ $licenses->total() }}</span></h2>
       <p>These are reusable usage rights for digital products—not customer license keys.</p></div>
     <div class="toolbar-actions">
-      <form method="get" class="table-search"><x-icon name="search" size="17"/><input name="search" value="{{ $search }}" aria-label="Search licenses" placeholder="Code or license name"><button class="btn subtle" type="submit">Search</button></form>
+      <form method="get" class="table-search" aria-label="Filter license definitions">
+        <x-icon name="search" size="17"/><input name="search" value="{{ $search }}" aria-label="Search licenses" placeholder="Code or license name">
+        <select name="definition_tier" aria-label="Definition type">
+          @foreach(['all'=>'All types','regular'=>'Regular','extended'=>'Extended','unclassified'=>'Unclassified'] as $value=>$label)
+            <option value="{{ $value }}" @selected($definitionTier===$value)>{{ $label }}</option>
+          @endforeach
+        </select>
+        <select name="definition_status" aria-label="Definition status">
+          @foreach(['all'=>'All statuses','active'=>'Active','draft'=>'Draft'] as $value=>$label)
+            <option value="{{ $value }}" @selected($definitionStatus===$value)>{{ $label }}</option>
+          @endforeach
+        </select>
+        <button class="btn subtle" type="submit">Filter</button>
+      </form>
       <button class="btn primary" type="button" data-modal-open="license-create">New license</button>
     </div>
   </div>
@@ -82,6 +99,7 @@
                 @else
                   <label for="license-tier-{{ $license->id }}">License definition type</label>
                   <select id="license-tier-{{ $license->id }}" name="tier" required>
+                    <option value="" disabled @selected($license->tier === null)>Choose a reviewed license type</option>
                     @foreach(\App\Models\LicenseDefinition::TIERS as $tier=>$label)
                       <option value="{{ $tier }}" @selected($license->tier===$tier)>{{ $label }}</option>
                     @endforeach
