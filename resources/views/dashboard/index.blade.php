@@ -24,7 +24,7 @@
       @if($filters) @include('dashboard.partials.performance-filters') @else <x-role-dashboard-period-filter/> @endif
     </div>
     @if($filters && auth()->user()->account_status === 'active')
-      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'customer-growth','period'=>$filters->period]) }}">Open Customer Growth &amp; Retention Center</a></div>
+      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'customer-growth','period'=>$filters->period]) }}">Open Customer Growth &amp; Retention Center</a>@if(auth()->user()->role === 'super_admin')<a class="btn subtle" href="{{ route('dashboard',['tab'=>'automation']) }}">Open Platform Automation Center</a>@endif</div>
     @endif
     @if($filters && \App\Support\MarketplaceManagement::mayView(auth()->user()))
       <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'marketplace-intelligence','type'=>$filters->type,'period'=>$filters->period]) }}">Open Marketplace Intelligence Center</a><a class="btn subtle" href="{{ route('dashboard',['tab'=>'creator-success','period'=>$filters->period]) }}">Open Creator Success Center</a></div>

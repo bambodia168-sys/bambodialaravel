@@ -4,6 +4,7 @@ use App\Models\AccountNotification;
 use App\Models\AuditEvent;
 use App\Models\MarketplaceOrder;
 use App\Models\User;
+use App\Support\AutomationRunMonitor;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -22,7 +23,7 @@ Artisan::command('audit:prune {--days=90}', function (): int {
     return 0;
 })->purpose('Delete audit records older than the configured retention period');
 
-Schedule::command('audit:prune --days=90')->dailyAt('03:15')->withoutOverlapping();
+AutomationRunMonitor::watch('audit-prune', Schedule::command('audit:prune --days=90')->dailyAt('03:15')->withoutOverlapping());
 
 
 // Local shell/aaPanel recovery for a broken third-party bot verification provider.
@@ -52,33 +53,33 @@ Artisan::command('security:alerts-scan', function (): int {
     return 0;
 })->purpose('Evaluate configured security audit alert rules and notify super-admins');
 
-Schedule::command('security:alerts-scan')->everyMinute()->withoutOverlapping();
+AutomationRunMonitor::watch('security-alerts', Schedule::command('security:alerts-scan')->everyMinute()->withoutOverlapping());
 
 Artisan::command('security:bot-scan', function (): int {
     $this->info(app(\App\Support\Security\BotProtectionMonitoring::class)->scan().' aggregate bot signals recorded.');
     return 0;
 })->purpose('Evaluate observed bot challenge thresholds; never block users');
-Schedule::command('security:bot-scan')->everyMinute()->withoutOverlapping();
+AutomationRunMonitor::watch('bot-scan', Schedule::command('security:bot-scan')->everyMinute()->withoutOverlapping());
 
 Artisan::command('security:bot-prune', function (): int {
     $this->info(app(\App\Support\Security\BotProtectionMonitoring::class)->prune().' expired aggregate bot records removed.');
     return 0;
 })->purpose('Retain 90 UTC calendar days of bot monitoring aggregates');
-Schedule::command('security:bot-prune')->dailyAt('03:25')->withoutOverlapping();
+AutomationRunMonitor::watch('bot-prune', Schedule::command('security:bot-prune')->dailyAt('03:25')->withoutOverlapping());
 
 Artisan::command('security:waf-sync', function (): int {
     $state=app(\App\Support\Security\CloudflareWafMonitor::class)->refresh();
     $this->info('Cloudflare WAF monitoring: '.$state);
     return 0;
 })->purpose('Read and sanitize Cloudflare WAF inventory and event sample; never change edge settings');
-Schedule::command('security:waf-sync')->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground();
+AutomationRunMonitor::watch('waf-sync', Schedule::command('security:waf-sync')->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground());
 
 Artisan::command('features:apply-due', function (): int {
     $counts=app(\App\Support\Security\FeatureChangeControl::class)->runDue();
     $this->info('Feature changes: '.$counts['applied'].' applied, '.$counts['skipped'].' skipped.');
     return 0;
 })->purpose('Apply explicitly approved due feature changes; skip stale or unauthorized requests');
-Schedule::command('features:apply-due')->everyMinute()->withoutOverlapping(5);
+AutomationRunMonitor::watch('feature-due', Schedule::command('features:apply-due')->everyMinute()->withoutOverlapping(5));
 
 
 
@@ -170,7 +171,7 @@ Artisan::command('commerce:reconcile-qr', function (): int {
     return $failures ? 1 : 0;
 })->purpose('Verify open ABA and Bakong bills through the provider');
 
-Schedule::command('commerce:reconcile-qr')->everyMinute()->withoutOverlapping()->runInBackground();
+AutomationRunMonitor::watch('commerce-qr', Schedule::command('commerce:reconcile-qr')->everyMinute()->withoutOverlapping()->runInBackground());
 
 Artisan::command('commerce:renew-bakong-token {--sandbox-early : Try renewal before expiry in Sandbox only}', function (): int {
     if (! config('commerce.enabled')) {
@@ -189,7 +190,7 @@ Artisan::command('commerce:renew-bakong-token {--sandbox-early : Try renewal bef
     return $failed ? 1 : 0;
 })->purpose('Renew eligible Bakong tokens and notify administrators of expiring credentials');
 
-Schedule::command('commerce:renew-bakong-token')->everyFiveMinutes()->withoutOverlapping(5)->runInBackground();
+AutomationRunMonitor::watch('bakong-renew', Schedule::command('commerce:renew-bakong-token')->everyFiveMinutes()->withoutOverlapping(5)->runInBackground());
 
 Artisan::command('commerce:alert-delayed-delivery', function (): int {
     if (! config('commerce.enabled')) {
@@ -231,7 +232,7 @@ Artisan::command('commerce:alert-delayed-delivery', function (): int {
     return 0;
 })->purpose('Notify Super Admins once per verified order with delayed delivery');
 
-Schedule::command('commerce:alert-delayed-delivery')->everyFifteenMinutes()->withoutOverlapping();
+AutomationRunMonitor::watch('commerce-delivery', Schedule::command('commerce:alert-delayed-delivery')->everyFifteenMinutes()->withoutOverlapping());
 
 
 Artisan::command('mail:deliver-platform', function (): int {
@@ -244,7 +245,7 @@ Artisan::command('mail:deliver-platform', function (): int {
     return 0;
 })->purpose('Deliver transactional emails and queued opt-in campaigns');
 
-Schedule::command('mail:deliver-platform')->everyMinute()->withoutOverlapping(15)->runInBackground();
+AutomationRunMonitor::watch('email-delivery', Schedule::command('mail:deliver-platform')->everyMinute()->withoutOverlapping(15)->runInBackground());
 
 Artisan::command('mail:queue-reminders', function (): int {
     if (\Illuminate\Support\Facades\Schema::hasTable('email_deliveries')) {
@@ -254,7 +255,7 @@ Artisan::command('mail:queue-reminders', function (): int {
     return 0;
 })->purpose('Queue enabled reminders and greetings for eligible subscribers');
 
-Schedule::command('mail:queue-reminders')->dailyAt('09:00')->timezone('Asia/Phnom_Penh')->withoutOverlapping();
+AutomationRunMonitor::watch('email-reminders', Schedule::command('mail:queue-reminders')->dailyAt('09:00')->timezone('Asia/Phnom_Penh')->withoutOverlapping());
 
 /**
  * Delete expired private support credentials. Only metadata, never secret
@@ -273,11 +274,11 @@ Artisan::command('support:purge-credentials', function (): int {
     return 0;
 })->purpose('Cryptographically erase expired temporary ticket credentials');
 
-Schedule::command('support:purge-credentials')->hourly()->withoutOverlapping();
+AutomationRunMonitor::watch('support-credentials', Schedule::command('support:purge-credentials')->hourly()->withoutOverlapping());
 
 // Bounded, private performance work; never cache authenticated HTML or media.
-Schedule::command('performance:prepare-previews --limit=12 --seconds=45')
-    ->everyTenMinutes()->withoutOverlapping(20)->runInBackground();
+AutomationRunMonitor::watch('previews', Schedule::command('performance:prepare-previews --limit=12 --seconds=45')
+    ->everyTenMinutes()->withoutOverlapping(20)->runInBackground());
 
 Artisan::command('performance:sample', function (): int {
     $results=\App\Support\Performance\PublicTiming::sample();
@@ -290,4 +291,4 @@ Artisan::command('performance:report {--hours=24}', function (): int {
     return 0;
 })->purpose('Show aggregate public route uptime and response-time percentiles');
 
-Schedule::command('performance:sample')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
+AutomationRunMonitor::watch('performance-sample', Schedule::command('performance:sample')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground());
