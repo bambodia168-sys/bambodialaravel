@@ -9,7 +9,8 @@
 <script defer src="{{ asset('js/media-library-video.js') }}?v=3"></script>
 <div class="{{ $studio ? 'container inner-page' : '' }}">
   <div class="page-intro"><div class="eyebrow">Rights-aware media management</div><h1>Media Library</h1>
-    <p>Upload JPEG, PNG, WebP, GIF animation, MP4 or WebM. Media stays private until attached to published content. Admins manage all media; other users manage their own files.</p></div>
+    <p>Upload JPEG, PNG, WebP, GIF animation, MP4 or WebM. Media stays private until attached to published content. Admins manage all media; other users manage their own files.</p>
+    <p>Paid software, documents and other downloadable product originals belong in the private Digital File Vault (1 GiB per file), not the preview Media Library. @if(auth()->user()->isCreator())<a href="{{ route('studio.products.index') }}">Open your products and releases</a>@endif</p></div>
   <section class="panel">
     <div class="panel-head"><h2>Images and videos <span class="count">{{ $assets->total() }}</span></h2>
       <button class="btn primary" type="button" data-modal-open="media-new"><x-icon name="upload" size="17"/> Upload media</button>

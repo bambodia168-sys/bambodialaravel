@@ -32,7 +32,7 @@
         <tr>
           <td class="mono">{{ $version->product?->public_id }}</td>
           <td><strong>{{ $version->product?->title }}</strong></td>
-          <td class="mono">{{ $version->version }}</td>
+          <td class="mono">{{ $version->version }}<div>{{ \App\Support\ProductVault::TARGETS[$version->target] ?? $version->target }}</div></td>
           <td>{{ $version->uploader?->name }}</td>
           <td>{{ strtoupper($version->file_type) }} · {{ number_format($version->byte_size / 1048576,2) }} MiB</td>
           <td><span class="role-pill">{{ ucfirst($version->status) }}</span>
@@ -41,6 +41,7 @@
           <td><x-row-action-menu :id="'vault-'.$version->id" :label="'Release '.$version->version"><button type="button" data-modal-open="vault-{{ $version->id }}"><x-icon name="settings" size="16"/> Configure</button></x-row-action-menu>
             <dialog class="config-dialog wide-dialog" id="vault-{{ $version->id }}">
               <h2>{{ $version->product?->title }}</h2><p>Release {{ $version->version }} · {{ $version->original_filename }}</p>
+              <p><strong>Update access:</strong> {{ $version->shared_update ? 'Eligible verified purchasers' : 'Original-version licenses only' }}</p>
               <p><strong>Uploader:</strong> {{ $version->uploader?->name }}</p>
               <p><strong>SHA-256:</strong> <span class="mono hash-line">{{ $version->sha256 }}</span></p>
               <p><strong>Declared rights:</strong> {{ $version->rights_attested_at?->format('d M Y H:i') }}</p>

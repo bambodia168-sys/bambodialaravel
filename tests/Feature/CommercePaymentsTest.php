@@ -479,6 +479,79 @@ Private installation report.
         $this->actingAs($this->user('customer'))->get($download)->assertNotFound();
     }
 
+    public function test_verified_buyer_can_activate_desktop_and_receive_approved_platform_updates(): void
+    {
+        Storage::fake('local');
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $buyer=$this->user('customer'); $admin=$this->user('super_admin'); $seller=$this->user('freelancer');
+        [$product,$original]=$this->product($seller,$admin);
+        $original->update(['version'=>'1.0.0','target'=>'windows-x64']);
+        $method=$this->method('bank_transfer');
+        $offer=$this->actingAs($buyer)->get(route('account.orders.create',$product->public_id))->assertOk();
+        $this->post(route('account.orders.store',$product->public_id),[
+            'tier'=>'regular','request_key'=>$offer->viewData('requestKey'),
+            'quote'=>$offer->viewData('quotes')['regular']['signature'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $order=MarketplaceOrder::query()->sole();
+        $this->post(route('account.orders.payment.submit',$order->number),[
+            'method'=>$method->id,'reference'=>'UPDATE-VERIFIED','proof'=>UploadedFile::fake()->image('proof.png'),
+        ])->assertRedirect();
+        $attempt=$order->payments()->sole();
+        $this->actingAs($admin)->patch(route('dashboard.orders.payment.review',[$order->number,$attempt->number]),[
+            'decision'=>'approve','verified_reference'=>'UPDATE-VERIFIED','verified_amount'=>$order->total,
+            'note'=>'Verified amount and recipient in the bank statement.',
+        ])->assertRedirect();
+        $grant=$order->entitlement()->sole(); $license=$grant->license()->sole();
+        $headers=['Authorization'=>'Bearer '.$license->key_ciphertext,'X-Bambodia-Product'=>(string)$product->public_id,
+            'X-Bambodia-Installation-Key'=>str_repeat('a',64)];
+        $check=['target'=>'windows-x64','installed_version'=>'1.0.0'];
+        $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertForbidden();
+        $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk()->assertJsonPath('valid',true);
+        $this->postJson('/api/v1/licenses/device/validate',[],$headers)->assertOk();
+        $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()->assertJsonPath('update_available',false);
+        $this->postJson('/api/v1/licenses/device/validate',[],array_replace($headers,['X-Bambodia-Installation-Key'=>str_repeat('b',64)]))->assertForbidden();
+
+        // Pending releases are invisible even if a new version has been uploaded.
+        $new=$original->replicate();
+        $content='Independent version 1.1.0 Windows release fixture.';
+        $sha=hash('sha256',$content);
+        $path='marketplace/originals/'.$seller->id.'/'.$product->id.'/'.$sha.'.zip';
+        Storage::disk('local')->put($path,$content);
+        $new->fill(['version'=>'1.1.0','shared_update'=>true,'storage_path'=>$path,'sha256'=>$sha,
+            'byte_size'=>strlen($content),'malware_scanned_sha256'=>$sha,'status'=>'pending',
+            'inspected_at'=>now(),'inspected_by'=>$admin->id,'reviewed_at'=>null,'reviewed_by'=>null]);
+        $new->save();
+        $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()->assertJsonPath('update_available',false);
+        $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertForbidden();
+        $this->assertDatabaseMissing('account_notifications',['user_id'=>$buyer->id,'event'=>'vault.update.available']);
+        $this->actingAs($admin)->patch('/dashboard/file-vault/'.$new->id,['decision'=>'approved','confirm_review'=>'1'])->assertRedirect();
+        $this->assertSame('approved',$new->fresh()->status);
+        $this->assertDatabaseHas('account_notifications',['user_id'=>$buyer->id,'event'=>'vault.update.available']);
+        $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()
+            ->assertJsonPath('update_available',true)->assertJsonPath('latest.version','1.1.0')->assertJsonPath('latest.sha256',$sha);
+        $this->postJson('/api/v1/product-updates/check',['target'=>'macos-arm64','installed_version'=>'1.0.0'],$headers)
+            ->assertOk()->assertJsonPath('latest',null);
+        $this->postJson('/api/v1/product-updates/check',['target'=>'windows-x64','installed_version'=>'2.0.0'],$headers)
+            ->assertOk()->assertJsonPath('update_available',false);
+        $this->get(route('api.v1.product-updates.download',$new),$headers)->assertDownload()
+            ->assertHeader('X-Artifact-SHA256',$sha);
+        $this->actingAs($buyer)->get(route('account.downloads.versions',$grant))->assertOk()->assertSee('1.1.0')->assertSee('1.0.0');
+        $this->get(route('account.downloads.version.file',[$grant,$new]))->assertDownload();
+        $this->actingAs($this->user('customer'))->get(route('account.downloads.version.file',[$grant,$new]))->assertNotFound();
+
+        $this->postJson('/api/v1/licenses/device/deactivate',[],$headers)->assertOk();
+        $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertForbidden();
+        $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk();
+        $this->actingAs($buyer)->post(route('account.licenses.reset',$license),['password'=>'local-test-password','confirm_reset'=>'1'])->assertRedirect();
+        $this->postJson('/api/v1/licenses/device/validate',[],$headers)->assertForbidden();
+        $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk();
+        Storage::disk('local')->put($path,str_repeat('x',strlen($content)));
+        $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertConflict();
+        Storage::disk('local')->put($path,$content);
+        $license->update(['status'=>'revoked','revoked_at'=>now()]);
+        $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertForbidden();
+    }
+
     public function test_removed_extended_offer_blocks_payment_before_unusable_license_can_be_issued(): void
     {
         Storage::fake('local');

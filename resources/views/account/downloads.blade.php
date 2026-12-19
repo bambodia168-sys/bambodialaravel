@@ -36,6 +36,9 @@
           @if($available)
             <x-row-action-menu :id="'download-'.$entitlement->id" :label="'Download '.$entitlement->id"><a href="{{ route('account.downloads.file',$entitlement) }}"><x-icon name="download" size="16"/> Download</a></x-row-action-menu>
           @else<span class="text-muted">Download unavailable</span>@endif
+          @if($available && $entitlement->license)
+            <a class="btn subtle compact" href="{{ route('account.downloads.versions',$entitlement) }}">Versions &amp; updates</a>
+          @endif
           </td>
         </tr>
       @empty<tr><td class="empty-cell" colspan="8">No verified product versions have been granted to this account.</td></tr>@endforelse

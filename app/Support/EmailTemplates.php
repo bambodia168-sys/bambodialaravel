@@ -81,7 +81,7 @@ final class EmailTemplates
             };
             $enabled = in_array($event, [
                 'listing.reviewed', 'job.reviewed', 'marketplace.submission.received', 'marketplace.review.requested',
-                'commerce.payment.rejected',
+                'commerce.payment.rejected', 'vault.update.available',
                 'commerce.refund.confirmed', 'support.replied', 'inquiry.received', 'job.proposal.received',
                 'inquiry.replied', 'detail.comment.received', 'contract.message.received', 'support.status_changed',
             ], true);

@@ -468,6 +468,8 @@ Route::middleware('auth')->group(function (): void {
         ->name('account.licenses.reveal')->middleware('throttle:5,1');
     Route::patch('/account/licenses/{license}/domain', [ProductLicenseController::class, 'changeDomain'])
         ->name('account.licenses.domain')->middleware('throttle:4,1');
+    Route::post('/account/licenses/{license}/reset-installations', [ProductLicenseController::class,'resetInstallations'])
+        ->name('account.licenses.reset')->middleware('throttle:3,1');
     Route::post('/account/licenses/{license}/support-renewals', [ProductLicenseController::class,'requestSupport'])
         ->name('account.licenses.support.request')->middleware('throttle:3,1');
     // Every signed-in member can manage only their own Media Library.
@@ -477,6 +479,8 @@ Route::middleware('auth')->group(function (): void {
     Route::patch('/account/media-library/{asset}', [MediaLibraryController::class, 'update'])->name('account.media.update');
     Route::delete('/account/media-library/{asset}', [MediaLibraryController::class, 'destroy'])->name('account.media.destroy');
     Route::get('/account/downloads', [ProductDownloadController::class, 'index'])->name('account.downloads');
+    Route::get('/account/downloads/{entitlement}/versions', [ProductDownloadController::class,'versions'])->name('account.downloads.versions')->middleware('throttle:30,1');
+    Route::get('/account/downloads/{entitlement}/versions/{release}/file', [ProductDownloadController::class,'downloadVersion'])->name('account.downloads.version.file')->middleware('throttle:10,1');
     Route::get('/account/downloads/{entitlement}/file', [ProductDownloadController::class, 'download'])
         ->name('account.downloads.file')->middleware('throttle:10,1');
     Route::get('/account', [AccountController::class, 'index'])->name('account');
@@ -564,6 +568,13 @@ Route::middleware('auth')->group(function (): void {
             ->name('studio.vault.rights');
         Route::post('/products/{product}/releases', [ProductVaultController::class, 'store'])
             ->name('studio.vault.store')->middleware('throttle:5,1');
+        Route::prefix('/products/{product}/release-uploads')->name('studio.vault.upload.')->group(function (): void {
+            Route::post('/', [ProductVaultController::class,'startUpload'])->name('start')->middleware('throttle:10,1,vault-upload-start:');
+            Route::get('/{upload}', [ProductVaultController::class,'uploadProgress'])->whereUuid('upload')->name('progress')->middleware('throttle:90,1,vault-upload-progress:');
+            Route::post('/{upload}/chunk', [ProductVaultController::class,'uploadChunk'])->whereUuid('upload')->name('chunk')->middleware('throttle:180,1,vault-upload-chunk:');
+            Route::post('/{upload}/complete', [ProductVaultController::class,'completeUpload'])->whereUuid('upload')->name('complete')->middleware('throttle:5,1,vault-upload-complete:');
+            Route::delete('/{upload}', [ProductVaultController::class,'cancelUpload'])->whereUuid('upload')->name('cancel')->middleware('throttle:10,1,vault-upload-cancel:');
+        });
         Route::get('/licenses', [ProductLicensesController::class,'index'])->name('studio.licenses.index');
         Route::post('/licenses/{license}/request-review', [ProductLicensesController::class,'requestReview'])
             ->name('studio.licenses.request-review')->middleware('throttle:3,1');

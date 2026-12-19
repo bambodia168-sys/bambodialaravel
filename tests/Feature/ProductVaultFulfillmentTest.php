@@ -165,6 +165,106 @@ class ProductVaultFulfillmentTest extends TestCase
             ->where('product_file_version_id', $version->id)->firstOrFail();
     }
 
+    public function test_resumable_upload_is_private_owner_scoped_and_validates_size_and_offsets(): void
+    {
+        $root='/studio/products/'.$this->product->id.'/release-uploads';
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $file=$this->zip(['README.txt'=>'Original source and install instructions.']);
+        $contents=file_get_contents($file->getRealPath());
+        $metadata=['upload_id'=>$id,'filename'=>'installer.zip','size'=>strlen($contents),'fingerprint'=>hash('sha256',$contents)];
+        $this->actingAs($this->creator)->postJson($root,[...$metadata,'size'=>1073741825])->assertUnprocessable();
+        $this->postJson($root,[...$metadata,'filename'=>'installer.php'])->assertUnprocessable();
+        $this->postJson($root,$metadata)->assertOk()->assertJsonPath('received',0)->assertJsonPath('chunk_bytes',8388608);
+        $this->postJson($root,$metadata)->assertOk()->assertJsonPath('received',0);
+        $this->actingAs($this->account('freelancer'))->getJson($root.'/'.$id)->assertNotFound();
+        $this->actingAs($this->creator)->postJson($root.'/'.$id.'/complete')->assertConflict();
+        $this->post($root.'/'.$id.'/chunk',['offset'=>1,'chunk'=>UploadedFile::fake()->createWithContent('blob',$contents)],['Accept'=>'application/json'])->assertConflict();
+        $this->post($root.'/'.$id.'/chunk',['offset'=>0,'chunk'=>UploadedFile::fake()->createWithContent('blob','x')],['Accept'=>'application/json'])->assertUnprocessable();
+        $this->post($root.'/'.$id.'/chunk',['offset'=>0,'chunk'=>UploadedFile::fake()->createWithContent('blob',$contents)],['Accept'=>'application/json'])->assertOk()->assertJsonPath('received',strlen($contents));
+        $this->getJson($root.'/'.$id)->assertOk()->assertJsonPath('received',strlen($contents));
+        $this->post($root.'/'.$id.'/chunk',['offset'=>0,'chunk'=>UploadedFile::fake()->createWithContent('blob',$contents)],['Accept'=>'application/json'])->assertConflict();
+        $this->postJson($root.'/'.$id.'/complete',[
+            'version'=>'0.3.5','target'=>'windows-x64','release_notes'=>'Original release with installation notes.',
+            'rights_attested'=>'1','rights_evidence'=>'I created this file and hold authorized original redistribution rights.',
+        ])->assertOk()->assertJsonPath('complete',true);
+        $release=ProductFileVersion::query()->sole();
+        $this->assertSame('windows-x64',$release->target);
+        $this->assertSame('pending',$release->status);
+        $this->assertSame(hash('sha256',$contents),$release->sha256);
+        Storage::disk('local')->assertExists($release->storage_path);
+        $this->getJson($root.'/'.$id)->assertNotFound();
+        $this->assertDatabaseCount('product_entitlements',0);
+
+        // Same version with independent platform artifact; duplicates remain immutable.
+        $form=['version'=>'0.3.5','target'=>'macos-arm64','release_notes'=>'Original release for a different platform.',
+            'rights_attested'=>'1','rights_evidence'=>'I own the original distribution rights for this separate platform file.'];
+        $this->post(route('studio.vault.store',$this->product),[...$form,'artifact'=>$this->zip()])->assertRedirect();
+        $this->post(route('studio.vault.store',$this->product),[...$form,'artifact'=>$this->zip()])->assertSessionHasErrors('version');
+        $this->assertDatabaseCount('product_file_versions',2);
+    }
+
+    public function test_large_chunked_document_and_background_screening(): void
+    {
+        $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $root='/studio/products/'.$this->product->id.'/release-uploads';
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $this->actingAs($this->creator)->postJson($root,[
+            'upload_id'=>$id,'filename'=>'manual.txt','size'=>1073741824,'fingerprint'=>str_repeat('a',64),
+        ])->assertOk()->assertJsonPath('size',1073741824);
+        $this->deleteJson($root.'/'.$id)->assertOk();
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $size=26*1048576;
+        $line="A documented user instruction and original text fixture.\n";
+        $part=substr(str_repeat($line,(int)ceil(8388608/strlen($line))),0,8388608);
+        $this->postJson($root,['upload_id'=>$id,'filename'=>'manual.txt','size'=>$size,'fingerprint'=>str_repeat('b',64)])->assertOk();
+        $hash=hash_init('sha256');
+        for($offset=0;$offset<$size;$offset+=8388608){
+            $data=substr($part,0,min(8388608,$size-$offset));
+            hash_update($hash,$data);
+            $this->post($root.'/'.$id.'/chunk',['offset'=>$offset,'chunk'=>UploadedFile::fake()->createWithContent('blob',$data)],
+                ['Accept'=>'application/json'])->assertOk()->assertJsonPath('received',$offset+strlen($data));
+        }
+        $this->postJson($root.'/'.$id.'/complete',['version'=>'2.0.0','target'=>'universal',
+            'release_notes'=>'A large document containing the complete user instructions.',
+            'rights_attested'=>'1','rights_evidence'=>'I created this document and hold the original distribution rights.'])->assertOk();
+        $release=ProductFileVersion::query()->sole();
+        $this->assertSame($size,(int)$release->byte_size);
+        $this->assertSame(hash_final($hash),$release->sha256);
+        $this->actingAs($this->reviewer)->post('/dashboard/file-vault/'.$release->id.'/scan')->assertRedirect();
+        $this->assertSame('pending',$release->fresh()->malware_scan_status);
+        $this->post('/dashboard/file-vault/'.$release->id.'/inspect')->assertConflict();
+        $this->assertTrue(\App\Support\VaultReleaseScreening::processNext());
+        $this->assertSame('clean',$release->fresh()->malware_scan_status);
+        $this->post('/dashboard/file-vault/'.$release->id.'/inspect')->assertOk();
+        $this->assertFalse(\App\Support\VaultReleaseScreening::processNext());
+    }
+
+    public function test_upload_sessions_cancel_and_prune_and_supported_document_signatures(): void
+    {
+        $root='/studio/products/'.$this->product->id.'/release-uploads';
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $this->actingAs($this->creator)->postJson($root,[
+            'upload_id'=>$id,'filename'=>'document.txt','size'=>1024,'fingerprint'=>str_repeat('a',64),
+        ])->assertOk();
+        $this->deleteJson($root.'/'.$id)->assertOk();
+        $this->getJson($root.'/'.$id)->assertNotFound();
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $this->postJson($root,['upload_id'=>$id,'filename'=>'document.txt','size'=>1024,'fingerprint'=>str_repeat('a',64)])->assertOk();
+        $path=Storage::disk('local')->path('marketplace/upload-sessions/'.$id.'/meta.json');
+        $meta=json_decode(file_get_contents($path),true);$meta['expires_at']=time()-60;
+        file_put_contents($path,json_encode($meta));
+        $this->getJson($root.'/'.$id)->assertStatus(410);
+        $this->assertSame(1,\App\Support\ProductReleaseUpload::prune());
+        $this->getJson($root.'/'.$id)->assertNotFound();
+
+        $form=['version'=>'1.2.0','release_notes'=>'Original private plain text document release.',
+            'rights_attested'=>'1','rights_evidence'=>'Original document authored by this creator and authorized for distribution.'];
+        $this->post(route('studio.vault.store',$this->product),[...$form,'artifact'=>UploadedFile::fake()->createWithContent('notes.txt','Plain text fixture. No embedded files.')])->assertRedirect();
+        $this->assertSame('txt',ProductFileVersion::query()->sole()->file_type);
+        $this->post(route('studio.vault.store',$this->product),[...$form,'version'=>'1.2.1','artifact'=>UploadedFile::fake()->createWithContent('fake.docx','Not an Office container')])->assertSessionHasErrors('artifact');
+        $this->assertDatabaseCount('product_file_versions',1);
+    }
+
     public function test_issued_license_rejects_mismatched_typed_definition_but_preserves_legacy_terms(): void
     {
         $release = $this->upload();
@@ -340,7 +440,10 @@ class ProductVaultFulfillmentTest extends TestCase
         $this->get('/account/downloads')->assertOk()->assertSee('Licensed Software Template');
 
         $second = $this->upload('1.1.0');
+        $second->update(['shared_update'=>true]);
         $this->approve($second);
+        $this->assertDatabaseMissing('account_notifications',['user_id'=>$this->customer->id,'event'=>'vault.update.available']);
+        $this->actingAs($this->customer)->get(route('account.downloads.version.file',[$entitlement,$second]))->assertNotFound();
         $this->actingAs($this->customer)->get('/account/downloads')->assertDontSee('1.1.0');
     }
 

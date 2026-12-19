@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class ProductFileVersion extends Model
 {
     protected $fillable = [
-        'marketplace_listing_id', 'uploaded_by', 'version', 'release_notes', 'original_filename',
+        'marketplace_listing_id', 'uploaded_by', 'version', 'target', 'shared_update', 'release_notes', 'original_filename',
         'storage_path', 'file_type', 'byte_size', 'sha256', 'status', 'rights_attested_at',
         'inspected_at', 'inspected_by', 'reviewed_at', 'reviewed_by', 'review_note',
         'rights_evidence','rights_source_url','rights_review_status','rights_reviewed_by',
@@ -21,7 +21,7 @@ class ProductFileVersion extends Model
     protected function casts(): array
     {
         return [
-            'rights_attested_at'=>'datetime','inspected_at'=>'datetime','reviewed_at'=>'datetime',
+            'shared_update'=>'boolean','rights_attested_at'=>'datetime','inspected_at'=>'datetime','reviewed_at'=>'datetime',
             'rights_reviewed_at'=>'datetime','malware_scanned_at'=>'datetime',
         ];
     }

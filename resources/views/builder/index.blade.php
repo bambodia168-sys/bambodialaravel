@@ -586,19 +586,23 @@
               <span class="studio-step-caption">Private file vault</span>
             </div>
             @if(!$editing)
-              <p>Save your product as a draft first. Your private Builder ID will then allow you to upload its original ZIP, PPTX, or PDF file.</p>
+              <p>Save your product as a draft first. Then open the private release uploader for original files up to 1 GiB.</p>
             @elseif($canEdit)
-              <p>Upload an original ZIP containing your PHP or Laravel source code, or a supported PPTX/PDF deliverable. Files remain private until distribution rights, malware scanning, and administrator approval have passed.</p>
-              <form method="post" action="{{ route('builder.product.files.store',$record) }}" enctype="multipart/form-data" class="studio-original-upload">
+              <p>Upload originals privately: archives, Office documents, PDF, text, audio, video and images. Files remain private until rights review, malware screening and administrator approval have passed.</p>
+              <form method="post" action="{{ route('builder.product.files.store',$record) }}" enctype="multipart/form-data" class="studio-original-upload" data-release-upload="{{ route('studio.vault.upload.start',$record) }}">
                 @csrf
                 <div class="studio-form-grid">
                   <div class="studio-field"><label for="studio-archive-version">Version</label><input id="studio-archive-version" type="text" name="version" pattern="[0-9]+\.[0-9]+\.[0-9]+" maxlength="32" placeholder="1.0.0" required></div>
-                  <div class="studio-field"><label for="studio-archive-file">ZIP, PPTX or PDF (25 MiB maximum)</label><input id="studio-archive-file" type="file" name="artifact" accept=".zip,.pptx,.pdf" required></div>
+                  <div class="studio-field"><label for="studio-archive-file">Original file (1 GiB maximum)</label><input id="studio-archive-file" type="file" name="artifact" accept="{{ \App\Support\ProductVault::accept() }}" required></div>
                 </div>
+                <div class="studio-field"><label for="studio-archive-target">Platform / architecture</label><select id="studio-archive-target" name="target">@foreach(\App\Support\ProductVault::TARGETS as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></div>
+<label class="check-label"><input type="checkbox" name="shared_update" value="1" checked> Include this approved release for existing verified purchasers under the same product license.</label>
                 <div class="studio-field"><label for="studio-archive-notes">Release notes</label><textarea id="studio-archive-notes" name="release_notes" rows="3" minlength="20" maxlength="3000" required></textarea></div>
                 <div class="studio-field"><label for="studio-archive-rights">Ownership, distribution rights and provenance</label><textarea id="studio-archive-rights" name="rights_evidence" rows="4" minlength="30" maxlength="3000" required></textarea></div>
                 <div class="studio-field"><label for="studio-archive-rights-url">Evidence URL (optional HTTPS)</label><input id="studio-archive-rights-url" name="rights_source_url" type="url" maxlength="500" placeholder="https://"></div>
                 <label class="studio-accept-check"><input type="checkbox" name="rights_attested" value="1" required><span>I own or am authorized to distribute all contents under the approved product license.</span></label>
+                <progress data-release-progress hidden max="1" value="0" style="width:100%"></progress><p class="hint" role="status" aria-live="polite" data-release-status></p><button type="button" class="btn subtle" data-release-cancel hidden>Cancel incomplete upload</button>
+                <script defer src="{{ asset('js/product-release-upload.js') }}?v=1"></script>
                 <button type="submit" class="btn primary"><x-icon name="upload" size="17"/> Upload original privately</button>
               </form>
             @else
