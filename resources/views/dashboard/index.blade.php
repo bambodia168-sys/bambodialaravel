@@ -3,7 +3,7 @@
 @push('head')
   <link rel="stylesheet" href="{{ asset('css/role-dashboard-overview.css') }}?v=2">
   <script defer src="{{ asset('js/role-dashboard-overview.js') }}?v=2"></script>
-  @if($filters)<link rel="stylesheet" href="{{ asset('css/admin-dashboard-filters.css') }}?v=1">@endif
+  @if($filters)<link rel="stylesheet" href="{{ asset('css/admin-dashboard-filters.css') }}?v=1"><link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=1">@endif
 @endpush
 @section('content')
 <div class="container inner-page role-dashboard" data-role-dashboard="admin">
@@ -44,6 +44,10 @@
       </div>
     @endif
   </section>
+
+  @if($marketplaceIntelligence !== null)
+    @include('dashboard.partials.marketplace-intelligence')
+  @endif
 
   <section class="role-dashboard-section" aria-labelledby="admin-queues-title">
     <div class="role-dashboard-heading"><div><h2 id="admin-queues-title">Queues requiring attention</h2>

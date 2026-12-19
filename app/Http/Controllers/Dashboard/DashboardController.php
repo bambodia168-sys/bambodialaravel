@@ -13,6 +13,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\AdminDashboardFilters;
 use App\Support\MarketplaceManagement;
+use App\Support\MarketplaceIntelligence;
 use App\Support\UserManagementAccess;
 use Illuminate\View\View;
 
@@ -26,6 +27,7 @@ class DashboardController extends Controller
         $dated = fn ($query) => $filters ? $filters->dated($query) : $query;
         $listings = fn ($query) => $filters ? $filters->listings($query) : $query;
         $adminTrends = [];
+        $marketplaceIntelligence = null;
         $periodPending = 0;
         $canSupport = UserManagementAccess::allows($user, 'support_center');
         $canReview = UserManagementAccess::allows($user, 'marketplace_review');
@@ -134,6 +136,9 @@ class DashboardController extends Controller
             $reports[] = ['title'=>'Marketplace inventory','description'=>$filters ? 'Records created in the selected period; jobs included only under All.' : 'All recorded listings by type, plus job posts.','icon'=>'package','rows'=>$rows];
         }
         if ($canCommerce) {
+            if ($filters) {
+                $marketplaceIntelligence = MarketplaceIntelligence::orderCohort($filters->orders(MarketplaceOrder::query()));
+            }
             $counts = ($filters ? $filters->orders(MarketplaceOrder::query()) : MarketplaceOrder::query())->selectRaw('status, COUNT(*) as total')
                 ->groupBy('status')->pluck('total','status');
             $reports[] = ['title'=>'Marketplace orders','description'=>$filters ? 'Orders created in the selected period, by current status and linked listing type; not revenue.' : 'Order records by status, not verified revenue.','icon'=>'shopping-cart',
@@ -165,6 +170,6 @@ class DashboardController extends Controller
         }
 
         return view('dashboard.index', compact('isStaff','stats','queues','reports','shortcuts',
-            'recent','recentSupport','canReview','canSupport','filters','adminTrends','periodPending'));
+            'recent','recentSupport','canReview','canSupport','filters','adminTrends','periodPending','marketplaceIntelligence'));
     }
 }
