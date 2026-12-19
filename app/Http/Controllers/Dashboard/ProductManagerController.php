@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MarketplaceListing;
 use Illuminate\Http\RedirectResponse;
 use App\Support\MarketplaceManagement;
+use App\Support\ProductLaunchReadiness;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,9 +21,13 @@ class ProductManagerController extends Controller
         $filters = MarketplaceManagement::applyFilters($query, $request, 'product', [
             'all' => 'All statuses', 'review_queue' => 'Awaiting review', ...MarketplaceManagement::STATUSES, 'withdrawn' => 'Withdrawn',
         ]);
+        $tab = $request->query('tab') === 'readiness' ? 'readiness' : 'inventory';
         $products = $query->latest()->paginate(10)->withQueryString();
+        $readiness = $tab === 'readiness' ? ProductLaunchReadiness::inspect($products->getCollection()) : [];
+        $launchSummary = $tab === 'readiness' ? ProductLaunchReadiness::summary() : [];
 
-        return view('dashboard.products', [ ...$filters, 'products' => $products ]);
+        return view('dashboard.products', [...$filters, 'products' => $products,
+            'tab' => $tab, 'readiness' => $readiness, 'launchSummary' => $launchSummary]);
     }
 
     public function decide(Request $request, MarketplaceListing $product): RedirectResponse
