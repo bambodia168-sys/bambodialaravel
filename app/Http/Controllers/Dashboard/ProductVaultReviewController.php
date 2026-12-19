@@ -24,12 +24,15 @@ class ProductVaultReviewController extends Controller
     {
         $status=(string)$request->query('status','pending');
         abort_unless(in_array($status,['pending','approved','rejected','disabled','all'],true),404);
+        $data = $request->validate(['product' => ['nullable', 'string', 'regex:/^[0-9]{9}$/D']]);
+        $productFilter = $data['product'] ?? null;
         $versions=ProductFileVersion::query()
             ->with(['product:id,public_id,user_id,title,type,status,license_definition_id,cover_media_id',
                 'uploader:id,name,public_id'])
             ->when($status!=='all',fn($query)=>$query->where('status',$status))
+            ->when($productFilter !== null, fn ($query) => $query->whereHas('product', fn ($p) => $p->where('type','product')->where('public_id',$productFilter)))
             ->latest()->paginate(10)->withQueryString();
-        return view('dashboard.vault-versions',compact('versions','status'));
+        return view('dashboard.vault-versions',compact('versions','status','productFilter'));
     }
 
     public function scan(Request $request,ProductFileVersion $version,VaultMalwareScanner $scanner): RedirectResponse

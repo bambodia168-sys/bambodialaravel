@@ -1,7 +1,7 @@
 @extends('layouts.dashboard')
 @section('title', 'Product Manager')
 @push('head')
-  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=1">
+  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=2">
 @endpush
 @section('content')
   <nav class="panel launch-tabs" aria-label="Product manager sections">

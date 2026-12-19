@@ -10,13 +10,25 @@
         @foreach(['pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected','disabled'=>'Disabled','all'=>'All releases'] as $value=>$label)
           <option value="{{ $value }}" @selected($status===$value)>{{ $label }}</option>
         @endforeach
-      </select><button class="btn subtle" type="submit">Filter</button>
+      </select>
+      <input name="product" value="{{ $productFilter }}" placeholder="Product public ID" aria-label="Product public ID" inputmode="numeric" pattern="[0-9]{9}" maxlength="9">
+      <button class="btn subtle" type="submit">Filter</button>
+      @if($productFilter)<a class="btn subtle" href="{{ route('dashboard.vault.index',['status'=>$status]) }}">Clear product</a>@endif
     </form>
   </div>
   <div class="table-scroll"><table class="data-table">
     <thead><tr><th>Product ID</th><th>Title</th><th>Version</th><th>Uploader</th><th>File</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>
       @forelse($versions as $version)
+        @php
+          $screened = \App\Support\VaultReleaseGate::screened($version);
+          $rightsReviewed = \App\Support\VaultReleaseGate::rightsReviewed($version);
+          $actorInspected = $version->inspected_at !== null && (int)$version->inspected_by === (int)auth()->id();
+          $mayReviewRights = $screened && $actorInspected && (int)$version->uploaded_by !== (int)auth()->id()
+              && $version->rights_attested_at !== null && filled($version->rights_evidence);
+          $canApprove = $version->status === 'pending' && $screened && $rightsReviewed && $actorInspected
+              && $version->product?->status === 'published';
+        @endphp
         <tr>
           <td class="mono">{{ $version->product?->public_id }}</td>
           <td><strong>{{ $version->product?->title }}</strong></td>
@@ -41,13 +53,23 @@
               <p><strong>Scan date:</strong> {{ $version->malware_scanned_at?->format('d M Y H:i') ?? 'Not screened' }}</p>
               <p><strong>Scan note:</strong> {{ $version->malware_scan_note ?? 'No reliable verdict yet' }}</p>
               @if(in_array($version->status,['pending','approved'],true))
+                <h3>Release review checklist</h3>
+                <ul>
+                  <li>{{ $screened ? 'Current clean scan recorded' : 'Run or renew antivirus screening' }}</li>
+                  <li>{{ $actorInspected ? 'Inspected by your account' : 'Inspect the screened original with your reviewing account' }}</li>
+                  <li>{{ $rightsReviewed ? 'Independent rights review recorded' : 'Independent rights review required' }}</li>
+                  <li>{{ $version->product?->status === 'published' ? 'Published catalog listing' : 'Final approval waits for a published product' }}</li>
+                </ul>
+                <p class="hint">Recorded prerequisites do not replace the final server-side file integrity and listing validation.</p>
+              @endif
+              @if(in_array($version->status,['pending','approved'],true))
                 <form method="post" action="{{ route('dashboard.vault.scan',$version) }}">
                   @csrf
                   <p class="hint">Runs actual ClamAV on the original private file. Missing scanner, old signatures or a failed scan cannot authorize download. Large files may take time to inspect.</p>
                   <button class="btn subtle" type="submit"><x-icon name="shield" size="16"/> Run antivirus screening</button>
                 </form>
               @endif
-              @if(in_array($version->status,['pending','approved'],true) && $version->inspected_at!==null)
+              @if(in_array($version->status,['pending','approved'],true) && $mayReviewRights)
                 <form method="post" action="{{ route('dashboard.vault.rights',$version) }}">
                   @csrf
                   <h3>Independent distribution rights review</h3>
@@ -59,6 +81,8 @@
                     <button class="btn primary" type="submit" name="decision" value="verified">Record rights review</button>
                   </div>
                 </form>
+              @elseif(in_array($version->status,['pending','approved'],true) && !$rightsReviewed)
+                <p class="hint">Rights review requires a current clean scan, creator evidence and inspection by an account other than the uploader.</p>
               @endif
               <h3>Release notes</h3><p class="review-text">{{ $version->release_notes }}</p>
               @if($version->review_note)<p><strong>Review note:</strong> {{ $version->review_note }}</p>@endif
@@ -75,7 +99,7 @@
                   <label for="vault-note-{{ $version->id }}">Reviewer note (required if rejecting)</label>
                   <textarea id="vault-note-{{ $version->id }}" name="review_note" maxlength="2000" rows="3"></textarea>
                   <label class="check-label"><input type="checkbox" name="confirm_review" value="1"> I confirm the stored binary matches the screened SHA-256, the ClamAV verdict is current, and distribution rights have an independent recorded review.</label>
-                  <div class="dialog-actions"><button class="btn subtle" type="button" data-modal-close>Cancel</button><button class="btn subtle" type="submit" name="decision" value="rejected">Reject</button><button class="btn primary" type="submit" name="decision" value="approved">Approve release</button></div>
+                  <div class="dialog-actions"><button class="btn subtle" type="button" data-modal-close>Cancel</button><button class="btn subtle" type="submit" name="decision" value="rejected">Reject</button><button class="btn primary" type="submit" name="decision" value="approved" @disabled(!$canApprove)>Approve release</button></div>
                 </form>
               @elseif($version->status === 'approved')
                 <form method="post" action="{{ route('dashboard.vault.decide',$version) }}">
