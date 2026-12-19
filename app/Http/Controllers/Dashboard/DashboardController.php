@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\AdminDashboardFilters;
 use App\Support\CustomerGrowthInsights;
 use App\Support\CreatorSuccessInsights;
+use App\Support\AutomationRunMonitor;
 use App\Support\MarketplaceManagement;
 use App\Support\MarketplaceIntelligence;
 use App\Support\MarketplaceDemandInsights;
@@ -49,6 +50,10 @@ class DashboardController extends Controller
                 'filters'=>$filters,
                 'success'=>CreatorSuccessInsights::report($filters),
             ]);
+        }
+        if (request()->query('tab') === 'automation') {
+            abort_unless($user->role === 'super_admin' && $user->account_status === 'active', 403);
+            return view('dashboard.automation', ['automation'=>AutomationRunMonitor::report()]);
         }
         $adminTrends = [];
         $marketplaceIntelligence = null;
