@@ -1,6 +1,6 @@
 <div class="page-intro">
   <h1>Product Launch &amp; Readiness Center</h1>
-  <p>Review the recorded licensing, cover and File Vault requirements before a product launch. This report does not publish products or verify payment and file integrity.</p>
+  <p>Prepare catalog metadata and private releases before launch; distinguish pending file review from final release approval. No product or release is changed by this report.</p>
 </div>
 <section class="panel launch-panel" aria-labelledby="launch-summary-title">
   <div class="panel-head"><h2 id="launch-summary-title">Catalog overview</h2><span class="text-muted">All non-deleted products</span></div>
@@ -30,10 +30,13 @@
       <a class="btn subtle" href="{{ route('dashboard.products.index', ['tab'=>'readiness']) }}">Reset</a>
     </form>
   </div>
-  <p class="launch-note text-muted">Checks are based on saved records. File existence, content integrity, price and live checkout are not tested here. Passing these checks is not approval for publication or purchase. Status and release policies remain enforced by the existing workflows.</p>
+  <p class="launch-note text-muted">Draft owners can upload private originals before publication. Reviewers can screen, inspect and review rights while a release is pending; final release approval requires a published product. Checks are based on saved records, not file integrity, price or live checkout verification.</p>
+  @if(in_array(auth()->user()->role,['admin','super_admin'],true))
+    <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard.licenses.index') }}">License Manager</a><a class="btn subtle" href="{{ route('dashboard.vault.index') }}">File Vault review</a></div>
+  @endif
   <div class="table-scroll">
     <table class="data-table launch-checklist">
-      <thead><tr><th scope="col">Product</th><th scope="col">Listing status</th><th scope="col">Readiness</th><th scope="col">Recorded checks</th><th scope="col">Action</th></tr></thead>
+      <thead><tr><th scope="col">Product</th><th scope="col">Listing status</th><th scope="col">Readiness</th><th scope="col">Recorded checks</th><th scope="col">Release preparation &amp; next actions</th></tr></thead>
       <tbody>
         @forelse($products as $product)
           @php($report = $readiness[$product->id])
@@ -46,7 +49,18 @@
                 <li><span class="{{ $passes ? 'launch-pass' : 'launch-attention' }}">{{ $passes ? 'Pass' : 'Review' }}</span><span>{{ $label }}</span></li>
               @endforeach
             </ul></details></td>
-            <td><a class="btn subtle" href="{{ route('dashboard.products.index', ['q'=>$product->public_id]) }}">Open inventory</a></td>
+            <td>
+              <strong>{{ $report['release_stage'] }}</strong>
+              <div class="text-muted">{{ $report['release_counts']['pending'] }} pending · {{ $report['release_counts']['approved'] }} approved · {{ $report['release_counts']['rejected'] + $report['release_counts']['disabled'] }} rejected/disabled</div>
+              @if($report['pending_prepared'])<div class="text-muted">{{ $report['pending_prepared'] }} pending version(s) with recorded scan, rights review and inspection</div>@endif
+              @if($report['next_actions'])<ul class="launch-checks">@foreach($report['next_actions'] as $action)<li>{{ $action }}</li>@endforeach</ul>@endif
+              <div class="launch-links">
+                <a class="btn subtle compact" href="{{ route('dashboard.products.index', ['q'=>$product->public_id]) }}">Open inventory</a>
+                @if((int)auth()->id()===(int)$product->user_id && auth()->user()->isCreator())
+                  <a class="btn subtle compact" href="{{ route('studio.vault.index',$product) }}">Open my releases</a>
+                @endif
+              </div>
+            </td>
           </tr>
         @empty
           <tr><td colspan="5" class="empty-cell">No products match these filters.</td></tr>

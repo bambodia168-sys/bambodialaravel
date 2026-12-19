@@ -29,7 +29,9 @@ class ProductVaultController extends Controller
             ->when($status!=='all',fn($q)=>$q->where('status',$status))
             ->latest('id')->paginate(10)->withQueryString();
 
-        return view('account.product-versions',compact('product','versions','status','counts'));
+        $canUpload = FeatureFlag::isEnabled('creator_submissions') && self::uploadableStatus($product->status, false);
+
+        return view('account.product-versions',compact('product','versions','status','counts','canUpload'));
     }
 
     public function store(Request $request, MarketplaceListing $product): RedirectResponse
@@ -46,13 +48,8 @@ class ProductVaultController extends Controller
     {
         abort_unless(FeatureFlag::isEnabled('creator_submissions'), 403);
         $product = $this->ownedProduct($request, $product);
-        if ($fromBuilder) {
-            abort_unless(in_array($product->status, ['draft', 'rejected'], true), 409,
-                'Save an editable product draft before uploading files.');
-        } else {
-            abort_unless($product->status === 'published', 409,
-                'Publish the product catalog listing before uploading releases.');
-        }
+        abort_unless(self::uploadableStatus($product->status, $fromBuilder), 409,
+            'Uploads require an editable product draft or an eligible published product.');
 
         $data = $request->validate([
             'version' => ['required', 'string', 'max:32', 'regex:/^[0-9]+\.[0-9]+\.[0-9]+$/'],
@@ -83,9 +80,7 @@ class ProductVaultController extends Controller
                 $locked = MarketplaceListing::query()->lockForUpdate()->findOrFail($product->id);
                 abort_unless($locked->type === 'product'
                     && (int) $locked->user_id === (int) $request->user()->id
-                    && ($fromBuilder
-                        ? in_array($locked->status, ['draft', 'rejected'], true)
-                        : $locked->status === 'published'), 409, 'The product is not currently editable.');
+                    && self::uploadableStatus($locked->status, $fromBuilder), 409, 'The product is not currently editable.');
 
                 $name = basename(str_replace('\\', '/', $file->getClientOriginalName()));
                 $name = preg_replace('/[\x00-\x1f\x7f]/', '', $name) ?: 'product-file.'.$inspection['type'];
@@ -143,6 +138,12 @@ class ProductVaultController extends Controller
             AuditEvent::record('vault.rights.evidence_updated',$request->user(),$request);
         });
         return back()->with('status','Rights evidence updated. Independent review is required before downloads are permitted.');
+    }
+
+    /** The Builder remains draft-only; the owner-only release workspace also accepts published releases. */
+    private static function uploadableStatus(string $status, bool $fromBuilder): bool
+    {
+        return in_array($status, $fromBuilder ? ['draft', 'rejected'] : ['draft', 'rejected', 'published'], true);
     }
 
     private function ownedProduct(Request $request, MarketplaceListing $product): MarketplaceListing

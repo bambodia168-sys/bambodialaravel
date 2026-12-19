@@ -57,8 +57,8 @@
                 <a href="{{ $product->builderUrl() }}"><x-icon name="edit" size="16"/> {{ in_array($product->status,['draft','rejected'],true) ? 'Edit in builder' : 'Details' }}</a>
                 @if($product->status === 'published')
                   <a href="{{ $product->publicUrl() }}"><x-icon name="eye" size="16"/> View</a>
-                  <a href="{{ route('studio.vault.index', $product) }}"><x-icon name="archive" size="16"/> Releases</a>
                 @endif
+                <a href="{{ route('studio.vault.index', $product) }}"><x-icon name="archive" size="16"/> Releases</a>
               </x-row-action-menu>
             </td>
           </tr>
