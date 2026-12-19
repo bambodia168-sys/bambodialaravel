@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Support\BuilderGallery;
+use App\Support\MarketplaceSearchMetrics;
 use App\Models\MarketplaceListing;
 use App\Support\PreviewContentReview;
 use App\Models\MarketplaceCategory;
@@ -69,6 +70,9 @@ class ListingController extends Controller
                 ->whereIn('marketplace_listing_id',$listings->pluck('id'))
                 ->pluck('marketplace_listing_id')->map(fn($id)=>(int)$id)->all()
             : [];
+        if ($request->isMethod('GET') && $listings->currentPage() === 1) {
+            MarketplaceSearchMetrics::record($type === '' ? 'all' : $type, $query !== '', $listings->total() > 0);
+        }
         return view('marketplace.search', compact('listings','type','query','categories',
             'selectedCategory','sort','minPrice','maxPrice','savedIds'));
     }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\AdminDashboardFilters;
 use App\Support\MarketplaceManagement;
 use App\Support\MarketplaceIntelligence;
+use App\Support\MarketplaceDemandInsights;
 use App\Support\UserManagementAccess;
 use Illuminate\View\View;
 
@@ -26,6 +27,13 @@ class DashboardController extends Controller
         $filters = in_array($user->role, ['admin', 'super_admin'], true) ? AdminDashboardFilters::fromRequest(request()) : null;
         $dated = fn ($query) => $filters ? $filters->dated($query) : $query;
         $listings = fn ($query) => $filters ? $filters->listings($query) : $query;
+        if (request()->query('tab') === 'marketplace-intelligence') {
+            abort_unless($filters && MarketplaceManagement::mayView($user), 403);
+            return view('dashboard.marketplace-intelligence', [
+                'filters'=>$filters,
+                'insights'=>MarketplaceDemandInsights::report($filters, UserManagementAccess::allows($user,'commerce_orders')),
+            ]);
+        }
         $adminTrends = [];
         $marketplaceIntelligence = null;
         $periodPending = 0;
