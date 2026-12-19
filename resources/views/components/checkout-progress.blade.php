@@ -2,10 +2,12 @@
 
 @php
   $steps = ['cart' => 'Cart', 'checkout' => 'Checkout', 'payment' => 'Payment', 'review' => 'Review'];
-  $orderCompleted = $order && in_array($order->status, ['completed', 'refunded'], true);
+  $recordedCompletion = $order && in_array($order->status, ['completed', 'refunded'], true);
+  $orderCompleted = $recordedCompletion && ($order->total === '0.00'
+      || ($order->paid_attempt_exists ?? $order->paidAttempt()->exists()));
   $paymentSkipped = $orderCompleted && $order->total === '0.00';
   if ($order) {
-    $step = $order->status === 'awaiting_payment' ? 'payment' : 'review';
+    $step = $order->status === 'awaiting_payment' || ($recordedCompletion && !$orderCompleted) ? 'payment' : 'review';
   }
   $activePosition = array_search($step, array_keys($steps), true);
 @endphp
@@ -45,7 +47,9 @@
       </li>
     @endforeach
   </ol>
-  @if($step === 'payment' && $paymentPending)
+  @if($recordedCompletion && !$orderCompleted)
+    <p class="checkout-progress-status">Payment verification required</p>
+  @elseif($step === 'payment' && $paymentPending)
     <p class="checkout-progress-status">Payment pending</p>
   @elseif($order?->status === 'cancelled')
     <p class="checkout-progress-status">Order cancelled</p>

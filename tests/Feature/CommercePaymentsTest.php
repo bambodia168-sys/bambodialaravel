@@ -449,7 +449,24 @@ Private installation report.
         $this->get($receiptUrl)->assertOk();
         $download = route('account.downloads.file', $grant);
         $this->get($download)->assertDownload('bambodia-'.$product->public_id.'-1.0.zip');
+        $license = $grant->license()->sole();
         $this->get(route('account.licenses.index'))->assertOk()->assertSee($product->title);
+        // Simulate inconsistent settlement data: fail closed until its verified
+        // record is restored. No actual payment, refund or rights change occurs.
+        $retry->update(['status' => 'rejected']);
+        $this->get($orderUrl)->assertOk()->assertSee('Payment verification required')
+            ->assertDontSee('Download product')->assertDontSee('Official receipt');
+        $this->get($receiptUrl)->assertNotFound();
+        $this->get(route('account.downloads'))->assertOk()->assertSee('Delivery pending')->assertDontSee($download);
+        $this->get($download)->assertForbidden();
+        $this->post(route('account.licenses.reveal', $license), ['password' => 'local-test-password'])->assertConflict();
+        $this->postJson(route('api.v1.licenses.activate'), [
+            'license_key' => $license->key_ciphertext, 'domain' => 'installer.example.test',
+            'product_id' => $product->public_id,
+        ])->assertForbidden()->assertJsonPath('valid', false);
+        $this->assertDatabaseCount('product_licenses', 1);
+        $retry->update(['status' => 'paid']);
+        $this->get($download)->assertDownload();
         $this->get($orderUrl)->assertOk()->assertSee('Review your purchase');
         $this->post(route('account.orders.review.store', $order->number), ['rating' => 4])->assertRedirect($orderUrl);
         $product->update(['preview_url' => 'https://preview.example.com/verified-product']);
@@ -460,6 +477,41 @@ Private installation report.
             'aria-label="4.0 out of 5 from 1 verified purchase rating"',
         ], false);
         $this->actingAs($this->user('customer'))->get($download)->assertNotFound();
+    }
+
+    public function test_removed_extended_offer_blocks_payment_before_unusable_license_can_be_issued(): void
+    {
+        Storage::fake('local');
+        $buyer = $this->user('customer');
+        $admin = $this->user('super_admin');
+        [$product] = $this->product($this->user('freelancer'), $admin);
+        $definition = LicenseDefinition::query()->create([
+            'name'=>'Extended License Fixture', 'code'=>'EXTENDED_FIXTURE',
+            'tier'=>'extended', 'version'=>'1.0', 'status'=>'active',
+            'permissions'=>'Reviewed extended installation fixture only.',
+            'restrictions'=>'Fixture redistribution is prohibited.', 'created_by'=>$admin->id,
+        ]);
+        $product->update(['extended_price'=>'89.00','extended_license_definition_id'=>$definition->id]);
+        $this->actingAs($buyer);
+        $offer = $this->get(route('account.orders.create', $product->public_id))->assertOk();
+        $this->post(route('account.orders.store', $product->public_id), [
+            'tier'=>'extended','request_key'=>$offer->viewData('requestKey'),
+            'quote'=>$offer->viewData('quotes')['extended']['signature'],
+        ])->assertRedirect();
+        $order = MarketplaceOrder::query()->sole();
+        $this->assertNull(\App\Support\OrderFulfillment::readinessBlocker($order, true));
+        $product->update(['extended_price'=>null]);
+        $this->assertSame('The original Extended License offer is no longer available for delivery.',
+            \App\Support\OrderFulfillment::readinessBlocker($order, true));
+        $method = $this->method('bank_transfer');
+        $this->post(route('account.orders.payment.submit', $order->number), [
+            'method'=>$method->id, 'reference'=>'EXTENDED-FIXTURE',
+            'proof'=>UploadedFile::fake()->create('fixture.pdf', 12, 'application/pdf'),
+        ])->assertConflict();
+        $this->assertSame('awaiting_payment', $order->fresh()->status);
+        $this->assertDatabaseCount('commerce_payments', 0);
+        $this->assertDatabaseCount('product_entitlements', 0);
+        $this->assertDatabaseCount('product_licenses', 0);
     }
 
     public function test_configuration_dialog_stores_secrets_encrypted_and_keeps_them_out_of_responses(): void
@@ -592,6 +644,20 @@ Private installation report.
             $this->assertDatabaseCount('product_licenses', 0);
 
             Storage::disk('local')->put($release->storage_path, $archive);
+            if ($originalGrant) {
+                // Restoring the file alone does not complete the paid delivery.
+                $download = route('account.downloads.file', $originalGrant);
+                $this->actingAs($buyer)->get(route('account.downloads'))->assertOk()
+                    ->assertSee('Delivery pending')->assertDontSee($download);
+                $this->get($download)->assertForbidden();
+                $this->actingAs($admin)->post(route('dashboard.licenses.issue'), [
+                    'product_entitlement_id' => $originalGrant->id,
+                    'tier' => 'regular', 'support_term' => 'six_months',
+                    'reason' => 'Fixture must use the verified purchase delivery workflow.',
+                    'confirm_complimentary' => '1',
+                ])->assertConflict();
+                $this->assertDatabaseCount('product_licenses', 0);
+            }
             $release->update(['malware_scanned_at' => now()->subYear()]);
             $this->get($dashboard)->assertOk()->assertSee('The original release needs a current clean malware scan.');
             $this->post($retry)->assertSessionHas('error', 'The original release needs a current clean malware scan.');

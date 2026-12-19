@@ -76,7 +76,7 @@ class LicenseManagerController extends Controller
         $issuable = $request->user()->role === 'super_admin'
             ? ProductEntitlement::query()->where('status','active')
                 ->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                ->whereDoesntHave('license')
+                ->whereNull('marketplace_order_id')->whereDoesntHave('license')
                 ->whereHas('version',fn($q)=>$q->where('status','approved')
                     ->where('malware_scan_status','clean')->where('rights_review_status','verified')
                     ->whereHas('product',fn($p)=>$p->where('type','product')->where('status','published')))

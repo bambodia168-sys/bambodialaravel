@@ -36,6 +36,7 @@ class ProductLicenseController extends Controller
         abort_unless(Hash::check((string)$request->input('password'),(string)$request->user()->password),403,
             'Password verification failed.');
         abort_if($license->status === 'revoked',403,'This license is revoked.');
+        abort_unless($license->entitlement?->purchaseDeliveryComplete($license), 409, 'Purchase delivery is not complete.');
         $license->load('product');
         $secret=$license->key_ciphertext;
         return response()->view('account.license-key',compact('license','secret'))

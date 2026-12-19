@@ -27,6 +27,8 @@ final class ProductLicenseLifecycle
         return DB::transaction(function () use ($entitlement, $tier, $administrator, $reason, $supportTerm): ProductLicense {
             $grant = ProductEntitlement::query()->lockForUpdate()->findOrFail($entitlement->id);
             abort_unless($grant->isActive(), 409, 'A current download entitlement is required.');
+            abort_unless($grant->marketplace_order_id === null, 409,
+                'Order-linked entitlements must be completed through verified purchase delivery.');
             abort_if(ProductLicense::query()->where('product_entitlement_id',$grant->id)->exists(), 409,
                 'This entitlement already has an issued license. Manage that license instead.');
 
@@ -57,6 +59,14 @@ final class ProductLicenseLifecycle
 
     public static function issuePurchase(ProductEntitlement $grant, MarketplaceOrder $order): ProductLicense
     {
+        abort_unless($order->status === 'completed' && $order->paidAttempt()->exists()
+            && in_array($order->license_tier, ['regular', 'extended'], true)
+            && $order->fulfillment_definition_id !== null
+            && $grant->isActive()
+            && (int) $grant->marketplace_order_id === (int) $order->id
+            && (int) $grant->user_id === (int) $order->buyer_id
+            && (int) $grant->product_file_version_id === (int) $order->fulfillment_version_id, 409,
+            'A verified payment and its matching purchase entitlement are required.');
         $license = self::createLicense($grant, $order->marketplace_listing_id, $order->fulfillment_definition_id,
             $order->license_tier, 'verified_purchase', null, 'six_months');
         self::event($license, 'issued', null, null, null, $grant->grant_reason);
@@ -97,7 +107,7 @@ final class ProductLicenseLifecycle
 
     public static function eligible(ProductLicense $license): bool
     {
-        if (! $license->isActive()) return false;
+        if (! $license->isActive() || ! $license->entitlement->purchaseDeliveryComplete($license)) return false;
         $product = $license->product;
         $version = $license->version;
         $definition = $license->definition;

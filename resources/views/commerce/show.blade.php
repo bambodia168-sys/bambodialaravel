@@ -52,7 +52,15 @@
       </dl>
     </section>
   @endif
-  @if($order->status === 'refunded')
+  @if($buyerView && in_array($order->status, ['completed', 'refunded'], true) && $order->total !== '0.00' && !$hasReceipt)
+    <section class="panel">
+      <div class="panel-head"><div><h2>Payment verification required</h2>
+        <p>Payment confirmation is unavailable for this order. Contact support with your order reference; do not make another payment.</p></div>
+        <a class="btn subtle" href="{{ route('support') }}">Get support</a>
+      </div>
+    </section>
+  @endif
+  @if($order->status === 'refunded' && $hasReceipt)
     <section class="panel">
       <div class="panel-head">
         <div>
@@ -89,7 +97,7 @@
       </div>
     </section>
   @elseif($section === 'account.orders' && $order->relationLoaded('entitlement') && $order->entitlement?->isActive()
-      && ($order->license_tier === null || $order->entitlement->license_exists))
+      && $order->entitlement->purchaseDeliveryComplete())
     @php($installationGuide = $order->license_tier && $order->entitlement->version?->file_type === 'zip')
     <section class="panel">
       <div class="panel-head">
@@ -117,7 +125,7 @@
       @endif
     </section>
   @elseif($section === 'account.orders' && $order->status === 'completed'
-      && (!$order->entitlement || ($order->entitlement->isActive() && !$order->entitlement->license_exists))
+      && (!$order->entitlement || ($order->entitlement->isActive() && !$order->entitlement->purchaseDeliveryComplete()))
       && !$order->serviceInquiry
       && ($verifiedGateway = $payments->first(fn ($payment) => $payment->status === 'paid' && $payment->remote_id
           && $payment->settlement_reference && ($payment->live_mode || !app()->isProduction()))))
