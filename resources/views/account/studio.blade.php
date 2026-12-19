@@ -3,6 +3,7 @@
 @section('title','Creator Studio')
 @push('head')
   <link rel="stylesheet" href="{{ asset('css/creator-studio-analytics.css') }}?v=3">
+  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=1">
   <script defer src="{{ asset('js/creator-studio-analytics.js') }}?v=1"></script>
 @endpush
 @section('content')
@@ -15,6 +16,25 @@
     <x-workspace-metric label="Drafts and rejections" :value="$stats['drafts']" icon="edit" :href="route('studio.listings')" action="Edit submissions"/>
     <x-workspace-metric label="Digital products" :value="$stats['products']" icon="package" :href="route('studio.products.index')" action="Manage products"/>
   </div>
+
+  <section class="panel launch-panel" aria-labelledby="creator-readiness">
+    <div class="panel-head"><div><h2 id="creator-readiness">Creator readiness checklist</h2><p>Review your own recorded profile and listing milestones.</p></div></div>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>Milestone</th><th>Current state</th><th>Next action</th></tr></thead><tbody>
+      @foreach($creatorReadiness['milestones'] as $step)
+        <tr><th scope="row">{{ $step['label'] }}</th><td>{{ $step['done'] ? 'Complete' : 'Needs attention' }}</td><td><a class="btn subtle compact" href="{{ route($step['route']) }}">{{ $step['action'] }}</a></td></tr>
+      @endforeach
+    </tbody></table></div>
+    @if($creatorReadiness['products'])
+      <div class="panel-head"><h3>Recent product launch checks</h3><a class="btn subtle compact" href="{{ route('studio.products.index') }}">Manage products</a></div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Product</th><th>Recorded release checks</th></tr></thead><tbody>
+        @foreach($creatorReadiness['products'] as $product)
+          <tr><th scope="row">{{ $product['title'] }}</th><td>{{ $product['state'] }}@if($product['blockers'])<ul>@foreach($product['blockers'] as $blocker)<li>{{ $blocker }}</li>@endforeach</ul>@endif</td></tr>
+        @endforeach
+      </tbody></table></div>
+      <p class="launch-note text-muted">Up to five of your most recent draft, rejected or review-queue products. These are recorded checks, not a file-integrity or checkout certification.</p>
+    @endif
+    <p class="launch-note text-muted">Profile visibility is your choice. Completing the checklist does not automatically publish a profile, approve a listing or bypass any release checks.</p>
+  </section>
 
   <section class="workspace-overview-block" aria-labelledby="creator-actions">
     <div class="workspace-section-head"><div><h2 id="creator-actions">Manage your work</h2>

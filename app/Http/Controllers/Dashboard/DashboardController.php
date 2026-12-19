@@ -13,6 +13,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\AdminDashboardFilters;
 use App\Support\CustomerGrowthInsights;
+use App\Support\CreatorSuccessInsights;
 use App\Support\MarketplaceManagement;
 use App\Support\MarketplaceIntelligence;
 use App\Support\MarketplaceDemandInsights;
@@ -40,6 +41,13 @@ class DashboardController extends Controller
             return view('dashboard.customer-growth', [
                 'filters'=>$filters,
                 'growth'=>CustomerGrowthInsights::report($filters, UserManagementAccess::allows($user, 'commerce_orders'), $user->role === 'super_admin'),
+            ]);
+        }
+        if (request()->query('tab') === 'creator-success') {
+            abort_unless($filters && MarketplaceManagement::mayView($user), 403);
+            return view('dashboard.creator-success', [
+                'filters'=>$filters,
+                'success'=>CreatorSuccessInsights::report($filters),
             ]);
         }
         $adminTrends = [];

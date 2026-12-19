@@ -11,6 +11,7 @@ use App\Models\SavedListing;
 use App\Models\SavedJob;
 use App\Models\ServiceInquiry;
 use App\Support\CreatorStudioAnalytics;
+use App\Support\CreatorSuccessInsights;
 use App\Support\ManualAccountReview;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
@@ -235,7 +236,9 @@ class AccountController extends Controller
 
         $analytics = app(CreatorStudioAnalytics::class)->report((int) $user->id);
 
-        return response()->view('account.studio',compact('user','stats','recentListings','openInquiries','analytics'))
+        $creatorReadiness = CreatorSuccessInsights::ownReadiness($user);
+
+        return response()->view('account.studio',compact('user','stats','recentListings','openInquiries','analytics','creatorReadiness'))
             ->header('Cache-Control', 'private, no-store');
     }
 }

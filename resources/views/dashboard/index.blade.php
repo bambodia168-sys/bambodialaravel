@@ -27,7 +27,7 @@
       <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'customer-growth','period'=>$filters->period]) }}">Open Customer Growth &amp; Retention Center</a></div>
     @endif
     @if($filters && \App\Support\MarketplaceManagement::mayView(auth()->user()))
-      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'marketplace-intelligence','type'=>$filters->type,'period'=>$filters->period]) }}">Open Marketplace Intelligence Center</a></div>
+      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'marketplace-intelligence','type'=>$filters->type,'period'=>$filters->period]) }}">Open Marketplace Intelligence Center</a><a class="btn subtle" href="{{ route('dashboard',['tab'=>'creator-success','period'=>$filters->period]) }}">Open Creator Success Center</a></div>
     @endif
     @if($filters)<p class="admin-report-scope">Calendar-to-date reporting. Type applies to listings and linked orders; account and platform-wide reports use the period only. Management links open full queues.</p>@endif
     @if(!$isStaff)
