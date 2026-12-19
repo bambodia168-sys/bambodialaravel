@@ -24,7 +24,7 @@ final class ProductLaunchReadiness
     /** A bounded page of products, evaluated against existing release policies without reading vault files. */
     public static function inspect(Collection $products): array
     {
-        $products->loadMissing(['licenseDefinition', 'extendedLicenseDefinition', 'coverAsset']);
+        $products->loadMissing(['licenseDefinition', 'extendedLicenseDefinition', 'coverAsset', 'category']);
         $releases = [];
         foreach (ProductFileVersion::query()->whereIn('marketplace_listing_id', $products->modelKeys())
             ->selectRaw('marketplace_listing_id, status, COUNT(*) as total')
@@ -52,16 +52,13 @@ final class ProductLaunchReadiness
         foreach ($products as $product) {
             $license = $product->licenseDefinition;
             $extended = $product->extendedLicenseDefinition;
-            $cover = $product->coverAsset;
             $release = ($releases[$product->id] ?? []) + ['approved' => false, 'screened' => false,
                 'rights' => false, 'qualified' => false, 'counts' => [], 'prepared' => 0];
             $checks = [
                 'Regular license' => $license?->status === 'active' && $license->allowsTier('regular'),
                 'Extended license (if offered)' => $product->extended_price === null
                     || ($extended?->status === 'active' && $extended->allowsTier('extended')),
-                'Creator-owned static cover record' => $cover !== null && (int) $cover->user_id === (int) $product->user_id
-                    && in_array($cover->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true)
-                    && in_array($cover->storage_disk ?: 'local', ['local', 'r2'], true) && filled($cover->storage_path),
+                'Creator-owned static cover record' => ProductLaunchPreparation::hasCoverRecord($product),
                 'Approved vault release' => $release['approved'],
                 'Current clean scan on an approved release' => $release['screened'],
                 'Verified rights on an approved release' => $release['rights'],
@@ -98,6 +95,7 @@ final class ProductLaunchReadiness
                 'state' => $blockers ? 'Needs attention' : 'Recorded checks pass',
                 'release_counts' => $counts, 'pending_prepared' => $release['prepared'],
                 'release_stage' => $stage, 'next_actions' => $actions,
+                'catalog_preparation' => ProductLaunchPreparation::catalog($product),
             ];
         }
         return $results;

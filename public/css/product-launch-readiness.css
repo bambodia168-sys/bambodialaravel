@@ -19,3 +19,13 @@
 [data-theme=dark] .launch-attention{color:#e7a85e}
 [data-theme=dark] .launch-recorded,[data-theme=dark] .launch-pass{color:#6dd6af}
 @media(max-width:650px){.launch-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;padding:.75rem}.launch-metric{padding:.8rem}.launch-metric strong{font-size:1.65rem}}
+.launch-plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;padding:1rem 1.25rem}
+.launch-plan>div{min-width:0;overflow-wrap:anywhere;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:.85rem;padding:1.05rem}
+.launch-plan h3{font-size:1.05rem;margin:0 0 .75rem}
+.launch-plan .launch-checks{margin-bottom:1rem;min-width:0}
+.launch-plan .btn{margin-top:.5rem;max-width:100%;white-space:normal}
+.launch-files{margin:.75rem 0;padding:.8rem;background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:.6rem;overflow-wrap:anywhere;font-size:.85rem}
+.launch-files p{margin:.5rem 0 0;line-height:1.5}
+.launch-files .launch-checks{min-width:0;margin-bottom:.5rem}
+.launch-checklist td .launch-links{padding:.65rem 0 0}
+@media(max-width:750px){.launch-plan{grid-template-columns:minmax(0,1fr);gap:.75rem;padding:.75rem}}

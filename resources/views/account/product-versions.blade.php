@@ -1,6 +1,9 @@
 @extends('layouts.workspace')
 @section('workspace','creator')
 @section('title','Product Releases')
+@push('head')
+  <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=2">
+@endpush
 @section('content')
 <div class="container inner-page">
   <div class="page-intro">
@@ -9,6 +12,34 @@
     <p>Product ID {{ $product->public_id }} · Upload immutable, privately stored originals. Each version is reviewed independently before it can be granted to an account.</p>
     <p><a class="btn subtle compact" href="{{ route('studio.products.index') }}">Back to Product Manager</a></p>
   </div>
+  <section class="panel launch-panel" aria-labelledby="owner-launch-title">
+    <div class="panel-head"><h2 id="owner-launch-title">Launch preparation</h2>
+      <span class="role-pill">{{ ucfirst(str_replace('_',' ',$product->status)) }}</span>
+    </div>
+    <div class="launch-plan">
+      <div>
+        @php($catalog = $readiness['catalog_preparation'])
+        <h3>Catalog checklist · {{ count(array_filter($catalog)) }}/{{ count($catalog) }}</h3>
+        <ul class="launch-checks">
+          @foreach($catalog as $label=>$passes)
+            <li><span class="{{ $passes?'launch-pass':'launch-attention' }}">{{ $passes?'Pass':'Review' }}</span><span>{{ $label }}</span></li>
+          @endforeach
+        </ul>
+        @if(in_array($product->status,['draft','rejected'],true))
+          <a class="btn subtle compact" href="{{ $product->builderUrl() }}">Edit product details and license</a>
+        @endif
+      </div>
+      <div>
+        <h3>Release preparation</h3>
+        <strong>{{ $readiness['release_stage'] }}</strong>
+        <ul class="launch-checks">@foreach($readiness['next_actions'] as $action)<li>{{ $action }}</li>@endforeach</ul>
+        <p class="hint">For your original, prepare a version number, source archive or supported document, installation/use instructions, release notes and genuine distribution-rights documentation. Accepted files: ZIP, PPTX or PDF, up to {{ intdiv(\App\Support\ProductVault::MAX_UPLOAD_KB,1024) }} MiB.</p>
+        <a class="btn subtle compact" href="{{ route('studio.vault.index',['product'=>$product,'preflight'=>'1']) }}">Check files</a>
+        @if($fileCheck)<x-launch-file-check :check="$fileCheck"/>@endif
+      </div>
+    </div>
+    <p class="launch-note text-muted">Catalog checks describe saved metadata. Uploads are private; publication, malware screening, rights review, and final release approval remain separate.</p>
+  </section>
   <section class="panel">
     <div class="panel-head">
       <h2>File versions <span class="count">{{ $versions->total() }}</span></h2>

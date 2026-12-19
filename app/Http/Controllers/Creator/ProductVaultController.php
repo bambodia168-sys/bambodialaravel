@@ -8,6 +8,8 @@ use App\Models\FeatureFlag;
 use App\Models\MarketplaceListing;
 use App\Models\ProductFileVersion;
 use App\Support\ProductVault;
+use App\Support\ProductLaunchPreparation;
+use App\Support\ProductLaunchReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +29,15 @@ class ProductVaultController extends Controller
             ->groupBy('status')->pluck('total','status');
         $versions = (clone $ownedVersions)
             ->when($status!=='all',fn($q)=>$q->where('status',$status))
-            ->latest('id')->paginate(10)->withQueryString();
+            ->latest('id')->paginate(10)->appends($request->except('preflight'));
 
         $canUpload = FeatureFlag::isEnabled('creator_submissions') && self::uploadableStatus($product->status, false);
 
-        return view('account.product-versions',compact('product','versions','status','counts','canUpload'));
+        $readiness = ProductLaunchReadiness::inspect(new \Illuminate\Database\Eloquent\Collection([$product]))[$product->id];
+        $fileCheck = $request->query('preflight') === '1'
+            ? ProductLaunchPreparation::checkFiles($product, (int) $request->user()->id)
+            : null;
+        return view('account.product-versions',compact('product','versions','status','counts','canUpload','readiness','fileCheck'));
     }
 
     public function store(Request $request, MarketplaceListing $product): RedirectResponse
