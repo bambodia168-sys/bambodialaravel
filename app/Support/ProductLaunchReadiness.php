@@ -27,14 +27,25 @@ final class ProductLaunchReadiness
         $products->loadMissing(['licenseDefinition', 'extendedLicenseDefinition', 'coverAsset']);
         $releases = [];
         foreach (ProductFileVersion::query()->whereIn('marketplace_listing_id', $products->modelKeys())
-            ->where('status', 'approved')->orderByDesc('id')->cursor() as $version) {
+            ->selectRaw('marketplace_listing_id, status, COUNT(*) as total')
+            ->groupBy('marketplace_listing_id', 'status')->get() as $count) {
+            $releases[$count->marketplace_listing_id]['counts'][$count->status] = (int) $count->total;
+        }
+        foreach (ProductFileVersion::query()->whereIn('marketplace_listing_id', $products->modelKeys())
+            ->whereIn('status', ['pending', 'approved'])->orderByDesc('id')->cursor() as $version) {
             $id = $version->marketplace_listing_id;
-            $releases[$id] ??= ['approved' => true, 'screened' => false, 'rights' => false, 'qualified' => false];
             $screened = VaultReleaseGate::screened($version);
             $rights = VaultReleaseGate::rightsReviewed($version);
-            $releases[$id]['screened'] = $releases[$id]['screened'] || $screened;
-            $releases[$id]['rights'] = $releases[$id]['rights'] || $rights;
-            $releases[$id]['qualified'] = $releases[$id]['qualified'] || $version->isApproved();
+            if ($version->status === 'pending') {
+                $releases[$id]['prepared'] = ($releases[$id]['prepared'] ?? 0) + (int)(
+                    $screened && $rights && $version->inspected_at !== null && $version->inspected_by !== null
+                );
+                continue;
+            }
+            $releases[$id]['approved'] = true;
+            $releases[$id]['screened'] = ($releases[$id]['screened'] ?? false) || $screened;
+            $releases[$id]['rights'] = ($releases[$id]['rights'] ?? false) || $rights;
+            $releases[$id]['qualified'] = ($releases[$id]['qualified'] ?? false) || $version->isApproved();
         }
 
         $results = [];
@@ -42,7 +53,8 @@ final class ProductLaunchReadiness
             $license = $product->licenseDefinition;
             $extended = $product->extendedLicenseDefinition;
             $cover = $product->coverAsset;
-            $release = $releases[$product->id] ?? ['approved' => false, 'screened' => false, 'rights' => false, 'qualified' => false];
+            $release = ($releases[$product->id] ?? []) + ['approved' => false, 'screened' => false,
+                'rights' => false, 'qualified' => false, 'counts' => [], 'prepared' => 0];
             $checks = [
                 'Regular license' => $license?->status === 'active' && $license->allowsTier('regular'),
                 'Extended license (if offered)' => $product->extended_price === null
@@ -56,9 +68,36 @@ final class ProductLaunchReadiness
                 'One approved release meets both policies' => $release['qualified'],
             ];
             $blockers = array_keys(array_filter($checks, fn (bool $value) => ! $value));
+            $counts = array_replace(['pending'=>0,'approved'=>0,'rejected'=>0,'disabled'=>0], $release['counts']);
+            $actions = [];
+            if (!$checks['Regular license']) $actions[] = 'Owner selects an applicable active Regular License.';
+            if (!$checks['Extended license (if offered)']) $actions[] = 'Owner reviews the Extended License offer.';
+            if (!$checks['Creator-owned static cover record']) $actions[] = 'Owner selects a qualifying static cover.';
+            if ($release['qualified']) {
+                $stage = 'Approved release recorded';
+            } elseif ($release['approved']) {
+                $stage = 'Approved release needs renewed checks';
+                $actions[] = 'Reviewer checks the approved file, current scan and distribution-rights evidence.';
+            } elseif ($release['prepared'] > 0) {
+                $stage = 'Pending release has recorded review prerequisites';
+                $actions[] = $product->status === 'published'
+                    ? 'Reviewer completes final release approval through the File Vault.'
+                    : 'Complete normal catalog review first; final vault approval requires a published product.';
+            } elseif ($counts['pending'] > 0) {
+                $stage = 'Private release pending review';
+                $actions[] = 'Reviewer completes current malware screening, inspection and independent rights review.';
+            } elseif (array_sum($counts) > 0) {
+                $stage = 'No pending or approved release';
+                $actions[] = 'Resolve the rejected or disabled release before submitting a new original version.';
+            } else {
+                $stage = 'No original release uploaded';
+                $actions[] = 'Owner uploads the real original file and documented distribution authorization.';
+            }
             $results[$product->id] = [
                 'checks' => $checks, 'blockers' => $blockers,
                 'state' => $blockers ? 'Needs attention' : 'Recorded checks pass',
+                'release_counts' => $counts, 'pending_prepared' => $release['prepared'],
+                'release_stage' => $stage, 'next_actions' => $actions,
             ];
         }
         return $results;

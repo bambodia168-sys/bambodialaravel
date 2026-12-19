@@ -74,6 +74,39 @@ final class ProductLaunchIntelligenceTest extends TestCase
         $this->assertSame('draft',$product->fresh()->status);
     }
 
+    public function test_pending_release_preparation_is_distinct_from_approved_readiness(): void
+    {
+        $owner=$this->user('freelancer');
+        $reviewer=$this->user('admin');
+        $draft=$this->listing($owner,'Prepublication release draft');
+        $none=ProductLaunchReadiness::inspect(MarketplaceListing::query()->whereKey($draft->id)->get())[$draft->id];
+        $this->assertSame('No original release uploaded',$none['release_stage']);
+        $this->assertSame(0,array_sum($none['release_counts']));
+
+        $clean=$this->release($draft,$reviewer,'1.0.0',true,false);
+        $clean->update(['status'=>'pending']);
+        $rights=$this->release($draft,$reviewer,'2.0.0',false,true);
+        $rights->update(['status'=>'pending']);
+        $pending=ProductLaunchReadiness::inspect(MarketplaceListing::query()->whereKey($draft->id)->get())[$draft->id];
+        $this->assertSame('Private release pending review',$pending['release_stage']);
+        $this->assertSame(0,$pending['pending_prepared']);
+        $this->assertSame(2,$pending['release_counts']['pending']);
+        $this->assertFalse($pending['checks']['Approved vault release']);
+
+        $prepared=$this->release($draft,$reviewer,'3.0.0',true,true);
+        $prepared->update(['status'=>'pending']);
+        $r=ProductLaunchReadiness::inspect(MarketplaceListing::query()->whereKey($draft->id)->get())[$draft->id];
+        $this->assertSame(1,$r['pending_prepared']);
+        $this->assertSame('Pending release has recorded review prerequisites',$r['release_stage']);
+        $this->assertContains('Complete normal catalog review first; final vault approval requires a published product.',$r['next_actions']);
+        $this->assertFalse($r['checks']['One approved release meets both policies']);
+        $this->assertSame('pending',$prepared->fresh()->status);
+        $this->assertSame('draft',$draft->fresh()->status);
+        $this->actingAs($reviewer)->get(route('dashboard.products.index',['tab'=>'readiness']))
+            ->assertOk()->assertSee('Pending release has recorded review prerequisites')
+            ->assertDontSee('Original work attested by the creator');
+    }
+
     public function test_admin_can_filter_readiness_without_exposing_evidence_or_mutating_records(): void
     {
         $owner = $this->user('freelancer');

@@ -12,8 +12,13 @@
   <section class="panel">
     <div class="panel-head">
       <h2>File versions <span class="count">{{ $versions->total() }}</span></h2>
-      <button class="btn primary" type="button" data-modal-open="upload-release"><x-icon name="upload" size="16"/> Upload new version</button>
+      @if($canUpload)<button class="btn primary" type="button" data-modal-open="upload-release"><x-icon name="upload" size="16"/> Upload new version</button>@endif
     </div>
+    @if(!$canUpload)
+      <p class="hint">New uploads are unavailable while this product is under review, archived, or creator submissions are disabled. Existing releases remain visible.</p>
+    @elseif(in_array($product->status,['draft','rejected'],true))
+      <p class="hint">Prepare private release files now. An uploaded file remains pending during screening, inspection and independent rights review; final release approval requires a published product and all existing safeguards.</p>
+    @endif
     <nav class="workspace-queue-toolbar workspace-queue-tabs" aria-label="Your file version statuses">
       @foreach(['all'=>'All','pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected','disabled'=>'Disabled'] as $value=>$label)
         <a href="{{ route('studio.vault.index',array_merge(['product'=>$product],$value==='all'?[]:['status'=>$value])) }}"
@@ -60,7 +65,7 @@
                   </form>
                 @endif
                 @if($version->review_note)<p><strong>Reviewer note:</strong> {{ $version->review_note }}</p>@endif
-                <p class="hint">File versions cannot be replaced or deleted by creators. Approved releases become available only to accounts granted access by Super Admins; no checkout is connected.</p>
+                <p class="hint">File versions cannot be replaced or deleted by creators. Approved releases remain private and require a valid download entitlement and published product.</p>
                 <div class="dialog-actions"><button type="button" class="btn subtle" data-modal-close>Close</button></div>
               </dialog>
             </td>
@@ -70,6 +75,7 @@
     </table></div>
     <x-pagination :paginator="$versions"/>
   </section>
+  @if($canUpload)
   <dialog class="config-dialog wide-dialog" id="upload-release">
     <form method="post" action="{{ route('studio.vault.store', $product) }}" enctype="multipart/form-data">
       @csrf
@@ -87,7 +93,7 @@
       <input type="url" name="rights_source_url" id="vault-rights-source" placeholder="https://" maxlength="500">
       <label class="check-label">
         <input type="checkbox" name="rights_attested" value="1" required>
-        I own or am authorized to distribute all contents of this original file under this product's published license.
+        I own or am authorized to distribute all contents of this original file under the applicable product license.
       </label>
       <p class="hint">New releases remain blocked until real ClamAV scanning, independent documented distribution-rights review and final administrator approval. Archive structure and SHA-256 checks are not evidence that a file is malware-free.</p>
       <div class="dialog-actions">
@@ -96,5 +102,6 @@
       </div>
     </form>
   </dialog>
+  @endif
 </div>
 @endsection

@@ -576,6 +576,55 @@ class ProductVaultFulfillmentTest extends TestCase
     }
 
 
+    public function test_studio_can_prepare_owned_draft_releases_without_publishing_or_granting_access(): void
+    {
+        $draft=$this->product->replicate();
+        $draft->public_id=null;
+        $draft->title='Pre-launch studio product';
+        $draft->status='draft';
+        $draft->save();
+        $route=route('studio.vault.index',$draft);
+        $this->actingAs($this->creator)->get(route('studio.products.index'))->assertOk()->assertSee($route);
+        $this->get($route)->assertOk()->assertSee('Upload new version')->assertSee('Prepare private release files now');
+        $values=[
+            'version'=>'0.2.0',
+            'release_notes'=>'Original draft files and installation documentation.',
+            'artifact'=>$this->zip(),
+            'rights_evidence'=>'Original software authored by this creator; documented distribution rights apply.',
+            'rights_attested'=>'1',
+        ];
+        $this->post(route('studio.vault.store',$draft),$values)->assertRedirect($route);
+        $file=ProductFileVersion::query()->where('marketplace_listing_id',$draft->id)->sole();
+        $this->assertSame('pending',$file->status);
+        $this->assertSame('pending',$file->malware_scan_status);
+        $this->assertSame('pending',$file->rights_review_status);
+        Storage::disk('local')->assertExists($file->storage_path);
+        $this->assertSame('draft',$draft->fresh()->status);
+        $this->assertDatabaseCount('product_entitlements',0);
+
+        // A different creator cannot use the new link or upload path.
+        $this->actingAs($this->account('freelancer'))->get($route)->assertNotFound();
+        $this->post(route('studio.vault.store',$draft),[...$values,'artifact'=>$this->zip()])->assertNotFound();
+
+        // Draft releases can be screened and rights reviewed, but final approval
+        // must still require normal publication and independent review.
+        $this->actingAs($this->reviewer)->post('/dashboard/file-vault/'.$file->id.'/scan')->assertRedirect();
+        $this->post('/dashboard/file-vault/'.$file->id.'/inspect')->assertOk();
+        $this->post('/dashboard/file-vault/'.$file->id.'/rights',[
+            'decision'=>'verified',
+            'rights_review_note'=>'I checked the uploaded original and the distribution rights documentation.',
+            'confirm_rights'=>'1',
+        ])->assertRedirect();
+        $this->patch('/dashboard/file-vault/'.$file->id,['decision'=>'approved','confirm_review'=>'1'])->assertStatus(409);
+        $this->assertSame('pending',$file->fresh()->status);
+
+        $draft->update(['status'=>'pending']);
+        $this->actingAs($this->creator)->get($route)->assertOk()->assertDontSee('data-modal-open="upload-release"',false);
+        $this->post(route('studio.vault.store',$draft),[...$values,'version'=>'0.3.0','artifact'=>$this->zip()])->assertStatus(409);
+        $this->assertDatabaseCount('product_file_versions',1);
+        $this->assertDatabaseCount('product_entitlements',0);
+    }
+
     public function test_builder_accepts_a_private_zip_original_for_owned_product_draft_only(): void
     {
         $draft=$this->product->replicate();
