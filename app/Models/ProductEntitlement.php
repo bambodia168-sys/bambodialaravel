@@ -24,6 +24,39 @@ class ProductEntitlement extends Model
         return $this->belongsTo(ProductFileVersion::class, 'product_file_version_id');
     }
 
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(MarketplaceOrder::class, 'marketplace_order_id');
+    }
+
+    /**
+     * A manually granted entitlement remains independent of purchase processing.
+     * An order-linked entitlement is not complete until settlement and the
+     * corresponding installer license have both been recorded.
+     */
+    public function purchaseDeliveryComplete(?ProductLicense $issuedLicense = null): bool
+    {
+        if ($this->marketplace_order_id === null) {
+            return true;
+        }
+
+        $order = $this->purchaseOrder;
+        $license = $issuedLicense ?? $this->license;
+
+        // Refund processing may explicitly retain a license and its download.
+        // Do not conflate the order state with entitlement revocation or expiry.
+        return $order !== null && $license !== null
+            && in_array($order->status, ['completed', 'refunded'], true)
+            && in_array($order->license_tier, ['regular', 'extended'], true)
+            && (int) $order->buyer_id === (int) $this->user_id
+            && (int) $order->fulfillment_version_id === (int) $this->product_file_version_id
+            && (int) $license->product_entitlement_id === (int) $this->id
+            && (int) $license->user_id === (int) $this->user_id
+            && (int) $license->product_file_version_id === (int) $this->product_file_version_id
+            && (int) $license->marketplace_listing_id === (int) $order->marketplace_listing_id
+            && ($order->paid_attempt_exists ?? $order->paidAttempt()->exists());
+    }
+
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

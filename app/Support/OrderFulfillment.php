@@ -71,6 +71,12 @@ final class OrderFulfillment
         if ($listing->type !== 'product' || $listing->status !== 'published') {
             return 'The original product must be published before delivery.';
         }
+        if (! in_array($order->license_tier, ['regular', 'extended'], true)) {
+            return 'The order does not have a supported product license tier.';
+        }
+        if ($order->license_tier === 'extended' && $listing->extended_price === null) {
+            return 'The original Extended License offer is no longer available for delivery.';
+        }
 
         $version = ProductFileVersion::query()->find($order->fulfillment_version_id);
         if (! $version || (int) $version->marketplace_listing_id !== (int) $listing->id || $version->status !== 'approved') {

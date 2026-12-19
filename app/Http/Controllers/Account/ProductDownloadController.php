@@ -20,7 +20,8 @@ class ProductDownloadController extends Controller
         $entitlements = ProductEntitlement::query()
             ->where('user_id', $request->user()->id)
             ->with(['version.product:id,public_id,user_id,type,title,status,license_definition_id,cover_media_id',
-                'license.entitlement:id,status,expires_at,revoked_at'])
+                'license:id,product_entitlement_id,marketplace_listing_id,product_file_version_id,user_id,support_term,support_expires_at',
+                'purchaseOrder' => fn ($order) => $order->select(['id','buyer_id','marketplace_listing_id','fulfillment_version_id','license_tier','status'])->withExists('paidAttempt')])
             ->latest()->paginate(10);
 
         return view('account.downloads', compact('entitlements'));
@@ -33,6 +34,7 @@ class ProductDownloadController extends Controller
         $entitlement->load('version.product');
 
         abort_unless($entitlement->isActive(), 403, 'Download access has expired or been revoked.');
+        abort_unless($entitlement->purchaseDeliveryComplete(), 403, 'Purchase delivery is not complete.');
         $version = $entitlement->version;
         abort_unless($version && $version->isApproved(), 403, 'The selected release is not available.');
         $product = $version->product;
@@ -54,7 +56,7 @@ class ProductDownloadController extends Controller
         DB::transaction(function () use ($entitlement, $request, $version): void {
             // Re-check revocation on the database row immediately before recording a download.
             $locked = ProductEntitlement::query()->lockForUpdate()->findOrFail($entitlement->id);
-            abort_unless($locked->isActive(), 403, 'Download access is no longer active.');
+            abort_unless($locked->isActive() && $locked->purchaseDeliveryComplete(), 403, 'Download access is no longer available.');
             $current = $version->fresh();
             abort_unless($current && $current->isApproved(), 403);
             ProductDownloadEvent::query()->create([

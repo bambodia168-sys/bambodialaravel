@@ -15,14 +15,15 @@
         @php
           $version = $entitlement->version;
           $product = $version?->product;
-          $available = $entitlement->isActive() && $version?->isApproved()
+          $deliveryPending = $entitlement->isActive() && !$entitlement->purchaseDeliveryComplete();
+          $available = !$deliveryPending && $entitlement->isActive() && $version?->isApproved()
             && $product?->status === 'published'
             && in_array(auth()->user()->role, ['customer','subscriber','freelancer'],true);
         @endphp
         <tr>
           <td><strong>{{ $product?->title ?? 'Unavailable product' }}</strong><div class="text-muted">ID {{ $product?->public_id }}</div></td>
           <td class="mono">{{ $version?->version }}</td><td>{{ strtoupper($version?->file_type ?? '—') }}</td>
-          <td><span class="role-pill">{{ $available ? 'Available' : 'Unavailable' }}</span></td>
+          <td><span class="role-pill">{{ $available ? 'Available' : ($deliveryPending ? 'Delivery pending' : 'Unavailable') }}</span></td>
           <td>{{ $entitlement->license ? 'Lifetime' : 'Not issued' }}</td>
           <td>
             @if($entitlement->license)

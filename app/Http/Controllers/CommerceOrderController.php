@@ -43,7 +43,7 @@ class CommerceOrderController extends Controller
         ]);
         $status = $filters['status'] ?? null;
         $search = trim($filters['q'] ?? '');
-        $orders = $orders->when($status, fn (Builder $query) => $query->where('status', $status))
+        $orders = $orders->withExists('paidAttempt')->when($status, fn (Builder $query) => $query->where('status', $status))
             ->when($search !== '', fn (Builder $query) => $query->where(
                 fn (Builder $match) => $match->matchingReference($search)->orWhere('listing_title', 'like', '%'.$search.'%')
             ))
@@ -60,7 +60,11 @@ class CommerceOrderController extends Controller
         if ($section !== 'dashboard.orders' && in_array($order->status, ['completed', 'refunded'], true)) {
             $order->load('serviceInquiry');
             if ($section === 'account.orders') {
-                $order->load(['entitlement' => fn ($grant) => $grant->withExists('license')->with('version:id,file_type')]);
+                $order->load(['entitlement' => fn ($grant) => $grant->with([
+                    'version:id,file_type',
+                    'license:id,product_entitlement_id,marketplace_listing_id,product_file_version_id,user_id',
+                ])]);
+                $order->entitlement?->setRelation('purchaseOrder', $order);
             }
         }
 
@@ -82,9 +86,9 @@ class CommerceOrderController extends Controller
             $order->load('review');
         }
         $canReview = $section === 'account.orders' && $order->review === null && $order->isReviewEligible();
-        $hasReceipt = $order->receipt_number !== null && in_array($order->status, ['completed', 'refunded'], true);
+        $receiptStatus = OrderReceipt::status($order);
+        $hasReceipt = $receiptStatus !== null;
         $showOrderSheet = $section !== 'account.orders' || $hasReceipt;
-        $receiptStatus = $hasReceipt ? OrderReceipt::status($order) : null;
         $verificationUrl = $receiptStatus ? OrderReceipt::verificationUrl($order) : null;
         $verificationQr = $verificationUrl ? OrderReceipt::qrSource($verificationUrl) : null;
 
@@ -101,6 +105,7 @@ class CommerceOrderController extends Controller
         $order = $orders->matchingReference($number)->whereIn('status', ['completed', 'refunded'])
             ->whereNotNull('receipt_number')->withExists('paidAttempt')->firstOrFail();
         $receiptStatus = OrderReceipt::status($order);
+        abort_unless($receiptStatus !== null, 404, 'A verified receipt is not available for this order.');
         $verificationUrl = $receiptStatus ? OrderReceipt::verificationUrl($order) : null;
         $qr = $verificationUrl ? OrderReceipt::qrSource($verificationUrl) : null;
 
