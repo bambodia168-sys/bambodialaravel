@@ -59,7 +59,7 @@
         @foreach($search['rows'] as $type=>$row)<tr><th scope="row">{{ $type==='all' ? 'All-type search' : \App\Support\AdminDashboardFilters::TYPES[$type] }}</th><td>{{ $row['keyword_found'] }}</td><td>{{ $row['keyword_empty'] }}</td><td>{{ $row['browse_found'] }}</td><td>{{ $row['browse_empty'] }}</td></tr>@endforeach
       </tbody></table></div>
     @endif
-    <p class="launch-note text-muted">Best-effort, first-page GET requests processed by the application, including automated traffic. Cache-served requests may be absent. Fixed daily counters retain at most {{ $search['retention_days'] }} days and may be cleared with the cache. No search text, IP address, customer, session, cookie or device identifier is stored by these counters; unscoped searches are not attributed to an individual type.</p>
+    <p class="launch-note text-muted">Best-effort, first-page GET requests processed by the application, including automated traffic. Cache-served requests may be absent. Fixed daily counters use an atomic cache store (Redis or database), with a bounded ring of daily slots and a reporting window of at most {{ $search['retention_days'] }} days. Expired slots are excluded and reused; cache clearing may reset counts. No search text, IP address, customer, session, cookie or device identifier is stored by these counters; unscoped searches are not attributed to an individual type.</p>
   </section>
   @if($insights['orders'] !== null)
     @include('dashboard.partials.marketplace-intelligence',['marketplaceIntelligence'=>$insights['orders']])
