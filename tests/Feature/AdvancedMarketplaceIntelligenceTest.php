@@ -95,9 +95,28 @@ final class AdvancedMarketplaceIntelligenceTest extends TestCase
             ->assertSee('Orders with verified paid attempt')->assertSee('Category coverage');
     }
 
-    public function test_unsupported_cache_store_disables_metrics_without_blocking_public_search(): void
+    public function test_database_store_counters_work_with_file_default_and_preserve_expiry(): void
     {
         config(['cache.default'=>'file']);
+        $slot=intdiv(\Carbon\CarbonImmutable::parse(now()->toDateString(),'UTC')->timestamp,86400)%MarketplaceSearchMetrics::RETENTION_DAYS;
+        $key='marketplace:search-metrics:v2:'.$slot.':service:keyword_empty';
+        MarketplaceSearchMetrics::record('service',true,false);
+        $first=\Illuminate\Support\Facades\DB::table('cache')->where('key',config('cache.prefix').$key)->first();
+        $this->assertNotNull($first);
+        MarketplaceSearchMetrics::record('service',true,false);
+        $second=\Illuminate\Support\Facades\DB::table('cache')->where('key',config('cache.prefix').$key)->first();
+        $this->assertEquals($first->expiration,$second->expiration);
+        $this->assertSame(2,MarketplaceSearchMetrics::report($this->filters('service'))['totals']['keyword_empty']);
+        $this->assertSame('file',config('cache.default'));
+        $this->travel(90)->days();
+        MarketplaceSearchMetrics::record('service',true,false);
+        $this->assertSame(1,MarketplaceSearchMetrics::report($this->filters('service'))['totals']['keyword_empty']);
+        $this->travelBack();
+    }
+
+    public function test_unsupported_cache_store_disables_metrics_without_blocking_public_search(): void
+    {
+        config(['cache.default'=>'file','cache.stores.database'=>null]);
         MarketplaceSearchMetrics::record('all', true, true);
         $r=MarketplaceSearchMetrics::report($this->filters('all','year'));
         $this->assertFalse($r['available']);

@@ -10,29 +10,37 @@ use Illuminate\Support\Facades\Cache;
 final class MarketplaceSearchMetrics
 {
     public const RETENTION_DAYS = 90;
-    private const PREFIX = 'marketplace:search-metrics:v1:';
+    private const PREFIX = 'marketplace:search-metrics:v2:';
     private const OUTCOMES = ['keyword_found', 'keyword_empty', 'browse_found', 'browse_empty'];
 
-    private static function available(): bool
+    private static function storeName(): ?string
     {
-        return config('cache.default') === 'redis'
-            || (!app()->isProduction() && config('cache.default') === 'array');
+        $default = config('cache.default');
+        if ($default === 'redis' || (!app()->isProduction() && $default === 'array')) return $default;
+        // File cache increments are not an atomic counter; use the framework's
+        // configured database cache directly without changing the global cache.
+        return config('cache.stores.database.driver') === 'database' ? 'database' : null;
     }
 
     private static function key(string $day, string $type, string $outcome): string
     {
-        return self::PREFIX.$day.':'.$type.':'.$outcome;
+        // A fixed ring of 90 daily slots bounds physical database-cache storage.
+        // Use a UTC calendar-day number, independent of local DST day length.
+        $slot = intdiv(CarbonImmutable::parse($day, 'UTC')->timestamp, 86400) % self::RETENTION_DAYS;
+        return self::PREFIX.$slot.':'.$type.':'.$outcome;
     }
 
     public static function record(string $type, bool $keyword, bool $found): void
     {
-        if (!self::available() || !in_array($type, ['all', ...MarketplaceListing::TYPES], true)) return;
+        $store = self::storeName();
+        if ($store === null || !in_array($type, ['all', ...MarketplaceListing::TYPES], true)) return;
         $outcome = ($keyword ? 'keyword_' : 'browse_').($found ? 'found' : 'empty');
         $key = self::key(now()->toDateString(), $type, $outcome);
         try {
-            // Initial add sets bounded retention atomically; increment does not extend TTL in Redis.
-            if (!Cache::add($key, 1, now()->addDays(self::RETENTION_DAYS))) {
-                Cache::increment($key);
+            // Initial add establishes bounded retention; Redis/database increment preserves the expiry.
+            $cache = Cache::store($store);
+            if (!$cache->add($key, 1, now()->startOfDay()->addDays(self::RETENTION_DAYS))) {
+                $cache->increment($key);
             }
         } catch (\Throwable) {
             // Analytics are best-effort. A cache outage must not break public discovery.
@@ -52,13 +60,16 @@ final class MarketplaceSearchMetrics
                 }
             }
         }
-        $available = self::available();
+        $store = self::storeName();
+        $available = $store !== null;
         if ($available) {
             try {
-                foreach (Cache::many(array_keys($keys)) as $key => $count) {
-                    if (!isset($keys[$key]) || !is_numeric($count)) continue;
-                    [$type, $outcome] = $keys[$key];
-                    $rows[$type][$outcome] += max(0, (int)$count);
+                foreach (array_chunk(array_keys($keys), 250) as $batch) {
+                    foreach (Cache::store($store)->many($batch) as $key => $count) {
+                        if (!isset($keys[$key]) || !is_numeric($count)) continue;
+                        [$type, $outcome] = $keys[$key];
+                        $rows[$type][$outcome] += max(0, (int)$count);
+                    }
                 }
             } catch (\Throwable) {
                 $available = false;
