@@ -213,7 +213,8 @@ class ProductVaultFulfillmentTest extends TestCase
         $this->deleteJson($root.'/'.$id)->assertOk();
         $id=(string)\Illuminate\Support\Str::uuid();
         $size=26*1048576;
-        $part=str_repeat('A',8388608);
+        $line="A documented user instruction and original text fixture.\n";
+        $part=substr(str_repeat($line,(int)ceil(8388608/strlen($line))),0,8388608);
         $this->postJson($root,['upload_id'=>$id,'filename'=>'manual.txt','size'=>$size,'fingerprint'=>str_repeat('b',64)])->assertOk();
         $hash=hash_init('sha256');
         for($offset=0;$offset<$size;$offset+=8388608){
@@ -441,7 +442,7 @@ class ProductVaultFulfillmentTest extends TestCase
         $second->update(['shared_update'=>true]);
         $this->approve($second);
         $this->assertDatabaseMissing('account_notifications',['user_id'=>$this->customer->id,'event'=>'vault.update.available']);
-        $this->actingAs($this->customer)->get(route('account.downloads.version.file',[$entitlement,$second]))->assertForbidden();
+        $this->actingAs($this->customer)->get(route('account.downloads.version.file',[$entitlement,$second]))->assertNotFound();
         $this->actingAs($this->customer)->get('/account/downloads')->assertDontSee('1.1.0');
     }
 

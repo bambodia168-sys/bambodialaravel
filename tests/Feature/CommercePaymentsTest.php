@@ -542,6 +542,9 @@ Private installation report.
         $this->postJson('/api/v1/licenses/device/deactivate',[],$headers)->assertOk();
         $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertForbidden();
         $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk();
+        $this->actingAs($buyer)->post(route('account.licenses.reset',$license),['password'=>'local-test-password','confirm_reset'=>'1'])->assertRedirect();
+        $this->postJson('/api/v1/licenses/device/validate',[],$headers)->assertForbidden();
+        $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk();
         Storage::disk('local')->put($path,str_repeat('x',strlen($content)));
         $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertConflict();
         Storage::disk('local')->put($path,$content);

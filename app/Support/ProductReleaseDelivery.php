@@ -15,6 +15,7 @@ final class ProductReleaseDelivery
     public static function download(Request $request,ProductLicense $license,ProductFileVersion $release,?string $deviceBinding=null): BinaryFileResponse
     {
         abort_unless(ProductUpdateAccess::canDownload($license,$release),403,'This release is not available under your license.');
+        ProductReadiness::assertListing($license->product);
         $path=ProductVault::verifiedPath($release->storage_path,$release->sha256,(int)$release->byte_size);
         abort_unless($path!==null,409,'Release integrity could not be confirmed.');
         DB::transaction(function()use($request,$license,$release,$deviceBinding):void{

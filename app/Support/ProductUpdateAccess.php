@@ -17,7 +17,7 @@ final class ProductUpdateAccess
         $grant=$license->entitlement;
         $product=$license->product;
         $definition=$license->definition;
-        return $grant!==null && $grant->marketplace_order_id!==null && $grant->isActive()
+        return $license->source==='verified_purchase' && $grant!==null && $grant->marketplace_order_id!==null && $grant->isActive()
             && $license->isActive() && $grant->purchaseDeliveryComplete($license)
             && $product!==null && $product->type==='product' && $product->status==='published'
             && $definition!==null && $definition->status==='active'

@@ -24,7 +24,7 @@
             <th scope="col">Product</th>
             <th scope="col">License</th>
             <th scope="col">Status</th>
-            <th scope="col">Active installation</th>
+            <th scope="col">Active domain / device</th>
             <th scope="col">License period</th>
             <th scope="col">Support</th>
             <th scope="col">Action</th>
@@ -143,7 +143,7 @@
                     </details>
                   @endif
                   <div class="license-history">
-                    <h3>Installation activations</h3>
+                    <h3>Domain activations &amp; desktop installations</h3>
                     @forelse($license->activations as $activation)
                       <div>
                         <strong>{{ str_starts_with($activation->domain,'device:') ? 'Desktop · '.substr($activation->domain,7,8) : $activation->domain }}</strong>
@@ -153,7 +153,7 @@
                         </span>
                       </div>
                     @empty
-                      <p class="hint">No installation activations yet.</p>
+                      <p class="hint">No domain activations or desktop installations yet.</p>
                     @endforelse
                     <h3>License activity</h3>
                     @forelse($license->events->take(20) as $event)
