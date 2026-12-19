@@ -569,11 +569,11 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/products/{product}/releases', [ProductVaultController::class, 'store'])
             ->name('studio.vault.store')->middleware('throttle:5,1');
         Route::prefix('/products/{product}/release-uploads')->name('studio.vault.upload.')->group(function (): void {
-            Route::post('/', [ProductVaultController::class,'startUpload'])->name('start')->middleware('throttle:10,1');
-            Route::get('/{upload}', [ProductVaultController::class,'uploadProgress'])->whereUuid('upload')->name('progress')->middleware('throttle:90,1');
-            Route::post('/{upload}/chunk', [ProductVaultController::class,'uploadChunk'])->whereUuid('upload')->name('chunk')->middleware('throttle:180,1');
-            Route::post('/{upload}/complete', [ProductVaultController::class,'completeUpload'])->whereUuid('upload')->name('complete')->middleware('throttle:5,1');
-            Route::delete('/{upload}', [ProductVaultController::class,'cancelUpload'])->whereUuid('upload')->name('cancel')->middleware('throttle:10,1');
+            Route::post('/', [ProductVaultController::class,'startUpload'])->name('start')->middleware('throttle:10,1,vault-upload-start:');
+            Route::get('/{upload}', [ProductVaultController::class,'uploadProgress'])->whereUuid('upload')->name('progress')->middleware('throttle:90,1,vault-upload-progress:');
+            Route::post('/{upload}/chunk', [ProductVaultController::class,'uploadChunk'])->whereUuid('upload')->name('chunk')->middleware('throttle:180,1,vault-upload-chunk:');
+            Route::post('/{upload}/complete', [ProductVaultController::class,'completeUpload'])->whereUuid('upload')->name('complete')->middleware('throttle:5,1,vault-upload-complete:');
+            Route::delete('/{upload}', [ProductVaultController::class,'cancelUpload'])->whereUuid('upload')->name('cancel')->middleware('throttle:10,1,vault-upload-cancel:');
         });
         Route::get('/licenses', [ProductLicensesController::class,'index'])->name('studio.licenses.index');
         Route::post('/licenses/{license}/request-review', [ProductLicensesController::class,'requestReview'])

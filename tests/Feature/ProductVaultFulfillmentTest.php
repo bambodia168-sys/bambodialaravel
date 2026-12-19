@@ -205,6 +205,7 @@ class ProductVaultFulfillmentTest extends TestCase
 
     public function test_large_chunked_document_and_background_screening(): void
     {
+        $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         $root='/studio/products/'.$this->product->id.'/release-uploads';
         $id=(string)\Illuminate\Support\Str::uuid();
         $this->actingAs($this->creator)->postJson($root,[
