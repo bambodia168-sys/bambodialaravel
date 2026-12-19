@@ -38,48 +38,20 @@ class ProductVaultReviewController extends Controller
     public function scan(Request $request,ProductFileVersion $version,VaultMalwareScanner $scanner): RedirectResponse
     {
         abort_unless(in_array($version->status,['pending','approved'],true),409);
-        $path=ProductVault::verifiedPath($version->storage_path,$version->sha256,(int)$version->byte_size);
-        abort_unless($path!==null,409,'Private file is missing or fails integrity validation.');
-
-        // Scan the immutable private original, never a URL or user-supplied filesystem path.
-        $result=$scanner->scanFile($path);
-        abort_unless(in_array($result['status']??null,['clean','infected','error'],true),500);
-
-        DB::transaction(function()use($request,$version,$result): void {
-            $locked=ProductFileVersion::query()->lockForUpdate()->findOrFail($version->id);
-            abort_unless(in_array($locked->status,['pending','approved'],true),409);
-            abort_unless(ProductVault::verifiedPath($locked->storage_path,$locked->sha256,
-                (int)$locked->byte_size)!==null,409,'File integrity changed during screening.');
-
-            $status=$result['status'];
-            $attributes=[
-                'malware_scan_status'=>$status,
-                'malware_scanned_sha256'=>$status==='clean'?$locked->sha256:null,
-                'malware_scan_engine'=>($status==='error'?null:mb_substr((string)($result['engine']??''),0,180))?:null,
-                'malware_scanned_at'=>now(),
-                'malware_scanned_by'=>$request->user()->id,
-                'malware_scan_note'=>mb_substr((string)($result['note']??'Scanner returned no details.'),0,2000),
-            ];
-            if($status==='infected'){
-                $attributes['status']=$locked->status==='approved'?'disabled':'rejected';
-                $attributes['reviewed_at']=now();
-                $attributes['reviewed_by']=$request->user()->id;
-                $attributes['review_note']='Distribution blocked following antivirus threat detection.';
-            }
-            $locked->update($attributes);
-            if ($status === 'infected') {
-                AccountNotification::deliver(
-                    (int) $locked->product()->firstOrFail()->user_id,
-                    'vault.version.reviewed',
-                    'Product file release blocked',
-                    'Your uploaded release was blocked after malware screening.',
-                    '/studio/products/'.$locked->marketplace_listing_id.'/releases'
-                );
-            }
-            AuditEvent::record('vault.malware.'.$status,$request->user(),$request);
-        });
-
-        $message=match($result['status']){
+        if ((int)$version->byte_size > ProductVault::DIRECT_UPLOAD_KB * 1024) {
+            DB::transaction(function()use($request,$version):void{
+                $locked=ProductFileVersion::query()->lockForUpdate()->findOrFail($version->id);
+                abort_unless(in_array($locked->status,['pending','approved'],true),409);
+                abort_unless(ProductVault::availablePath($locked->storage_path,(int)$locked->byte_size)!==null,409);
+                if($locked->malware_scan_note===\App\Support\VaultReleaseScreening::QUEUED) return;
+                $locked->update(['malware_scan_status'=>'pending','malware_scanned_sha256'=>null,
+                    'malware_scanned_by'=>$request->user()->id,'malware_scan_note'=>\App\Support\VaultReleaseScreening::QUEUED]);
+                AuditEvent::record('vault.malware.queued',$request->user(),$request);
+            });
+            return back()->with('status','Large original queued for background ClamAV screening. Review the verdict before inspection.');
+        }
+        $status=\App\Support\VaultReleaseScreening::run($version,$request->user(),$request,$scanner);
+        $message=match($status){
             'clean'=>'ClamAV screening completed. Independent rights review and release approval remain required.',
             'infected'=>'A threat was detected; this release has been blocked.',
             default=>'ClamAV could not produce a reliable verdict. The release remains blocked.',
@@ -187,6 +159,7 @@ class ProductVaultReviewController extends Controller
                 'Your product file release was '.$data['decision'].' after review.',
                 '/studio/products/'.$locked->marketplace_listing_id.'/releases'
             );
+            if($data['decision']==='approved') \App\Support\ProductUpdateAccess::notifyApproved($locked);
             AuditEvent::record('vault.version.'.$data['decision'],$request->user(),$request);
         });
 

@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
 use App\Models\ProductDownloadEvent;
 use App\Models\ProductEntitlement;
+use App\Models\ProductFileVersion;
+use App\Support\ProductUpdateAccess;
+use App\Support\ProductLicenseLifecycle;
+use App\Support\ProductReleaseDelivery;
 use App\Support\ProductReadiness;
 use App\Support\ProductVault;
 use Illuminate\Http\Request;
@@ -25,6 +29,24 @@ class ProductDownloadController extends Controller
             ->latest()->paginate(10);
 
         return view('account.downloads', compact('entitlements'));
+    }
+
+    public function versions(Request $request,ProductEntitlement $entitlement): View
+    {
+        abort_unless((int)$entitlement->user_id===(int)$request->user()->id,404);
+        $license=$entitlement->license;
+        abort_unless($license && $entitlement->isActive() && ProductLicenseLifecycle::eligible($license),403);
+        $license->loadMissing(['product','definition','customer','entitlement']);
+        $versions=ProductUpdateAccess::query($license)->latest('id')->paginate(15);
+        return view('account.product-download-versions',compact('entitlement','license','versions'));
+    }
+
+    public function downloadVersion(Request $request,ProductEntitlement $entitlement,ProductFileVersion $release): BinaryFileResponse
+    {
+        abort_unless((int)$entitlement->user_id===(int)$request->user()->id,404);
+        $license=$entitlement->license;
+        abort_unless($license && (int)$release->marketplace_listing_id===(int)$license->marketplace_listing_id,404);
+        return ProductReleaseDelivery::download($request,$license,$release);
     }
 
     public function download(Request $request, ProductEntitlement $entitlement): BinaryFileResponse

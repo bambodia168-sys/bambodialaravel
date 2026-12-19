@@ -6,7 +6,7 @@
   <div class="page-intro">
     <div class="eyebrow">Account · Digital Product Licensing</div>
     <h1>My Licenses</h1>
-    <p>View your product licenses, registered domains and activation history, or manage an installation.</p>
+    <p>View your product licenses, registered installations and activation history, or manage an installation.</p>
   </div>
 
   <section class="panel license-account-panel" aria-labelledby="account-licenses-title">
@@ -24,7 +24,7 @@
             <th scope="col">Product</th>
             <th scope="col">License</th>
             <th scope="col">Status</th>
-            <th scope="col">Active domain</th>
+            <th scope="col">Active installation</th>
             <th scope="col">License period</th>
             <th scope="col">Support</th>
             <th scope="col">Action</th>
@@ -33,7 +33,7 @@
         <tbody>
           @forelse($licenses as $license)
             @php
-              $activeDomains = $license->activations->where('status','active')->pluck('domain');
+              $activeDomains = $license->activations->where('status','active')->pluck('domain')->map(fn($value)=>str_starts_with($value,'device:')?'Desktop · '.substr($value,7,8):$value);
               $displayStatus = $license->status === 'active' && ! $license->isActive()
                 ? 'Unavailable' : ucfirst($license->status);
             @endphp
@@ -130,19 +130,30 @@
                         <button class="btn subtle compact" type="submit">Transfer domain</button>
                       </form>
                     </details>
+                    <details class="license-workflow-panel">
+                      <summary><x-icon name="rotate-ccw" size="16"/> Reset installations</summary>
+                      <p class="hint">Use this if you lost access to a previous computer. All active installations and pending domains on this license will be released.</p>
+                      <form method="post" action="{{ route('account.licenses.reset',$license) }}" class="license-workflow-form">
+                        @csrf
+                        <label for="reset-password-{{ $license->id }}">Confirm account password</label>
+                        <input id="reset-password-{{ $license->id }}" name="password" type="password" autocomplete="current-password" required>
+                        <label><input type="checkbox" name="confirm_reset" value="1" required> Deactivate all active installations.</label>
+                        <button class="btn subtle compact" type="submit">Reset installation slots</button>
+                      </form>
+                    </details>
                   @endif
                   <div class="license-history">
-                    <h3>Domain activations</h3>
+                    <h3>Installation activations</h3>
                     @forelse($license->activations as $activation)
                       <div>
-                        <strong>{{ $activation->domain }}</strong>
+                        <strong>{{ str_starts_with($activation->domain,'device:') ? 'Desktop · '.substr($activation->domain,7,8) : $activation->domain }}</strong>
                         <span>{{ ucfirst($activation->status) }} · {{ $activation->activated_at?->format('d M Y H:i') }}
                           @if($activation->deactivated_at) · Deactivated {{ $activation->deactivated_at->format('d M Y H:i') }}@endif
                           @if($activation->last_validated_at) · Last verified {{ $activation->last_validated_at->format('d M Y H:i') }}@endif
                         </span>
                       </div>
                     @empty
-                      <p class="hint">No domain activations yet.</p>
+                      <p class="hint">No installation activations yet.</p>
                     @endforelse
                     <h3>License activity</h3>
                     @forelse($license->events->take(20) as $event)

@@ -3,6 +3,7 @@
 @section('title','Product Releases')
 @push('head')
   <link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=2">
+  <script defer src="{{ asset('js/product-release-upload.js') }}?v=1"></script>
 @endpush
 @section('content')
 <div class="container inner-page">
@@ -33,7 +34,7 @@
         <h3>Release preparation</h3>
         <strong>{{ $readiness['release_stage'] }}</strong>
         <ul class="launch-checks">@foreach($readiness['next_actions'] as $action)<li>{{ $action }}</li>@endforeach</ul>
-        <p class="hint">For your original, prepare a version number, source archive or supported document, installation/use instructions, release notes and genuine distribution-rights documentation. Accepted files: ZIP, PPTX or PDF, up to {{ intdiv(\App\Support\ProductVault::MAX_UPLOAD_KB,1024) }} MiB.</p>
+        <p class="hint">For your original, prepare a version number, source archive or supported document, installation/use instructions, release notes and genuine distribution-rights documentation. Supported archives, Office documents, PDFs, text, images, audio and video up to 1 GiB per original. Large files upload in resumable 8 MiB chunks.</p>
         <a class="btn subtle compact" href="{{ route('studio.vault.index',['product'=>$product,'preflight'=>'1']) }}">Check files</a>
         @if($fileCheck)<x-launch-file-check :check="$fileCheck"/>@endif
       </div>
@@ -63,7 +64,7 @@
       <tbody>
         @forelse($versions as $version)
           <tr>
-            <td><strong class="mono">{{ $version->version }}</strong></td>
+            <td><strong class="mono">{{ $version->version }}</strong><div class="text-muted">{{ \App\Support\ProductVault::TARGETS[$version->target] ?? $version->target }}</div></td>
             <td>{{ $version->original_filename }}<div class="text-muted">{{ strtoupper($version->file_type) }}</div></td>
             <td>{{ number_format($version->byte_size / 1048576, 2) }} MiB</td>
             <td class="mono"><small>{{ substr($version->sha256, 0, 12) }}…</small></td>
@@ -108,16 +109,18 @@
   </section>
   @if($canUpload)
   <dialog class="config-dialog wide-dialog" id="upload-release">
-    <form method="post" action="{{ route('studio.vault.store', $product) }}" enctype="multipart/form-data">
+    <form method="post" action="{{ route('studio.vault.store', $product) }}" enctype="multipart/form-data" data-release-upload="{{ route('studio.vault.upload.start',$product) }}">
       @csrf
       <h2>Upload an original release</h2>
-      <p>Accepted original archives: ZIP, PPTX and PDF. Maximum 25 MiB. Files stay in private storage and cannot be replaced under the same version number.</p>
+      <p>Upload up to 1 GiB per file. ZIP, RAR, PDF, Word, Excel, PowerPoint, text, image, audio and video formats are supported. Each version/platform combination is immutable. Wrap Windows/macOS installers in a ZIP; do not upload executable files directly.</p>
       <label for="vault-version">Version number</label>
       <input id="vault-version" name="version" required pattern="[0-9]+\.[0-9]+\.[0-9]+" placeholder="1.0.0" maxlength="32">
+      <label for="vault-target">Platform / architecture</label><select id="vault-target" name="target">@foreach(\App\Support\ProductVault::TARGETS as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select>
+<label class="check-label"><input type="checkbox" name="shared_update" value="1" checked> Include this approved release for existing verified purchasers under the same product license.</label>
       <label for="vault-notes">Release notes</label>
       <textarea id="vault-notes" name="release_notes" rows="5" minlength="20" maxlength="3000" required></textarea>
       <label for="vault-artifact">Original downloadable file</label>
-      <input id="vault-artifact" type="file" name="artifact" accept=".zip,.pptx,.pdf" required>
+      <input id="vault-artifact" type="file" name="artifact" accept="{{ \App\Support\ProductVault::accept() }}" required>
       <label for="vault-rights-evidence">Ownership or license provenance and distribution authorization</label>
       <textarea name="rights_evidence" id="vault-rights-evidence" rows="4" minlength="30" maxlength="3000" required placeholder="Identify rights holder, copyright provenance, distribution license and reviewable proof."></textarea>
       <label for="vault-rights-source">Rights documentation URL (optional HTTPS)</label>
@@ -127,8 +130,9 @@
         I own or am authorized to distribute all contents of this original file under the applicable product license.
       </label>
       <p class="hint">New releases remain blocked until real ClamAV scanning, independent documented distribution-rights review and final administrator approval. Archive structure and SHA-256 checks are not evidence that a file is malware-free.</p>
+      <progress data-release-progress hidden max="1" value="0" style="width:100%"></progress><p class="hint" role="status" aria-live="polite" data-release-status></p><button type="button" class="btn subtle" data-release-cancel hidden>Cancel incomplete upload</button>
       <div class="dialog-actions">
-        <button type="button" class="btn subtle" data-modal-close>Cancel</button>
+        <button type="button" class="btn subtle" data-modal-close>Close</button>
         <button type="submit" class="btn primary">Upload for review</button>
       </div>
     </form>

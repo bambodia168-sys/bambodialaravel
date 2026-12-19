@@ -58,6 +58,16 @@ class ProductLicenseController extends Controller
         return back()->with('status','Previous domain deactivated. Activate the new installation using your license key.');
     }
 
+    public function resetInstallations(Request $request, ProductLicense $license): RedirectResponse
+    {
+        $this->owner($request,$license);
+        $data=$request->validate(['password'=>['required','string'],'confirm_reset'=>['required','accepted']]);
+        abort_unless(Hash::check($data['password'],(string)$request->user()->password),403);
+        ProductLicenseLifecycle::changeDomain($license,null,$request->user(),'Customer requested all installation slots reset');
+        AuditEvent::record('license.installations.reset',$request->user(),$request);
+        return back()->with('status','All previous installations have been deactivated. Activate the replacement using your license key.');
+    }
+
     public function requestSupport(Request $request, ProductLicense $license): RedirectResponse
     {
         $this->owner($request,$license);

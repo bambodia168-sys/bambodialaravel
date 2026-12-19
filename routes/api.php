@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\ListingApiController;
 use App\Http\Controllers\Api\ProductLicenseApiController;
+use App\Http\Controllers\Api\ProductUpdateApiController;
 use App\Http\Controllers\CommercePaymentController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,16 @@ Route::prefix('v1')->middleware('throttle:30,1')->group(function (): void {
         ->middleware('throttle:12,1')->name('api.v1.licenses.activate');
     Route::post('/licenses/validate', [ProductLicenseApiController::class,'validateInstallation'])
         ->middleware('throttle:30,1')->name('api.v1.licenses.validate');
+    Route::post('/licenses/device/activate', [ProductUpdateApiController::class,'activateDevice'])
+        ->middleware('throttle:12,1')->name('api.v1.licenses.device.activate');
+    Route::post('/licenses/device/validate', [ProductUpdateApiController::class,'validateDevice'])
+        ->name('api.v1.licenses.device.validate');
+    Route::post('/licenses/device/deactivate', [ProductUpdateApiController::class,'deactivateDevice'])
+        ->middleware('throttle:6,1')->name('api.v1.licenses.device.deactivate');
+    Route::post('/product-updates/check', [ProductUpdateApiController::class,'check'])
+        ->name('api.v1.product-updates.check');
+    Route::get('/product-updates/{release}/download', [ProductUpdateApiController::class,'download'])
+        ->whereNumber('release')->middleware('throttle:10,1')->name('api.v1.product-updates.download');
     Route::get('/account', [AccountApiController::class, 'show'])
         ->middleware('api.token:account.read')->name('api.v1.account');
     Route::get('/listings', [ListingApiController::class, 'index'])

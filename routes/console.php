@@ -292,3 +292,16 @@ Artisan::command('performance:report {--hours=24}', function (): int {
 })->purpose('Show aggregate public route uptime and response-time percentiles');
 
 AutomationRunMonitor::watch('performance-sample', Schedule::command('performance:sample')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground());
+
+
+Artisan::command('vault:prune-uploads', function (): int {
+    $this->info(\App\Support\ProductReleaseUpload::prune().' expired private upload sessions removed.');
+    return 0;
+})->purpose('Remove expired incomplete product release uploads');
+Schedule::command('vault:prune-uploads')->hourly()->withoutOverlapping();
+
+Artisan::command('vault:scan-queued', function (): int {
+    $this->info(\App\Support\VaultReleaseScreening::processNext() ? 'Queued release screened.' : 'No queued release.');
+    return 0;
+})->purpose('Screen one queued large private original using real ClamAV');
+Schedule::command('vault:scan-queued')->everyMinute()->withoutOverlapping(15)->runInBackground();
