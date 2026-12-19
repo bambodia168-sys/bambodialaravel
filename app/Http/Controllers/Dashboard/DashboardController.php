@@ -12,6 +12,7 @@ use App\Models\MarketplaceOrder;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\AdminDashboardFilters;
+use App\Support\CustomerGrowthInsights;
 use App\Support\MarketplaceManagement;
 use App\Support\MarketplaceIntelligence;
 use App\Support\MarketplaceDemandInsights;
@@ -32,6 +33,13 @@ class DashboardController extends Controller
             return view('dashboard.marketplace-intelligence', [
                 'filters'=>$filters,
                 'insights'=>MarketplaceDemandInsights::report($filters, UserManagementAccess::allows($user,'commerce_orders')),
+            ]);
+        }
+        if (request()->query('tab') === 'customer-growth') {
+            abort_unless($filters && $user->account_status === 'active', 403);
+            return view('dashboard.customer-growth', [
+                'filters'=>$filters,
+                'growth'=>CustomerGrowthInsights::report($filters, UserManagementAccess::allows($user, 'commerce_orders'), $user->role === 'super_admin'),
             ]);
         }
         $adminTrends = [];
