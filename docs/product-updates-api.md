@@ -10,6 +10,24 @@ All calls must use HTTPS. Base: `https://bambodia.com/api/v1`. Authenticate usin
 - `X-Bambodia-Installation-Key: <64 lowercase hexadecimal characters>` — generate from 32 cryptographically random bytes on first launch, persist separately per installation in OS-protected credential storage. This is a possession credential, not a hardware fingerprint or cryptographic proof of hardware identity. Store the customer's license key securely as well. Do not send either value to another origin.
 - `Accept: application/json`.
 
+### Recommended simple integration (all application types)
+
+Use one endpoint for activation, license verification and update discovery:
+
+`POST https://bambodia.com/api/v1/installations/sync`
+
+- First setup: the user enters their license key once. Send `{"activate":true,"target":"windows-x64","installed_version":"1.0.0"}`.
+- Later launches and scheduled checks: send the same target and installed version without `activate`. This validates the already-active installation and reports the newest authorized approved release; it never silently activates a new slot.
+- License-only verification: send `{}` (or `{"activate":true}` for explicit first setup). Target and installed version must be supplied together if checking updates.
+- Windows, macOS and Linux clients use a securely stored installation key. Website/server-hosted applications instead use the normalized `X-Bambodia-Domain` header; never embed a purchaser key in public browser JavaScript. Both share the existing license activation limit.
+- If an update is available, show the version and release notes and one **Update** button. GET the returned `latest.download_url` with the same headers; do not PUT or send credentials to a different origin. The approved artifact remains private and its SHA-256 and size must match before the client verifies the publisher signature and installs under its own safe update mechanism.
+
+The sync response contains `valid`, `status` (active), `license_id`, `product_id`, `tier`, `expires_at`, `updates_checked` and `check_again_after_seconds`. When target/version are supplied it also returns the existing check response fields `installed_version`, `update_available` and `latest`. It is non-cacheable. A 403 means invalid credentials or inactive installation; 409 means an activation limit or other conflict, 422 indicates malformed input, and 429 means to back off.
+
+Publishing an approved shared release makes it discoverable on the next client poll. Bambodia is a product-independent license and release service; it does not run, install, or modify the standalone client application. No socket connection or second login is required. Publisher signature verification, user-controlled installation, safe extraction and rollback belong to the client updater. Unsigned desktop installers must not be installed automatically.
+
+### Existing endpoint compatibility
+
 | Method | Path | Payload / behavior |
 |---|---|---|
 | POST | /licenses/device/activate | Empty body. Activates the device in a licensed slot; repeated activation is idempotent. |
@@ -41,7 +59,7 @@ Example check response (illustrative):
   "check_again_after_seconds": 3600
 }
 ```
-`latest` can be null; a version older/equal to the installed version is never an available upgrade. Targets: universal, windows-x64, windows-arm64, macos-arm64, macos-x64, linux-x64, linux-arm64. Explicitly request the correct platform; no cross-platform fallback. Use numeric major.minor.patch (e.g. 0.3.5).
+`latest` can be null; a version older/equal to the installed version is never an available upgrade. Targets: universal, website, windows-x64, windows-arm64, macos-universal, macos-arm64, macos-x64, linux-x64, linux-arm64. Explicitly request the correct platform; no cross-platform fallback. Use numeric major.minor.patch (e.g. 0.3.5).
 
 On 403 check license, payment/entitlement, activation, and account status; 409 indicates conflict/integrity failure or slot limit; 422 malformed input; 429 back off and honor Retry-After. Never interpret a network outage as a successful license check. The desktop app should poll when launched and periodically with a jittered timer, display release notes and size, offer a user-controlled install/update, stream the download to a temporary file, verify size and SHA-256, verify the platform publisher signature (Windows Authenticode/macOS code signing and notarization), and safely install using its own signed updater. Reject cross-origin redirects, unexpected targets, or a downgrade. SHA-256 alone does not authenticate the publisher. Bambodia does not execute product installers or force installations. The desktop application's updater integration is separate from server-side delivery.
 

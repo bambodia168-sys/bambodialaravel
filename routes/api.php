@@ -23,6 +23,8 @@ Route::prefix('v1')->middleware('throttle:30,1')->group(function (): void {
         ->name('api.v1.licenses.device.validate');
     Route::post('/licenses/device/deactivate', [ProductUpdateApiController::class,'deactivateDevice'])
         ->middleware('throttle:6,1,device-deactivate:')->name('api.v1.licenses.device.deactivate');
+    Route::post('/installations/sync', [ProductUpdateApiController::class,'sync'])
+        ->middleware('throttle:12,1,installation-sync:')->name('api.v1.installations.sync');
     Route::post('/product-updates/check', [ProductUpdateApiController::class,'check'])
         ->name('api.v1.product-updates.check');
     Route::get('/product-updates/{release}/download', [ProductUpdateApiController::class,'download'])

@@ -506,6 +506,18 @@ Private installation report.
             'X-Bambodia-Installation-Key'=>str_repeat('a',64)];
         $check=['target'=>'windows-x64','installed_version'=>'1.0.0'];
         $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertForbidden();
+        $this->postJson('/api/v1/installations/sync',$check,$headers)->assertForbidden();
+        $this->postJson('/api/v1/installations/sync',['activate'=>true,'target'=>'windows-x64'],$headers)->assertUnprocessable();
+        $this->assertSame(0,$license->activations()->count());
+        $this->postJson('/api/v1/installations/sync',[...$check,'activate'=>true],$headers)
+            ->assertOk()->assertJsonPath('valid',true)->assertJsonPath('status','active')
+            ->assertJsonPath('updates_checked',true)->assertJsonPath('update_available',false)
+            ->assertHeader('Cache-Control','max-age=0, no-store, private');
+        $this->postJson('/api/v1/installations/sync',['activate'=>true],$headers)
+            ->assertOk()->assertJsonPath('updates_checked',false);
+        $this->assertSame(1,$license->activations()->count());
+        $this->postJson('/api/v1/installations/sync',$check,array_replace($headers,['X-Bambodia-Product'=>'999999999']))->assertForbidden();
+        $this->postJson('/api/v1/installations/sync',$check,array_replace($headers,['X-Bambodia-Domain'=>'example.com']))->assertForbidden();
         $this->postJson('/api/v1/licenses/device/activate',[],$headers)->assertOk()->assertJsonPath('valid',true);
         $this->postJson('/api/v1/licenses/device/validate',[],$headers)->assertOk();
         $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()->assertJsonPath('update_available',false);
@@ -522,6 +534,7 @@ Private installation report.
             'inspected_at'=>now(),'inspected_by'=>$admin->id,'reviewed_at'=>null,'reviewed_by'=>null]);
         $new->save();
         $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()->assertJsonPath('update_available',false);
+        $this->postJson('/api/v1/installations/sync',$check,$headers)->assertOk()->assertJsonPath('update_available',false);
         $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertForbidden();
         $this->assertDatabaseMissing('account_notifications',['user_id'=>$buyer->id,'event'=>'vault.update.available']);
         $this->actingAs($admin)->patch('/dashboard/file-vault/'.$new->id,['decision'=>'approved','confirm_review'=>'1'])->assertRedirect();
@@ -529,10 +542,20 @@ Private installation report.
         $this->assertDatabaseHas('account_notifications',['user_id'=>$buyer->id,'event'=>'vault.update.available']);
         $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertOk()
             ->assertJsonPath('update_available',true)->assertJsonPath('latest.version','1.1.0')->assertJsonPath('latest.sha256',$sha);
+        $this->postJson('/api/v1/installations/sync',$check,$headers)->assertOk()
+            ->assertJsonPath('update_available',true)->assertJsonPath('latest.version','1.1.0')
+            ->assertJsonPath('latest.sha256',$sha)->assertJsonPath('latest.target','windows-x64');
+        $this->postJson('/api/v1/installations/sync',['target'=>'macos-universal','installed_version'=>'1.0.0'],$headers)
+            ->assertOk()->assertJsonPath('update_available',false)->assertJsonPath('latest',null);
+        $this->postJson('/api/v1/installations/sync',['target'=>'website','installed_version'=>'1.0.0'],$headers)
+            ->assertOk()->assertJsonPath('update_available',false)->assertJsonPath('latest',null);
         $this->postJson('/api/v1/product-updates/check',['target'=>'macos-arm64','installed_version'=>'1.0.0'],$headers)
             ->assertOk()->assertJsonPath('latest',null);
         $this->postJson('/api/v1/product-updates/check',['target'=>'windows-x64','installed_version'=>'2.0.0'],$headers)
             ->assertOk()->assertJsonPath('update_available',false);
+        $this->postJson('/api/v1/installations/sync',['target'=>'windows-x64','installed_version'=>'2.0.0'],$headers)
+            ->assertOk()->assertJsonPath('update_available',false);
+        $this->postJson('/api/v1/installations/sync',$check)->assertForbidden();
         $this->get(route('api.v1.product-updates.download',$new),$headers)->assertDownload()
             ->assertHeader('X-Artifact-SHA256',$sha);
         $this->actingAs($buyer)->get(route('account.downloads.versions',$grant))->assertOk()->assertSee('1.1.0')->assertSee('1.0.0');
@@ -548,7 +571,27 @@ Private installation report.
         Storage::disk('local')->put($path,str_repeat('x',strlen($content)));
         $this->getJson(route('api.v1.product-updates.download',$new),$headers)->assertConflict();
         Storage::disk('local')->put($path,$content);
+        $domainHeaders=array_diff_key($headers,['X-Bambodia-Installation-Key'=>true])+['X-Bambodia-Domain'=>'example.com'];
+        $this->postJson('/api/v1/installations/sync',['activate'=>true],$domainHeaders)->assertConflict();
+        $this->postJson('/api/v1/licenses/device/deactivate',[],$headers)->assertOk();
+        $this->postJson('/api/v1/installations/sync',$check,$headers)->assertForbidden();
+        $this->postJson('/api/v1/installations/sync',['activate'=>true,'target'=>'website','installed_version'=>'1.0.0'],$domainHeaders)
+            ->assertOk()->assertJsonPath('valid',true)->assertJsonPath('updates_checked',true)
+            ->assertJsonPath('latest',null);
+        $web=$new->replicate();
+        $webContent='Approved independent website update fixture.';
+        $webSha=hash('sha256',$webContent);
+        $webPath='marketplace/originals/'.$seller->id.'/'.$product->id.'/'.$webSha.'.zip';
+        Storage::disk('local')->put($webPath,$webContent);
+        $web->fill(['target'=>'website','storage_path'=>$webPath,'sha256'=>$webSha,'byte_size'=>strlen($webContent),
+            'malware_scanned_sha256'=>$webSha,'status'=>'pending','reviewed_at'=>null,'reviewed_by'=>null]);
+        $web->save();
+        $this->actingAs($admin)->patch('/dashboard/file-vault/'.$web->id,['decision'=>'approved','confirm_review'=>'1'])->assertRedirect();
+        $this->postJson('/api/v1/installations/sync',['target'=>'website','installed_version'=>'1.0.0'],$domainHeaders)
+            ->assertOk()->assertJsonPath('update_available',true)->assertJsonPath('latest.target','website');
+        $this->get(route('api.v1.product-updates.download',$web),$domainHeaders)->assertDownload()->assertHeader('X-Artifact-SHA256',$webSha);
         $license->update(['status'=>'revoked','revoked_at'=>now()]);
+        $this->postJson('/api/v1/installations/sync',[],$domainHeaders)->assertForbidden();
         $this->postJson('/api/v1/product-updates/check',$check,$headers)->assertForbidden();
     }
 

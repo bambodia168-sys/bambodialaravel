@@ -90,8 +90,43 @@ class ProductUpdateApiController extends Controller
         [$license,$binding]=$this->credentials($request);
         $this->active($license,$binding);
         abort_unless($license->entitlement?->isActive(),403,'Download entitlement is not active.');
-        $data=$request->validate(['target'=>['required',Rule::in(array_keys(ProductVault::TARGETS))],
-            'installed_version'=>['required','string','max:32','regex:/^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/D']]);
+        $data=$request->validate($this->updateRules());
+        return $this->json($this->updateData($license,$data));
+    }
+
+    private function updateRules(string $requirement='required'): array
+    {
+        return [
+            'target'=>[$requirement==='required'?'required':'required_with:installed_version',Rule::in(array_keys(ProductVault::TARGETS))],
+            'installed_version'=>[$requirement==='required'?'required':'required_with:target','string','max:32','regex:/^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/D'],
+        ];
+    }
+
+    /** A single client-facing round trip for any licensed desktop or web installation.
+     * First activation is explicit; a periodic check never consumes or reopens a slot.
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        [$license,$binding]=$this->credentials($request);
+        abort_unless($license->entitlement?->isActive(),403,'Download entitlement is not active.');
+        $data=$request->validate(['activate'=>['sometimes','boolean'],...$this->updateRules('optional')]);
+        $updatesChecked=isset($data['target'],$data['installed_version']);
+        if($request->boolean('activate')){
+            ProductLicenseLifecycle::activate($license,$binding);
+        }else{
+            $this->active($license,$binding);
+        }
+        $license->activations()->where('domain',$binding)->where('status','active')->update(['last_validated_at'=>now()]);
+        $result=$updatesChecked ? $this->updateData($license,$data) : [
+            'valid'=>true,'product_id'=>$license->product->public_id,'check_again_after_seconds'=>21600,
+        ];
+        return $this->json([...$result,'status'=>'active','license_id'=>$license->public_id,
+            'tier'=>$license->tier,'expires_at'=>$license->expires_at?->toIso8601String(),
+            'updates_checked'=>$updatesChecked]);
+    }
+
+    private function updateData(ProductLicense $license,array $data): array
+    {
         $release=ProductUpdateAccess::latest($license,$data['target']);
         $update=$release && version_compare($release->version,$data['installed_version'],'>');
         $metadata=$release?[
@@ -101,9 +136,9 @@ class ProductUpdateApiController extends Controller
             // Credentials are never included in a URL. The client must authenticate again.
             'download_url'=>rtrim(config('app.url'),'/').route('api.v1.product-updates.download',$release,false),
         ]:null;
-        return $this->json(['valid'=>true,'product_id'=>$license->product->public_id,
+        return ['valid'=>true,'product_id'=>$license->product->public_id,
             'installed_version'=>$data['installed_version'],'update_available'=>(bool)$update,'latest'=>$metadata,
-            'check_again_after_seconds'=>3600]);
+            'check_again_after_seconds'=>3600];
     }
 
     public function download(Request $request,ProductFileVersion $release): BinaryFileResponse
