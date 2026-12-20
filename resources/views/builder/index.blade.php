@@ -202,7 +202,7 @@
             <img class="media-dialog-preview" src="{{ $mediaUrl($productCover) }}" alt="{{ $productCover->alt_text }}">
           </section>
         @endif
-        <form data-builder-form method="post" action="{{ $action }}" class="studio-form">
+        <form id="studio-listing-form" data-builder-form method="post" action="{{ $action }}" class="studio-form">
           @csrf
           @if($editing)@method('PATCH')@endif
           <input type="hidden" name="builder_mode" value="1">
@@ -598,21 +598,35 @@
               <p>Save your product as a draft first. Then open the private release uploader for original files up to 1 GiB.</p>
             @elseif($canEdit)
               <p>Upload originals privately: archives, Office documents, PDF, text, audio, video and images. Files remain private until rights review, malware screening and administrator approval have passed.</p>
-              <form method="post" action="{{ route('builder.product.files.store',$record) }}" enctype="multipart/form-data" class="studio-original-upload" data-release-upload="{{ route('studio.vault.upload.start',$record) }}">
+              @php
+                $releaseDraft = $record->original_release_draft ?? [];
+                $releaseValue = fn ($key, $default = null) => old($key, old('original_release_draft.'.$key, $releaseDraft[$key] ?? $default));
+                $releaseCheckbox = fn ($key, $default) => session()->hasOldInput('version')
+                    ? (bool) old($key, false) : (bool) old('original_release_draft.'.$key, $releaseDraft[$key] ?? $default);
+              @endphp
+              <p class="hint">Save Draft retains these release details. A selected file is not saved until you upload it privately; uploaded files remain in version history.</p>
+              <form method="post" data-original-release-draft action="{{ route('builder.product.files.store',$record) }}" enctype="multipart/form-data" class="studio-original-upload" data-release-upload="{{ route('studio.vault.upload.start',$record) }}">
                 @csrf
                 <div class="studio-form-grid">
-                  <div class="studio-field"><label for="studio-archive-version">Version</label><input id="studio-archive-version" type="text" name="version" pattern="[0-9]+\.[0-9]+\.[0-9]+" maxlength="32" placeholder="1.0.0" required></div>
+                  <div class="studio-field"><label for="studio-archive-version">Version</label><input id="studio-archive-version" type="text" name="version" pattern="[0-9]+\.[0-9]+\.[0-9]+" maxlength="32" placeholder="1.0.0" value="{{ $releaseValue('version') }}" required></div>
                   <div class="studio-field"><label for="studio-archive-file">Original file (1 GiB maximum)</label><input id="studio-archive-file" type="file" name="artifact" accept="{{ \App\Support\ProductVault::accept() }}" required></div>
                 </div>
-                <div class="studio-field"><label for="studio-archive-target">Platform / architecture</label><select id="studio-archive-target" name="target">@foreach(\App\Support\ProductVault::TARGETS as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></div>
-<label class="check-label"><input type="checkbox" name="shared_update" value="1" checked> Include this approved release for existing verified purchasers under the same product license.</label>
-                <div class="studio-field"><label for="studio-archive-notes">Release notes</label><textarea id="studio-archive-notes" name="release_notes" rows="3" minlength="20" maxlength="3000" required></textarea></div>
-                <div class="studio-field"><label for="studio-archive-rights">Ownership, distribution rights and provenance</label><textarea id="studio-archive-rights" name="rights_evidence" rows="4" minlength="30" maxlength="3000" required></textarea></div>
-                <div class="studio-field"><label for="studio-archive-rights-url">Evidence URL (optional HTTPS)</label><input id="studio-archive-rights-url" name="rights_source_url" type="url" maxlength="500" placeholder="https://"></div>
-                <label class="studio-accept-check"><input type="checkbox" name="rights_attested" value="1" required><span>I own or am authorized to distribute all contents under the approved product license.</span></label>
+                <div class="studio-field"><label for="studio-archive-target">Platform / architecture</label><select id="studio-archive-target" name="target">@foreach(\App\Support\ProductVault::TARGETS as $key=>$label)<option value="{{ $key }}" @selected($releaseValue('target', 'universal') === $key)>{{ $label }}</option>@endforeach</select></div>
+<label class="check-label"><input type="checkbox" name="shared_update" value="1" @checked($releaseCheckbox('shared_update', true))> Include this approved release for existing verified purchasers under the same product license.</label>
+                <div class="studio-field"><label for="studio-archive-notes">Release notes</label><textarea id="studio-archive-notes" name="release_notes" rows="3" minlength="20" maxlength="3000" required>{{ $releaseValue('release_notes') }}</textarea></div>
+                <div class="studio-field"><label for="studio-archive-rights">Ownership, distribution rights and provenance</label><textarea id="studio-archive-rights" name="rights_evidence" rows="4" minlength="30" maxlength="3000" required>{{ $releaseValue('rights_evidence') }}</textarea></div>
+                <div class="studio-field"><label for="studio-archive-rights-url">Evidence URL (optional HTTPS)</label><input id="studio-archive-rights-url" name="rights_source_url" type="url" maxlength="500" placeholder="https://" value="{{ $releaseValue('rights_source_url') }}"></div>
+                <label class="studio-accept-check"><input type="checkbox" name="rights_attested" value="1" @checked($releaseCheckbox('rights_attested', false)) required><span>I own or am authorized to distribute all contents under the approved product license.</span></label>
                 <progress data-release-progress hidden max="1" value="0" style="width:100%"></progress><p class="hint" role="status" aria-live="polite" data-release-status></p><button type="button" class="btn subtle" data-release-cancel hidden>Cancel incomplete upload</button>
                 <script defer src="{{ asset('js/product-release-upload.js') }}?v=1"></script>
-                <button type="submit" class="btn primary"><x-icon name="upload" size="17"/> Upload original privately</button>
+                @foreach(['version','target','shared_update','release_notes','rights_evidence','rights_source_url','rights_attested'] as $field)
+                  @error('original_release_draft.'.$field)<small class="builder-field-error">{{ $message }}</small>@enderror
+                @endforeach
+                <script defer src="{{ asset('js/builder-original-release-draft.js') }}?v=1"></script>
+                <div class="studio-submit-actions">
+                  <button type="submit" class="btn primary"><x-icon name="upload" size="17"/> Upload original privately</button>
+                  <button type="submit" class="studio-tool-action" form="studio-listing-form" name="status" value="draft" data-save-original-draft hidden><x-icon name="save" size="17"/> Save release draft</button>
+                </div>
               </form>
             @else
               <p>This product is already submitted or published. Existing files remain review-controlled. Use the secure release manager where permitted.</p>
