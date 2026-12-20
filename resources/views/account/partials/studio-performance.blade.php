@@ -6,7 +6,8 @@
       <h2 id="studio-analytics-title">Business performance</h2>
       <p>Verified USD sales, logged work, and real client activity. No sample metrics.</p>
     </div>
-    <div class="studio-filter-sets">
+    @include('components.responsive-performance-filter-toggle', ['filterId' => 'studio-performance-filter-panel'])
+    <div class="studio-filter-sets" id="studio-performance-filter-panel">
       <div class="studio-filter-group" role="group" aria-label="Filter by workstream">
         @foreach(['all'=>'All','product'=>'Products','project'=>'Projects','freelance'=>'Freelance','service'=>'Services'] as $type=>$label)
           <button type="button" data-filter-type="{{ $type }}" aria-pressed="{{ $type === 'all' ? 'true' : 'false' }}"
