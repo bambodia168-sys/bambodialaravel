@@ -19,6 +19,8 @@ final class ProductVault
     ];
     public const TARGETS = [
         'universal' => 'Universal / documents',
+        'website' => 'Website / web application',
+        'macos-universal' => 'macOS Universal',
         'windows-x64' => 'Windows x64', 'windows-arm64' => 'Windows ARM64',
         'macos-arm64' => 'macOS Apple Silicon', 'macos-x64' => 'macOS Intel',
         'linux-x64' => 'Linux x64', 'linux-arm64' => 'Linux ARM64',
