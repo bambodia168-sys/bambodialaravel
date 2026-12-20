@@ -91,7 +91,9 @@ class ListingController extends Controller
             'license_terms'=>['nullable','string','max:20000'],
             'category_id'=>['nullable','integer',Rule::exists('marketplace_categories','id')],
         ]);
-        $termsHash = BuilderSubmissionTerms::requireAcceptance($request);
+        abort_unless((int)$listing->user_id === (int)$request->user()->id
+            && in_array($listing->type, ['project','freelance','service'], true), 404);
+        $termsHash = BuilderSubmissionTerms::requireAcceptance($request, $listing->type, (int)$listing->id);
         DB::transaction(function()use($request,$listing,$data,$termsHash){
             $locked=MarketplaceListing::query()->lockForUpdate()->findOrFail($listing->id);
             abort_unless((int)$locked->user_id===(int)$request->user()->id
