@@ -1603,6 +1603,22 @@ try {
               const t=document.querySelector('[data-performance-filter-toggle]');
               return t.hidden===(t.parentElement.clientWidth>=1050);
             });
+            const centers=viewer.locator('.admin-management-shortcuts');
+            if(await viewer.locator('[data-role-dashboard="admin"]').count()){
+              if(await centers.count()!==1||await centers.locator('a').count()!==4)
+                throw new Error('Missing four management shortcuts');
+              const rects=await centers.locator('a').evaluateAll(links=>links.map(link=>{
+                const r=link.getBoundingClientRect();
+                return {x:r.x,y:r.y,right:r.right,width:r.width,height:r.height,label:link.getAttribute('aria-label'),href:link.href,icon:!!link.querySelector('svg')};
+              }));
+              const tabs=['customer-growth','automation','marketplace-intelligence','creator-success'];
+              if(rects.some((r,i)=>r.width!==44||r.height!==44||r.right>width+2||Math.abs(r.y-rects[0].y)>2||!r.icon||!r.label?.startsWith('Open ')||new URL(r.href).searchParams.get('tab')!==tabs[i]))
+                throw new Error('Management shortcuts not compact or correctly linked: '+JSON.stringify(rects));
+              if(await viewer.locator('.launch-links').count())
+                throw new Error('Old long admin management buttons are still present');
+            }else if(await centers.count()){
+              throw new Error('Admin management shortcuts leaked into Creator Studio');
+            }
             const compact=await toggle.isVisible();
             if(width===1920 && compact || width<=1024 && !compact)
               throw new Error('Incorrect responsive filter mode at '+width);
