@@ -729,8 +729,8 @@ function initializeBuilderStudio() {
     featuredYoutubeUrl?.addEventListener('input', showMediaPreview);
     toggleMedia();
 
-    // Terms are always re-accepted for a new submission or edit. Server-side
-    // verification binds acceptance to the current, immutable policy digest.
+    // Server-side verification binds acceptance to the current, immutable
+    // policy digest and exact listing. Private product draft saves need no acceptance.
     const termsDialog = studio.querySelector('#studio-terms-popup');
     const termsCheck = studio.querySelector('[data-builder-terms-check]');
     const openTerms = () => {
@@ -738,6 +738,14 @@ function initializeBuilderStudio() {
             termsDialog.showModal();
         }
     };
+    form?.addEventListener('submit', event => {
+        if (event.defaultPrevented || event.submitter?.name !== 'status' || event.submitter?.value !== 'pending') return;
+        if (termsCheck && !termsCheck.checked) {
+            event.preventDefault();
+            if (typeof termsDialog?.showModal === 'function') openTerms();
+            else termsCheck.focus();
+        }
+    });
     termsCheck?.addEventListener('click', (event) => {
         if (!termsDialog?.showModal) return;
         if (termsCheck.dataset.confirmed === 'true') {
@@ -775,6 +783,18 @@ function initializeBuilderStudio() {
     const gallery = studio.querySelector('[data-gallery-grid]');
     const galleryCount = studio.querySelector('[data-gallery-count]');
     const maxGallery = 8;
+    const galleryLibraryToggle = studio.querySelector('[data-gallery-library-toggle]');
+    let showLibrary = false;
+    if (galleryLibraryToggle && gallery && !readonly) {
+        galleryLibraryToggle.hidden = false;
+        galleryLibraryToggle.addEventListener('click', () => {
+            showLibrary = !showLibrary;
+            galleryLibraryToggle.setAttribute('aria-expanded', String(showLibrary));
+            galleryLibraryToggle.querySelector('[data-gallery-library-label]').textContent =
+                showLibrary ? 'Show selected screenshots' : 'Choose from library';
+            refreshGallery();
+        });
+    }
     function gallerySelections() {
         return Array.from(gallery?.querySelectorAll('input[name="gallery_media_ids[]"]:checked') || []);
     }
@@ -786,6 +806,12 @@ function initializeBuilderStudio() {
         gallery?.querySelectorAll('input[name="gallery_media_ids[]"]').forEach(input => {
             if (!input.checked && selected.length >= maxGallery) input.disabled = true;
             else if (studio.dataset.builderReadonly !== '1') input.disabled = false;
+            const item = input.closest('.studio-gallery-item');
+            if (item && galleryLibraryToggle && !readonly) {
+                const hide = !showLibrary && !input.checked;
+                item.hidden = hide;
+                item.style.display = hide ? 'none' : '';
+            }
         });
     }
     gallery?.addEventListener('change', (event) => {
@@ -826,6 +852,19 @@ function initializeBuilderStudio() {
                         throw new Error(problem);
                     }
                     done++;
+                    // Make a newly uploaded asset selectable as a cover without reloading
+                    // and losing the unsaved listing.
+                    if (mediaSelect && payload.id && payload.mime_type &&
+                        !Array.from(mediaSelect.options).some(option => option.value === String(payload.id))) {
+                        const option = document.createElement('option');
+                        option.value = String(payload.id);
+                        option.dataset.mediaMime = payload.mime_type;
+                        option.dataset.mediaUrl = payload.preview_url || '';
+                        option.dataset.mediaAlt = payload.alt_text || '';
+                        option.textContent = (payload.alt_text || file.name) + ' (new upload)';
+                        mediaSelect.appendChild(option);
+                        toggleMedia();
+                    }
                     // Pending media can be included in screenshot selections.
                     // It will not become public until its rights review passes.
                     if (payload.mime_type?.startsWith('image/') && gallery && studio.dataset.builderReadonly !== '1') {

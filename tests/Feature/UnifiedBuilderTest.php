@@ -307,8 +307,54 @@ class UnifiedBuilderTest extends TestCase
             ->assertSee('name="extended_price"', false)
             ->assertSee('Original downloadable product')
             ->assertSee('Save your product as a draft first.')
-            ->assertSee('studio-final-action')
-            ->assertDontSee('class="studio-card studio-final-action"', false);
+            ->assertSee('name="status" value="draft"', false)
+            ->assertSee('name="status" value="pending"', false)
+            ->assertSee('Save Draft')
+            ->assertSee('Submit for Review')
+            ->assertSee('data-gallery-library-toggle', false)
+            ->assertDontSee('id="studio-next-status"', false)
+            ->assertDontSee('studio-final-action');
+    }
+
+    public function test_product_draft_saves_without_terms_and_review_still_requires_acceptance(): void
+    {
+        $creator = $this->member('freelancer');
+        $draft = [
+            'builder_mode' => '1',
+            'title' => 'Private product draft with editable terms',
+            'description' => str_repeat('Original downloadable product description for the marketplace. ', 2),
+            'status' => 'draft',
+        ];
+
+        $this->actingAs($creator)->post('/studio/products', $draft)->assertRedirect();
+        $product = MarketplaceListing::query()->where('type', 'product')->firstOrFail();
+        $this->assertSame('draft', $product->status);
+        $this->assertDatabaseCount('builder_terms_acceptances', 0);
+
+        $this->patch(route('studio.products.update', $product), [
+            ...$draft, 'title' => 'Edited private product draft',
+        ])->assertRedirect();
+        $this->assertSame('Edited private product draft', $product->fresh()->title);
+        $this->assertDatabaseCount('builder_terms_acceptances', 0);
+
+        $this->patch(route('studio.products.update', $product), [
+            ...$draft, 'status' => 'pending', 'regular_price' => '19.00',
+        ])->assertSessionHasErrors('accept_terms');
+        $this->assertSame('draft', $product->fresh()->status);
+
+        $this->patch(route('studio.products.update', $product), [
+            ...$draft, ...$this->agreed(),
+        ])->assertRedirect();
+        $this->assertDatabaseCount('builder_terms_acceptances', 1);
+        $this->get('/builder?='.$product->public_id)->assertOk()
+            ->assertSee('Current submission terms already accepted for this listing.')
+            ->assertDontSee('data-builder-terms-check', false);
+
+        $this->patch(route('studio.products.update', $product), [
+            ...$draft, 'title' => 'Draft with previously accepted terms',
+        ])->assertRedirect();
+        $this->assertDatabaseCount('builder_terms_acceptances', 1);
+        $this->assertSame('draft', $product->fresh()->status);
     }
 
     public function test_builder_acceptance_is_required_and_is_recorded_by_content_id(): void

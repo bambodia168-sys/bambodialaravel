@@ -8,14 +8,13 @@ use App\Support\EmailOutbox;
 use Illuminate\Support\Str;
 use App\Support\BuilderGallery;
 use App\Support\BuilderSubmissionTerms;
-use App\Support\BuilderFeaturedMedia;
 use App\Support\SubmissionNotifications;
+use App\Support\BuilderFeaturedMedia;
+use App\Support\MarketplaceLifecycle;
 use App\Models\MarketplaceListing;
 use App\Models\FeatureFlag;
 use App\Models\MarketplaceCategory;
 use App\Models\AuditEvent;
-use App\Models\ProductEntitlement;
-use App\Models\ProductLicense;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
@@ -86,20 +85,23 @@ class ListingController extends Controller
             'title'=>['required','string','min:4','max:180'],
             'description'=>['required','string','min:40','max:10000'],
             ...BuilderFeaturedMedia::rules(),
+            ...BuilderGallery::rules(),
             'description_html'=>['nullable','string','max:60000'],
             'price'=>['nullable','numeric','min:0','max:9999999999.99'],
             'license_terms'=>['nullable','string','max:20000'],
             'category_id'=>['nullable','integer',Rule::exists('marketplace_categories','id')],
         ]);
-        $termsHash = BuilderSubmissionTerms::requireAcceptance($request);
+        abort_unless((int)$listing->user_id === (int)$request->user()->id
+            && in_array($listing->type, ['project','freelance','service'], true), 404);
+        $termsHash = BuilderSubmissionTerms::requireAcceptance($request, $listing->type, (int)$listing->id);
         DB::transaction(function()use($request,$listing,$data,$termsHash){
             $locked=MarketplaceListing::query()->lockForUpdate()->findOrFail($listing->id);
             abort_unless((int)$locked->user_id===(int)$request->user()->id
                 && in_array($locked->type,['project','freelance','service'],true),404);
             abort_unless(in_array($locked->status,['draft','rejected'],true),409);
             $this->checkCategory([...$data,'type'=>$locked->type]);
-            BuilderFeaturedMedia::check($data, (int)$request->user()->id);
-            BuilderGallery::check($data, $request);
+            BuilderFeaturedMedia::check($data, (int)$request->user()->id, $locked->featured_media_id);
+            BuilderGallery::check($data, $request, attachedIds: $locked->gallery_media_ids ?? []);
             $locked->update([...$data,'status'=>'pending']);
             BuilderSubmissionTerms::record($termsHash, (int)$request->user()->id, $locked->type, (int)$locked->id);
             AuditEvent::record('listing.resubmitted',$request->user(),$request);
@@ -115,7 +117,8 @@ class ListingController extends Controller
         $this->changeOwnedStatus($request, $listing, $status);
 
         return $status === 'archived'
-            ? redirect()->route('studio.listings', ['status' => 'archived'])->with('status', 'Listing archived.')
+            ? redirect()->route($request->input('manager') === 'products' && $listing->type === 'product'
+                ? 'studio.products.index' : 'studio.listings', ['status' => 'archived'])->with('status', 'Listing archived.')
             : redirect($listing->builderUrl())->with('status', 'Listing moved to draft.');
     }
 
@@ -125,7 +128,8 @@ class ListingController extends Controller
 
         $filters = $request->input('from') === 'archived' ? ['status' => 'archived'] : [];
 
-        return redirect()->route('studio.listings', $filters)->with('status', 'Listing deleted.');
+        return redirect()->route($request->input('manager') === 'products' && $listing->type === 'product'
+            ? 'studio.products.index' : 'studio.listings', $filters)->with('status', 'Listing deleted.');
     }
 
     private function changeOwnedStatus(Request $request, MarketplaceListing $listing, string $status): void
@@ -138,13 +142,10 @@ class ListingController extends Controller
                 return;
             }
 
-            abort_unless($locked->canCreatorSetStatus($status), $locked->status === 'deleted' ? 404 : 409);
-
-            if ($locked->type === 'product' && $this->hasCustomerAccess($locked)) {
-                throw ValidationException::withMessages([
-                    'listing' => 'This product has an existing customer license or download entitlement. Contact the Support Center to manage it.',
-                ]);
+            if ($request->filled('expected_status')) {
+                abort_unless($request->input('expected_status') === $locked->status, 409, 'This listing changed. Reopen the manager and retry.');
             }
+            MarketplaceLifecycle::assertAvailable($locked, $status);
 
             // Preserve references from contracts, inquiries, and other historical records.
             $locked->update(['status' => $status]);
@@ -155,17 +156,6 @@ class ListingController extends Controller
                 ], route('studio.listings', ['status' => 'archived'], false));
             }
         }, 3);
-    }
-
-    private function hasCustomerAccess(MarketplaceListing $listing): bool
-    {
-        return ProductLicense::query()->where('marketplace_listing_id', $listing->id)
-            ->whereIn('status', ['active', 'suspended'])->whereNull('revoked_at')
-            ->whereHas('entitlement', fn ($query) => $query->where('status', 'active')->whereNull('revoked_at'))
-            ->exists()
-            || ProductEntitlement::query()->where('status', 'active')->whereNull('revoked_at')
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                ->whereHas('version', fn ($query) => $query->where('marketplace_listing_id', $listing->id))->exists();
     }
 
     private function checkCategory(array $data): void

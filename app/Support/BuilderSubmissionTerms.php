@@ -24,6 +24,7 @@ final class BuilderSubmissionTerms
     public static function publications(): Collection
     {
         return PolicyPublication::query()
+            ->with('policy:id,public_code,slug')
             ->whereHas('policy', fn ($q) => $q->where('status', 'published'))
             ->whereIn('category', ['terms', 'commerce'])
             ->orderBy('policy_id')
@@ -68,16 +69,40 @@ final class BuilderSubmissionTerms
         return hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));
     }
 
-    public static function requireAcceptance(Request $request): ?string
+    public static function hasAccepted(int $userId, string $contentType, int $contentId, string $hash): bool
+    {
+        return BuilderTermsAcceptance::query()
+            ->where('user_id', $userId)
+            ->where('content_type', $contentType)
+            ->where('content_id', $contentId)
+            ->where('terms_sha256', $hash)
+            ->exists();
+    }
+
+    public static function requireAcceptance(Request $request, ?string $contentType = null, ?int $contentId = null, bool $draft = false): ?string
     {
         if (! $request->boolean('builder_mode')) {
             return null;
         }
+
+        $expected = self::digest();
+        // Acceptance is bound to the signed-in creator, this exact record,
+        // and the current policy revision. Do not fabricate a new acceptance.
+        if ($contentType !== null && $contentId !== null
+            && self::hasAccepted((int) $request->user()->id, $contentType, $contentId, $expected)) {
+            return null;
+        }
+
+        // A private product draft may be saved without accepting publication terms.
+        // If a creator explicitly accepts, still validate the current digest.
+        if ($draft && ! $request->boolean('accept_terms')) {
+            return null;
+        }
+
         $values = $request->validate([
             'accept_terms' => ['required', 'accepted'],
             'terms_sha256' => ['required', 'string', 'size:64'],
         ]);
-        $expected = self::digest();
         if (! hash_equals($expected, (string) $values['terms_sha256'])) {
             throw ValidationException::withMessages([
                 'accept_terms' => 'The publishing terms changed. Review the latest terms and accept them again.',
@@ -99,13 +124,5 @@ final class BuilderSubmissionTerms
             'terms_sha256' => $hash,
             'accepted_at' => now(),
         ]);
-    }
-
-    public static function suggestedTerms(?Collection $publications = null): string
-    {
-        $publications ??= self::publications();
-        $text = $publications->map(fn ($p) => trim($p->title)."\n\n".trim($p->body_snapshot))
-            ->filter()->implode("\n\n");
-        return mb_strlen($text) <= 20000 ? $text : '';
     }
 }
