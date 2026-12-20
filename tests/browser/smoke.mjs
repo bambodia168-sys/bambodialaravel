@@ -1591,6 +1591,46 @@ try {
       if(!(await accountLanguage.locator('summary').getAttribute('aria-label'))?.includes('Language:') ||
          await accountLanguage.locator('.language-options form button[name="locale"]').count()!==8)
         throw new Error('Account language dropdown options or accessibility changed');
+      const verifyResponsivePerformanceFilters=async(viewer)=>{
+        const viewport=viewer.viewportSize();
+        const toggle=viewer.locator('[data-performance-filter-toggle]');
+        const panel=viewer.locator('#'+await toggle.getAttribute('aria-controls'));
+        const heading=toggle.locator('..');
+        try{
+          for(const width of [1920,1440,1280,1024,768,390]){
+            await viewer.setViewportSize({width,height:900});
+            await viewer.waitForFunction(()=>{
+              const t=document.querySelector('[data-performance-filter-toggle]');
+              return t.hidden===(t.parentElement.clientWidth>=1050);
+            });
+            const compact=await toggle.isVisible();
+            if(width===1920 && compact || width<=1024 && !compact)
+              throw new Error('Incorrect responsive filter mode at '+width);
+            if(!compact){
+              if(!await panel.isVisible()) throw new Error('Desktop filters hidden');
+              continue;
+            }
+            if(await panel.isVisible()) throw new Error('Compact filters must start closed');
+            const title=heading.locator('div').first();
+            const [t,h]=await Promise.all([toggle.boundingBox(),title.boundingBox()]);
+            if(!t||!h||Math.abs(t.y-h.y)>4||t.x<h.x+h.width-2)
+              throw new Error('Filter toggle is not at top right at '+width);
+            const before=await heading.boundingBox();
+            await toggle.click();
+            await panel.waitFor({state:'visible'});
+            const after=await heading.boundingBox();
+            const bounds=await panel.boundingBox();
+            if(!bounds||bounds.x<0||bounds.x+bounds.width>width+2||Math.abs(before.height-after.height)>1)
+              throw new Error('Filter popup overflows or shifts layout at '+width);
+            if(await panel.locator('a:visible,button:visible').count()!==8)
+              throw new Error('Compact filters missing options');
+            await viewer.keyboard.press('Escape');
+            if(await panel.isVisible()||await toggle.getAttribute('aria-expanded')!=='false' ||
+               !await toggle.evaluate(el=>el===document.activeElement))
+              throw new Error('Filter Escape/focus behavior failed');
+          }
+        }finally{await viewer.setViewportSize(viewport);}
+      };
       const verifyOverviewFilters=async(viewer,workspace)=>{
         const root=viewer.locator('[data-role-dashboard="'+workspace+'"]');
         if(await root.count()!==1) throw new Error('Missing isolated role overview: '+workspace);
@@ -1608,12 +1648,14 @@ try {
             ['type','freelance','freelance','year'],['type','service','service','year'],
             ['type','all','all','year'],['period','month','all','month'],
           ]){
+            const toggle=root.locator('[data-performance-filter-toggle]');
+            if(await toggle.isVisible()&&!await controls.isVisible()) await toggle.click();
             await controls.locator('[data-admin-filter-'+kind+'="'+value+'"]').click();
             await viewer.waitForURL(url=>url.pathname===initialPath && url.searchParams.get('type')===type && url.searchParams.get('period')===period);
             if(await controls.locator('[data-admin-filter-type="'+type+'"]').getAttribute('aria-current')!=='true' ||
                await controls.locator('[data-admin-filter-period="'+period+'"]').getAttribute('aria-current')!=='true')
               throw new Error('Admin filters did not preserve selected workstream and calendar period');
-            if(await root.locator('[data-admin-performance-trends]').count()!==1 || !await controls.locator('[data-admin-report-range]').isVisible())
+            if(await root.locator('[data-admin-performance-trends]').count()!==1 || !await controls.locator('[data-admin-report-range]').count())
               throw new Error('Admin reporting range or real charts missing');
           }
           const extent=await controls.evaluate(el=>({width:el.scrollWidth,client:el.clientWidth}));
@@ -1815,6 +1857,7 @@ try {
       if(await admin.locator('body').getAttribute('data-workspace')!=='admin')
         throw new Error('Admin shell missing');
       await verifyOverviewFilters(admin,'admin');
+      await verifyResponsivePerformanceFilters(admin);
       if(await admin.locator('[data-role-dashboard="admin"] .role-dashboard-chart').count()<5||await admin.locator('[data-role-dashboard="admin"] .role-dashboard-kpi').count()!==4||await admin.locator('[data-role-dashboard="admin"] .role-dashboard-shortcut').count()!==0)
         throw new Error('Administration reports or authorized management shortcuts missing');
       await verifyGlassSidebar(admin,'admin');
@@ -2191,6 +2234,7 @@ try {
       if(await creator.locator('[data-role-dashboard],link[href*="role-dashboard-overview.css"],script[src*="role-dashboard-overview.js"]').count())
         throw new Error('Creator Studio must not load the new dashboards or assets');
       await verifyCreatorOrder();
+      await verifyResponsivePerformanceFilters(creator);
       const creatorViewport=creator.viewportSize();
       try {
         for(const width of [1440,1100,390]){
