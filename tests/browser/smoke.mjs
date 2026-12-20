@@ -2275,7 +2275,10 @@ try {
         }
       } finally {await creator.setViewportSize(creatorViewport);}
       await verifyGlassSidebar(creator,'creator');
-      await creator.goto(origin+'/en/builder?=197483529',{waitUntil:'networkidle'});
+      await creator.goto(origin+'/en/builder?type=product',{waitUntil:'networkidle'});
+      await creator.locator('#studio-title').fill('Browser QA private release draft');
+      await creator.locator('[data-editor-surface]').fill('Disposable browser QA product with sufficient description text to save privately.');
+      await Promise.all([creator.waitForURL(/\/builder\?=\d{9}$/),creator.getByRole('button',{name:'Save Draft',exact:true}).click()]);
       const release=creator.locator('[data-original-release-draft]');
       await release.locator('[name="version"]').fill('9.2');
       await release.locator('[name="target"]').selectOption('windows-x64');
@@ -2303,6 +2306,7 @@ try {
       await Promise.all([creator.waitForNavigation({waitUntil:'networkidle'}),creator.getByRole('button',{name:'Save release draft',exact:true}).click()]);
       if(await release.locator('[name="release_notes"]').inputValue()!=='' || await release.locator('[name="rights_attested"]').isChecked())
         throw new Error('Release draft could not save clearing a field or unchecking rights');
+      await creator.goto(origin+'/en/builder?=197483529',{waitUntil:'networkidle'});
       const featuredSelect=creator.locator('[data-featured-media]');
       const featuredImage=creator.locator('[data-featured-preview] img');
       const savedCover=await featuredSelect.locator('option[selected]').getAttribute('value');
