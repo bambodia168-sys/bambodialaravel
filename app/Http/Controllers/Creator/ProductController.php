@@ -14,6 +14,7 @@ use App\Models\MarketplaceListing;
 use App\Models\MediaAsset;
 use App\Models\MarketplaceCategory;
 use App\Support\ProductReadiness;
+use App\Support\ProductVault;
 use App\Support\SubmissionNotifications;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -184,6 +185,26 @@ class ProductController extends Controller
                     'Choose an administrator-reviewed Extended License definition.']);
             }
         }
+        // The editable upload form is separate from the listing form. Store its
+        // unfinished metadata only, never a file or an attestation/approval record.
+        // Older forms and management edits that omit this field must not erase it.
+        if ($request->boolean('builder_mode') && (int) $request->user()->id === $ownerId
+            && $request->has('original_release_draft')) {
+            $draft = $request->validate([
+                'original_release_draft' => ['required', 'array:version,target,shared_update,release_notes,rights_evidence,rights_source_url,rights_attested'],
+                'original_release_draft.version' => ['nullable', 'string', 'max:32'],
+                'original_release_draft.target' => ['required', Rule::in(array_keys(ProductVault::TARGETS))],
+                'original_release_draft.shared_update' => ['required', 'boolean'],
+                'original_release_draft.release_notes' => ['nullable', 'string', 'max:3000'],
+                'original_release_draft.rights_evidence' => ['nullable', 'string', 'max:3000'],
+                'original_release_draft.rights_source_url' => ['nullable', 'string', 'max:500'],
+                'original_release_draft.rights_attested' => ['required', 'boolean'],
+            ])['original_release_draft'];
+            $draft['shared_update'] = (bool) $draft['shared_update'];
+            $draft['rights_attested'] = (bool) $draft['rights_attested'];
+            $data['original_release_draft'] = $draft;
+        }
+
         if ($request->boolean('builder_mode')) {
             $data['price'] = $data['regular_price'] ?? null;
             if ($data['status'] === 'pending' && ($data['regular_price'] ?? null) === null) {

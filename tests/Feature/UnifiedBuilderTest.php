@@ -454,6 +454,53 @@ class UnifiedBuilderTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('image');
     }
 
+    public function test_original_upload_metadata_survives_draft_reopen_without_creating_file_or_attestation(): void
+    {
+        $owner = $this->member('freelancer');
+        $other = $this->member('freelancer');
+        $fields = [
+            'builder_mode'=>'1', 'status'=>'draft',
+            'title'=>'Original release draft persistence',
+            'description'=>str_repeat('An original documented product with deployment guidance. ',2),
+        ];
+        $this->actingAs($owner)->post('/studio/products',$fields)->assertRedirect();
+        $product = MarketplaceListing::query()->where('type','product')->firstOrFail();
+        $draft = [
+            'version'=>'2.1', 'target'=>'macos-arm64', 'shared_update'=>'0',
+            'release_notes'=>'Draft notes', 'rights_evidence'=>'Partial evidence',
+            'rights_source_url'=>'https://', 'rights_attested'=>'1',
+        ];
+        $this->patch(route('studio.products.update',$product), [
+            ...$fields,'original_release_draft'=>$draft,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $saved = $product->fresh();
+        $this->assertSame([...$draft,'shared_update'=>false,'rights_attested'=>true],$saved->original_release_draft);
+        $this->assertSame('draft',$saved->status);
+        $this->assertArrayNotHasKey('original_release_draft',$saved->toArray());
+        $this->assertDatabaseCount('product_file_versions',0);
+        $this->assertDatabaseCount('builder_terms_acceptances',0);
+        $this->get('/builder?='.$product->public_id)->assertOk()
+            ->assertSee('value="2.1"',false)->assertSee('value="macos-arm64" selected',false)
+            ->assertSee('Draft notes')->assertSee('Partial evidence')
+            ->assertSee('value="https://"',false)
+            ->assertSee('name="rights_attested" value="1" checked',false)
+            ->assertDontSee('name="shared_update" value="1" checked',false);
+        // Older forms omit the draft payload; never erase it.
+        $this->patch(route('studio.products.update',$product),$fields)->assertRedirect();
+        $this->assertSame($saved->original_release_draft,$product->fresh()->original_release_draft);
+        $this->actingAs($other)->patch(route('studio.products.update',$product),[
+            ...$fields,'original_release_draft'=>$draft,
+        ])->assertNotFound();
+        $this->get('/builder?='.$product->public_id)->assertNotFound();
+        $this->actingAs($owner)->patch(route('studio.products.update',$product),[
+            ...$fields,'original_release_draft'=>[...$draft,'release_notes'=>'','rights_evidence'=>'','rights_source_url'=>'','rights_attested'=>'0','shared_update'=>'1'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($product->fresh()->original_release_draft['release_notes']);
+        $this->assertFalse($product->fresh()->original_release_draft['rights_attested']);
+        $this->assertTrue($product->fresh()->original_release_draft['shared_update']);
+        $this->assertDatabaseCount('product_file_versions',0);
+    }
+
     public function test_product_release_metadata_is_saved_in_draft_and_shown_in_builder(): void
     {
         $creator=$this->member('freelancer');

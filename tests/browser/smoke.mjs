@@ -2276,6 +2276,33 @@ try {
       } finally {await creator.setViewportSize(creatorViewport);}
       await verifyGlassSidebar(creator,'creator');
       await creator.goto(origin+'/en/builder?=197483529',{waitUntil:'networkidle'});
+      const release=creator.locator('[data-original-release-draft]');
+      await release.locator('[name="version"]').fill('9.2');
+      await release.locator('[name="target"]').selectOption('windows-x64');
+      await release.locator('[name="release_notes"]').fill('Unfinished notes');
+      await release.locator('[name="rights_evidence"]').fill('Draft evidence');
+      await release.locator('[name="rights_source_url"]').fill('https://example.test/evidence');
+      await release.locator('[name="shared_update"]').uncheck();
+      await release.locator('[name="rights_attested"]').check();
+      await release.locator('[name="artifact"]').setInputFiles({
+        name:'draft-only.txt',mimeType:'text/plain',buffer:Buffer.from('Not an upload; save metadata only.'),
+      });
+      const mainDraft=creator.getByRole('button',{name:'Save Draft',exact:true});
+      await Promise.all([creator.waitForNavigation({waitUntil:'networkidle'}),mainDraft.click()]);
+      if(await release.locator('[name="version"]').inputValue()!=='9.2' ||
+         await release.locator('[name="target"]').inputValue()!=='windows-x64' ||
+         await release.locator('[name="release_notes"]').inputValue()!=='Unfinished notes' ||
+         await release.locator('[name="rights_evidence"]').inputValue()!=='Draft evidence' ||
+         await release.locator('[name="rights_source_url"]').inputValue()!=='https://example.test/evidence' ||
+         await release.locator('[name="shared_update"]').isChecked() ||
+         !await release.locator('[name="rights_attested"]').isChecked() ||
+         await release.locator('[name="artifact"]').evaluate(el=>el.files.length)!==0)
+        throw new Error('Original release details did not survive Save Draft');
+      await release.locator('[name="release_notes"]').fill('');
+      await release.locator('[name="rights_attested"]').uncheck();
+      await Promise.all([creator.waitForNavigation({waitUntil:'networkidle'}),creator.getByRole('button',{name:'Save release draft',exact:true}).click()]);
+      if(await release.locator('[name="release_notes"]').inputValue()!=='' || await release.locator('[name="rights_attested"]').isChecked())
+        throw new Error('Release draft could not save clearing a field or unchecking rights');
       const featuredSelect=creator.locator('[data-featured-media]');
       const featuredImage=creator.locator('[data-featured-preview] img');
       const savedCover=await featuredSelect.locator('option[selected]').getAttribute('value');
