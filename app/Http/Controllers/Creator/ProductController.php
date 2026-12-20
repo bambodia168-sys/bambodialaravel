@@ -57,8 +57,8 @@ class ProductController extends Controller
     public function store(Request $request): RedirectResponse
     {
         abort_unless(FeatureFlag::isEnabled('creator_submissions'), 403);
-        $termsHash = BuilderSubmissionTerms::requireAcceptance($request);
         $data = $this->validated($request);
+        $termsHash = BuilderSubmissionTerms::requireAcceptance($request, draft: $data['status'] === 'draft');
 
         if ($data['status'] === 'pending') {
             ProductReadiness::assertReady(
@@ -94,8 +94,9 @@ class ProductController extends Controller
     public function update(Request $request, MarketplaceListing $product): RedirectResponse
     {
         abort_unless(FeatureFlag::isEnabled('creator_submissions'), 403);
-        $termsHash = BuilderSubmissionTerms::requireAcceptance($request);
+        abort_unless($product->type === 'product' && (int) $product->user_id === (int) $request->user()->id, 404);
         $data = $this->validated($request);
+        $termsHash = BuilderSubmissionTerms::requireAcceptance($request, 'product', (int) $product->id, $data['status'] === 'draft');
 
         DB::transaction(function () use ($request, $product, $data, $termsHash): void {
             $record = MarketplaceListing::query()->lockForUpdate()->findOrFail($product->id);
