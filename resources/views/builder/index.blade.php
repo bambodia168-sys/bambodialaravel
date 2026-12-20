@@ -15,6 +15,9 @@
   $isProduct = $type === 'product';
   $isJob = $type === 'job';
   $managed = $managerMode !== null;
+  $termsAlreadyAccepted = !$managed && $editing && \App\Support\BuilderSubmissionTerms::hasAccepted(
+    (int) auth()->id(), $type, (int) $record->id, $termsSha256
+  );
   $back = $managed ? MarketplaceManagement::indexUrl($type) : ($isJob ? route('jobs.mine') : ($isProduct ? route('studio.products.index') : route('studio.listings')));
   $action = $managed ? route('builder.manage.update', ['type' => $type, 'publicId' => $record->public_id]) : ($isJob
     ? ($editing ? url('/builder?='.$record->public_id) : route('jobs.store'))
@@ -416,6 +419,7 @@
                   </div>
                   @if($canEdit && !$managed)<button type="button" class="studio-tool-action" data-modal-open="studio-media-upload"><x-icon name="upload" size="17"/> Upload screenshots</button>@endif
                 </div>
+                <button type="button" class="studio-tool-action" data-gallery-library-toggle hidden aria-expanded="false"><x-icon name="image" size="17"/> <span data-gallery-library-label>Choose from library</span></button>
                 <div class="studio-gallery-grid" data-gallery-grid>
                   @if($assets->whereIn('mime_type',['image/jpeg','image/png','image/webp','image/gif'])->isEmpty())
                     <p class="studio-gallery-empty" data-gallery-empty>No screenshots yet. Upload original images here and they will remain private until review.</p>
@@ -547,24 +551,19 @@
               </section>
             @endunless
 
-            @if($isProduct && !$managed)
-              <section class="studio-final-action">
-                <label for="studio-next-status">Next action</label>
-                <select id="studio-next-status" name="status" @disabled(!$canEdit)>
-                  <option value="draft" @selected(old('status','draft')==='draft')>Save draft</option>
-                  <option value="pending" @selected(old('status','draft')==='pending')>Submit for review</option>
-                </select>
-              </section>
-            @endif
-          </fieldset>
+           </fieldset>
           @if($canEdit && !$managed)
             <div class="studio-accept-block">
-              <label class="studio-accept-check">
-                <input type="checkbox" name="accept_terms" value="1" data-builder-terms-check required>
-                <span>I have reviewed and accept the Bambodia submission terms for this {{ strtolower($types[$type]['label']) }}.</span>
-              </label>
+              @if($termsAlreadyAccepted)
+                <p class="hint">Current submission terms already accepted for this listing.</p>
+              @else
+                <label class="studio-accept-check">
+                  <input type="checkbox" name="accept_terms" value="1" data-builder-terms-check @required(!$isProduct)>
+                  <span>I have reviewed and accept the Bambodia submission terms for this {{ strtolower($types[$type]['label']) }}. @if($isProduct) Required only to submit for review. @endif</span>
+                </label>
+              @endif
               <button type="button" class="studio-tool-action" data-builder-terms-open>
-                <x-icon name="shield" size="17"/> Read and accept terms
+                <x-icon name="shield" size="17"/> {{ $termsAlreadyAccepted ? 'Read terms' : 'Read and accept terms' }}
               </button>
               @error('accept_terms')<small class="builder-field-error">{{ $message }}</small>@enderror
             </div>
@@ -574,7 +573,12 @@
             <div class="studio-submit-actions">
               <a class="studio-tool-action" href="{{ $back }}">{{ $canEdit ? 'Cancel' : 'Close preview' }}</a>
               @if($canEdit)
-                <button class="btn primary" type="submit"><x-icon name="save" size="17"/> {{ $isProduct ? 'Save product' : ($editing ? 'Save changes' : 'Submit for review') }}</button>
+                @if($isProduct && !$managed)
+                  <button class="studio-tool-action" type="submit" name="status" value="draft"><x-icon name="save" size="17"/> Save Draft</button>
+                  <button class="btn primary" type="submit" name="status" value="pending"><x-icon name="clipboard-check" size="17"/> Submit for Review</button>
+                @else
+                  <button class="btn primary" type="submit"><x-icon name="save" size="17"/> {{ $isProduct ? 'Save product' : ($editing ? 'Save changes' : 'Submit for review') }}</button>
+                @endif
               @endif
             </div>
           </div>
@@ -690,7 +694,9 @@
       <p class="hint">This records an agreement to the identified submission rules. It does not represent a verified legal e-signature or authorize payments.</p>
       <div class="studio-submit-actions">
         <button type="button" class="studio-tool-action" data-builder-terms-close>Cancel</button>
-        <button type="button" class="btn primary" data-builder-terms-accept><x-icon name="check-circle" size="17"/> Accept terms</button>
+        @unless($termsAlreadyAccepted)
+          <button type="button" class="btn primary" data-builder-terms-accept><x-icon name="check-circle" size="17"/> Accept terms</button>
+        @endunless
       </div>
     </dialog>
     @if($canEdit && !$managed)
