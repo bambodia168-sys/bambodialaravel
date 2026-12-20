@@ -152,7 +152,7 @@ class BuilderController extends Controller
             ->firstOrFail();
 
         BuilderContent::prepare($request);
-        $termsHash = BuilderSubmissionTerms::requireAcceptance($request);
+        $termsHash = BuilderSubmissionTerms::requireAcceptance($request, 'job', (int)$editableJob->id);
         $data = $request->validate([
             'title' => ['required', 'string', 'min:8', 'max:180'],
             'description' => ['required', 'string', 'min:70', 'max:10000'],
