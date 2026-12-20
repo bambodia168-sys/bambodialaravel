@@ -166,7 +166,12 @@ class RoleDashboardPermissionsTest extends TestCase
         $this->actingAs($admin);
         foreach (['month'=>1,'quarter'=>2,'year'=>3] as $period=>$expected) {
             $response = $this->get('/dashboard?type=product&period='.$period)->assertOk()
-                ->assertSee('data-admin-filter-type="product"', false);
+                ->assertSee('data-admin-filter-type="product"', false)
+                ->assertSee('data-admin-center="customer-growth"', false)
+                ->assertSee('data-admin-center="automation"', false)
+                ->assertSee('data-admin-center="marketplace-intelligence"', false)
+                ->assertSee('data-admin-center="creator-success"', false)
+                ->assertSee('tab=marketplace-intelligence&amp;type=product&amp;period='.$period, false);
             $data = $response->original->getData();
             $this->assertSame('product',$data['filters']->type);
             $this->assertSame($period,$data['filters']->period);
@@ -200,11 +205,15 @@ class RoleDashboardPermissionsTest extends TestCase
         $staff = $this->actor('staff');
         $this->actingAs($staff)->get('/dashboard?type=product&period=year')->assertOk()
             ->assertDontSee('data-admin-performance-filters',false)
-            ->assertDontSee('admin-dashboard-filters.css',false);
+            ->assertDontSee('admin-dashboard-filters.css',false)
+            ->assertDontSee('data-admin-center=',false)
+            ->assertDontSee('admin-management-shortcuts.css',false);
         $customer = $this->actor('customer');
         $this->actingAs($customer)->get('/account?='.$customer->public_id)->assertOk()
             ->assertDontSee('data-admin-performance-filters',false)
-            ->assertDontSee('admin-dashboard-filters.css',false);
+            ->assertDontSee('admin-dashboard-filters.css',false)
+            ->assertDontSee('data-admin-center=',false)
+            ->assertDontSee('admin-management-shortcuts.css',false);
         $this->get('/dashboard?type=product&period=year')->assertForbidden();
     }
 

@@ -3,7 +3,7 @@
 @push('head')
   <link rel="stylesheet" href="{{ asset('css/role-dashboard-overview.css') }}?v=2">
   <script defer src="{{ asset('js/role-dashboard-overview.js') }}?v=2"></script>
-  @if($filters)<link rel="stylesheet" href="{{ asset('css/admin-dashboard-filters.css') }}?v=1"><link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=1">@endif
+  @if($filters)<link rel="stylesheet" href="{{ asset('css/admin-dashboard-filters.css') }}?v=1"><link rel="stylesheet" href="{{ asset('css/admin-management-shortcuts.css') }}?v=1"><link rel="stylesheet" href="{{ asset('css/product-launch-readiness.css') }}?v=1">@endif
 @endpush
 @section('content')
 <div class="container inner-page role-dashboard" data-role-dashboard="admin">
@@ -23,13 +23,34 @@
       </div>
       @if($filters) @include('dashboard.partials.performance-filters') @else <x-role-dashboard-period-filter/> @endif
     </div>
-    @if($filters && auth()->user()->account_status === 'active')
-      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'customer-growth','period'=>$filters->period]) }}">Open Customer Growth &amp; Retention Center</a>@if(auth()->user()->role === 'super_admin')<a class="btn subtle" href="{{ route('dashboard',['tab'=>'automation']) }}">Open Platform Automation Center</a>@endif</div>
+    @if($filters)
+      @php
+        $canGrowth = auth()->user()->account_status === 'active';
+        $canAutomation = $canGrowth && auth()->user()->role === 'super_admin';
+        $canMarketplace = \App\Support\MarketplaceManagement::mayView(auth()->user());
+        $managementCenters = [
+          [$canGrowth, 'customer-growth', 'Customer Growth & Retention Center', 'trending-up', ['tab'=>'customer-growth','period'=>$filters->period]],
+          [$canAutomation, 'automation', 'Platform Automation Center', 'zap', ['tab'=>'automation']],
+          [$canMarketplace, 'marketplace-intelligence', 'Marketplace Intelligence Center', 'activity', ['tab'=>'marketplace-intelligence','type'=>$filters->type,'period'=>$filters->period]],
+          [$canMarketplace, 'creator-success', 'Creator Success Center', 'award', ['tab'=>'creator-success','period'=>$filters->period]],
+        ];
+      @endphp
+      <div class="admin-performance-tools">
+        @if($canGrowth || $canMarketplace)
+          <nav class="admin-management-shortcuts" aria-label="Management centers">
+            @foreach($managementCenters as [$allowed, $center, $label, $icon, $params])
+              @if($allowed)
+                <a class="admin-management-shortcut" data-admin-center="{{ $center }}" href="{{ route('dashboard',$params) }}" aria-label="Open {{ $label }}">
+                  <x-icon :name="$icon" size="20"/>
+                  <span class="admin-management-tooltip" aria-hidden="true">{{ $label }}</span>
+                </a>
+              @endif
+            @endforeach
+          </nav>
+        @endif
+        <p class="admin-report-scope">Calendar-to-date reporting. Type applies to listings and linked orders; account and platform-wide reports use the period only. Management links open full queues.</p>
+      </div>
     @endif
-    @if($filters && \App\Support\MarketplaceManagement::mayView(auth()->user()))
-      <div class="launch-links"><a class="btn subtle" href="{{ route('dashboard',['tab'=>'marketplace-intelligence','type'=>$filters->type,'period'=>$filters->period]) }}">Open Marketplace Intelligence Center</a><a class="btn subtle" href="{{ route('dashboard',['tab'=>'creator-success','period'=>$filters->period]) }}">Open Creator Success Center</a></div>
-    @endif
-    @if($filters)<p class="admin-report-scope">Calendar-to-date reporting. Type applies to listings and linked orders; account and platform-wide reports use the period only. Management links open full queues.</p>@endif
     @if(!$isStaff)
       <div class="role-dashboard-kpis" aria-label="Platform account totals">
         <x-role-dashboard-kpi label="Registered accounts" :value="$stats['totalUsers']" icon="users" :description="$filters ? 'Registered in the selected period (all categories)' : 'All recorded accounts'"
