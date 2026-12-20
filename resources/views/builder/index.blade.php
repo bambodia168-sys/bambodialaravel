@@ -24,9 +24,14 @@
     : ($isProduct
       ? ($editing ? route('studio.products.update',$record) : route('studio.products.store'))
       : ($editing ? route('studio.listings.update',$record) : route('studio.listings.store'))));
-  $mediaUrl = fn ($asset) => $managerMode === 'preview'
-    ? route('dashboard.marketplace.asset', ['type' => $type, 'publicId' => $record->public_id, 'mediaId' => $asset->public_id])
-    : $asset->previewUrl();
+  $mediaUrl = function ($asset) use ($managerMode, $editing, $ownerId, $type, $record) {
+    if ($managerMode === 'preview' || ($managerMode === 'manage' && (int) $asset->user_id !== $ownerId)) {
+      return route('dashboard.marketplace.asset', ['type' => $type, 'publicId' => $record->public_id, 'mediaId' => $asset->public_id]);
+    }
+    return $editing && (int) $asset->user_id !== $ownerId
+      ? route('media.preview', ['publicId' => $asset->public_id, 'listing_type' => $type, 'listing' => $record->public_id])
+      : $asset->previewUrl();
+  };
   $productCover = $managed && $isProduct ? $assets->firstWhere('id', $record->cover_media_id) : null;
   $statusLabel = $editing ? (MarketplaceManagement::STATUSES[$record->status] ?? ucfirst($record->status)) : null;
   $shareUrl = $editing
@@ -375,7 +380,7 @@
               </div>
               <div class="studio-media-chooser" data-featured-media-select>
                 <div class="studio-field">
-                  <label for="studio-featured-media">Select media from your library</label>
+                  <label for="studio-featured-media">Select attached media or a file from your library</label>
                   <select id="studio-featured-media" name="featured_media_id" data-featured-media @disabled(!$canEdit)>
                     <option value="">Choose media</option>
                     @foreach($assets as $asset)
@@ -388,7 +393,7 @@
                   </select>
                 </div>
                 @if($canEdit && !$managed)<button class="studio-tool-action" type="button" data-modal-open="studio-media-upload"><x-icon name="upload" size="16"/> Upload new media</button>@endif
-                <small class="hint">Files uploaded here must pass rights review before they can be selected.</small>
+                <small class="hint">Files uploaded here are available to select immediately.</small>
               </div>
               <div class="studio-field studio-media-youtube" data-featured-youtube-wrap hidden>
                 <label for="studio-youtube-url">YouTube video URL (HTTPS)</label>
@@ -407,9 +412,27 @@
                   <span data-featured-color-label>{{ $selectedColor }}</span>
                 </div>
               </div>
-              <div class="studio-featured-preview" data-featured-preview aria-label="Selected featured media preview">
-                <span><x-icon name="image" size="25"/> Featured media preview</span>
+              <div class="studio-featured-drop" @if($canEdit)
+                data-featured-drop data-upload-url="{{ route('builder.media.store') }}"
+                data-listing-type="{{ $type }}" data-listing-reference="{{ $record?->public_id }}"
+                data-managed="{{ $managed ? '1' : '0' }}"
+              @endif>
+                <div class="studio-featured-preview" data-featured-preview aria-label="Selected featured media preview">
+                  <span><x-icon name="image" size="25"/> Featured media preview</span>
+                </div>
+                @if($canEdit)
+                  <div class="studio-featured-drop-action" data-featured-upload-action hidden>
+                    <span aria-hidden="true">Drag &amp; Drop</span><span aria-hidden="true">|</span>
+                    <button class="studio-tool-action" type="button" data-featured-upload-button aria-label="Upload featured media">
+                      <x-icon name="upload" size="16"/> Upload
+                    </button>
+                    <input type="file" data-featured-upload-input accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden>
+                  </div>
+                @endif
               </div>
+              @if($canEdit)
+                <p class="hint studio-featured-upload-status" data-featured-upload-status role="status" aria-live="polite" hidden></p>
+              @endif
               @error('featured_media_id')<small class="builder-field-error">{{ $message }}</small>@enderror
               <div class="studio-gallery" data-builder-gallery>
                 <div class="studio-gallery-heading">
@@ -421,6 +444,7 @@
                 </div>
                 <button type="button" class="studio-tool-action" data-gallery-library-toggle hidden aria-expanded="false"><x-icon name="image" size="17"/> <span data-gallery-library-label>Choose from library</span></button>
                 <div class="studio-gallery-grid" data-gallery-grid>
+                  @if($canEdit)<input type="hidden" name="gallery_present" value="1">@endif
                   @if($assets->whereIn('mime_type',['image/jpeg','image/png','image/webp','image/gif'])->isEmpty())
                     <p class="studio-gallery-empty" data-gallery-empty>No screenshots yet. Upload original images here and they will remain private until review.</p>
                   @endif
@@ -520,38 +544,19 @@
             @endif
 
             @unless($isJob)
-              <section class="studio-card" aria-labelledby="studio-terms-title">
-                <div class="studio-card-heading">
-                  <div><span class="studio-step">{{ $isProduct ? '05' : '04' }}</span><h3 id="studio-terms-title">Supplemental terms</h3></div>
-                  <span class="studio-step-caption">Optional</span>
-                </div>
-                <div class="studio-field">
-                  <label for="studio-terms">Additional usage and delivery conditions</label>
-                  <p class="hint">Editable starting terms are drawn from Bambodia's current published terms and commerce policies when available. You may revise them or replace them with your own supplemental terms, where allowed by the governing license and platform policies.</p>
-                  <textarea id="studio-terms" name="license_terms" rows="9" maxlength="20000" @readonly(!$canEdit)
-                            placeholder="Describe additional delivery, usage and support conditions">{{ old('license_terms',$record?->license_terms ?? $suggestedTerms) }}</textarea>
-                </div>
-                @if($canEdit)
-                  <div class="studio-terms-helpers">
-                    <button type="button" class="studio-tool-action" data-use-platform-terms @disabled($suggestedTerms==='')><x-icon name="file-check" size="16"/> Use published terms</button>
-                    <button type="button" class="studio-tool-action" data-clear-platform-terms><x-icon name="eraser" size="16"/> Write my own terms</button>
-                  </div>
-                  <script type="application/json" data-suggested-terms>@json($suggestedTerms)</script>
-                @endif
-                @if($termsPublications->isNotEmpty())
-                  <p class="hint">Current policy sources:
-                    @foreach($termsPublications as $publication)
-                      <a href="{{ $publication->policy->publicUrl() }}" target="_blank" rel="noopener noreferrer">{{ $publication->title }} (revision {{ $publication->revision }})</a>@if(!$loop->last), @endif
-                    @endforeach
-                  </p>
-                @else
-                  <p class="hint">No administrator-published Terms or Commerce policy snapshot is available. Write supplemental terms as appropriate; the platform's basic submission rules still apply.</p>
-                @endif
-                @if($isProduct)<p class="hint">Supplemental terms cannot grant rights beyond the selected published license definitions.</p>@endif
-              </section>
+              @include('builder.partials.supplemental-terms')
             @endunless
 
-           </fieldset>
+            @if(!$managed && (($editing && $isJob && $record->status === 'draft')))
+              <section class="studio-final-action">
+                <label for="studio-next-status">Next action</label>
+                <select id="studio-next-status" name="status" @disabled(!$canEdit)>
+                  <option value="draft" @selected(old('status','draft')==='draft')>Save draft</option>
+                  <option value="pending" @selected(old('status','draft')==='pending')>Submit for review</option>
+                </select>
+              </section>
+            @endif
+          </fieldset>
           @if($canEdit && !$managed)
             <div class="studio-accept-block">
               @if($termsAlreadyAccepted)
@@ -643,7 +648,7 @@
           <h3>Ready to publish?</h3>
           <div class="studio-checklist">
             <div><x-icon name="check-circle" size="18"/> Clear title and description</div>
-            <div><x-icon name="image" size="18"/> Media ownership and usage rights</div>
+            <div><x-icon name="image" size="18"/> Preview images and screenshots</div>
             <div><x-icon name="shield" size="18"/> Follow platform policies</div>
             <div><x-icon name="clipboard-check" size="18"/> Administrator review</div>
           </div>
@@ -699,6 +704,10 @@
         @endunless
       </div>
     </dialog>
+    @if($canEdit)
+      <link rel="stylesheet" href="{{ asset('css/builder-featured-upload.css') }}?v=1">
+      <script defer src="{{ asset('js/builder-featured-upload.js') }}?v=1"></script>
+    @endif
     @if($canEdit && !$managed)
       @include('builder.ai-draft-dialog')
       <script defer src="{{ asset('js/ai-draft-studio.js') }}?v=2"></script>
@@ -712,25 +721,11 @@
         <div class="studio-field">
           <label for="studio-upload-file">Image, screenshots, animation or video</label>
           <input id="studio-upload-file" name="image" type="file" data-builder-upload-files accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
-          <small class="hint">You can select multiple files when JavaScript is available; each is reviewed individually and stored in your Media Library.</small>
+          <small class="hint">You can select multiple files when JavaScript is available; each is stored in your Media Library.</small>
         </div>
         <div class="studio-field">
           <label for="studio-upload-alt">Description</label>
           <input id="studio-upload-alt" name="alt_text" type="text" minlength="4" maxlength="180" required>
-        </div>
-        <div class="studio-form-grid">
-          <div class="studio-field">
-            <label for="studio-upload-rights">Basis of rights</label>
-            <select id="studio-upload-rights" name="rights_basis"><option value="owned">I own this media</option><option value="licensed">I have a license</option></select>
-          </div>
-          <div class="studio-field">
-            <label for="studio-upload-holder">Rights holder</label>
-            <input id="studio-upload-holder" name="rights_holder" minlength="2" maxlength="180" required>
-          </div>
-        </div>
-        <div class="studio-field">
-          <label for="studio-upload-note">Rights evidence or permission details</label>
-          <textarea id="studio-upload-note" name="rights_note" rows="3" maxlength="3000"></textarea>
         </div>
         <p class="hint" role="status" data-builder-upload-status aria-live="polite"></p>
         <div class="studio-submit-actions"><button class="studio-tool-action" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit"><x-icon name="upload" size="16"/> Upload privately</button></div>
