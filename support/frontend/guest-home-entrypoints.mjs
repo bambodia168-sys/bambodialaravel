@@ -18,7 +18,7 @@ export function pruneGuestHomeSource(source, sections) {
         if (start < 0 || end <= start ||
             output.indexOf(section.start, start + section.start.length) !== -1 ||
             output.indexOf(section.end, end + section.end.length) !== -1 ||
-            digest(output.slice(start, end)) !== section.sha256) {
+            ![section.sha256, ...(section.reviewedAlternateSha256 ?? [])].includes(digest(output.slice(start, end)))) {
             retained.push(section.name);
             continue;
         }
