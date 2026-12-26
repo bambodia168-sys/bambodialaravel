@@ -3,16 +3,14 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  @include('layouts.partials.site-brand-head')
-  @include('layouts.partials.site-seo-head')
   <script>document.documentElement.dataset.theme = localStorage.getItem('bambodia-theme') || @json(\App\Models\SiteSetting::setting('site.default_theme'));</script>
   @vite(['resources/css/app.css','resources/js/app.js'])
+  @include('layouts.partials.site-brand-head')
+  @include('layouts.partials.site-seo-head')
   @include('layouts.partials.site-typography')
   <link rel="stylesheet" href="{{ asset('css/page-backgrounds.css') }}?v=1">
   @stack('page-styles')
-  <link rel="stylesheet" href="{{ asset('css/marketplace-pricing.css') }}?v=1">
-  <link rel="stylesheet" href="{{ asset('css/save-star.css') }}?v=2">
-  <link rel="stylesheet" href="{{ asset('css/featured-media-labels.css') }}?v=3">
+  @vite('resources/css/public-marketplace-overrides.css')
   @if(config('commerce.enabled'))
     <link rel="stylesheet" href="{{ asset('css/commerce-storefront.css') }}?v=1">
     <script defer src="{{ asset('js/commerce-storefront.js') }}?v=1"></script>
@@ -25,7 +23,7 @@
   @endif
   {{-- Badge tips are portalled to a viewport-safe layer without changing their artwork or layout. --}}
   <link rel="stylesheet" href="{{ asset('css/creator-badge-tooltip-viewport.css') }}?v=1">
-  <script defer src="{{ asset('js/creator-badge-tooltip-viewport.js') }}?v=1"></script>
+  <script defer fetchpriority="low" src="{{ asset('js/creator-badge-tooltip-viewport.js') }}?v=1"></script>
   @if(request()->routeIs('creators.show','account.profile.edit','studio.profile.edit','dashboard.users.profile.edit','localized.*.creators.show','localized.*.account.profile.edit','localized.*.studio.profile.edit','localized.*.dashboard.users.profile.edit'))
     <link rel="stylesheet" href="{{ asset('css/creator-profile-v3.css') }}?v=2">
     <script defer src="{{ asset('js/creator-profile-v3.js') }}?v=3"></script>
@@ -40,7 +38,8 @@
 @php
   // Read each navigation-only feature state once per render. Actual controller
   // access checks continue to consult the live backend flag independently.
-  $marketplaceSearchEnabled=\App\Models\FeatureFlag::isEnabled('marketplace_search');
+  $marketplaceSearchEnabled=request()->routeIs('home','localized.*.home') && isset($searchEnabled)
+    ? $searchEnabled : \App\Models\FeatureFlag::isEnabled('marketplace_search');
   $registrationEnabled=\App\Models\FeatureFlag::isEnabled('registration');
 @endphp
 <body class="site-body" @if($contentControls) data-public-content-controls="{{ implode(' ', $contentControls) }}" @endif>
@@ -50,8 +49,8 @@
   <div class="site-nav container">
     <a class="brand" href="{{ route('home') }}" aria-label="Bambodia home">
       <span class="brand-logo-pair">
-        <img class="brand-logo-light" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_light') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" decoding="async">
-        <img class="brand-logo-dark" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" decoding="async">
+        <img class="brand-logo-light" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_light') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" loading="lazy" decoding="async">
+        <img class="brand-logo-dark" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" loading="lazy" decoding="async">
       </span>
     </a>
     @if($marketplaceSearchEnabled)
@@ -186,16 +185,16 @@
 @php
   $footerPolicies = \App\Models\Policy::query()->where('status', 'published')
       ->whereIn('category', ['cookies', 'gdpr', 'privacy'])
-      ->orderByDesc('updated_at')->get()->unique('category')->keyBy('category');
+      ->orderByDesc('updated_at')->get(['category', 'public_code', 'slug'])->unique('category')->keyBy('category');
   // Several published documents share the "terms" category. Select the actual
   // Terms of Service by canonical slug, not an unrelated recently edited policy.
   $footerTermsOfService = \App\Models\Policy::query()
       ->where('status', 'published')
       ->where('category', 'terms')
       ->where('slug', 'terms-of-service')
-      ->orderByDesc('published_at')->orderByDesc('id')->first();
+      ->orderByDesc('published_at')->orderByDesc('id')->first(['public_code', 'slug']);
   $aboutPage = \App\Models\ContentEntry::query()->where('status', 'published')
-      ->where('type', 'page')->where('slug', 'about')->latest()->first();
+      ->where('type', 'page')->where('slug', 'about')->latest()->first(['public_id', 'slug']);
 @endphp
 <footer class="site-footer">
   <div class="container footer-columns">
@@ -212,7 +211,7 @@
       <a href="{{ route('creators.index') }}">Browse Creators</a>
       @if(Route::has('contact'))<a href="{{ route('contact') }}">Contact</a>@endif
     </div>
-    <div><h3>{{ __('ui.marketplace') }}</h3>@if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
+    <div><h3>{{ __('ui.marketplace') }}</h3>@if($marketplaceSearchEnabled)<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
     <div><h3>{{ __('ui.for_users') }}</h3>@auth<a href="{{ url('/account?='.auth()->user()->public_id) }}">Client Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Client Account</a>@endif @endauth
       @if(auth()->check() && auth()->user()->isCreator())<a href="{{ url('/studio?='.auth()->user()->public_id) }}">Creator Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Creator Account</a>@endif @endif
       @if(Route::has('support'))<a href="{{ route('support') }}">Support Center</a>@endif

@@ -21,6 +21,7 @@ final class AutomationRunMonitor
         'email-delivery'=>['label'=>'Platform email delivery','cadence'=>'Every minute','stale_minutes'=>20,'group'=>'communications'],
         'email-reminders'=>['label'=>'Reminder evaluation','cadence'=>'Daily','stale_minutes'=>1800,'group'=>'communications'],
         'support-credentials'=>['label'=>'Expired support credential cleanup','cadence'=>'Hourly','stale_minutes'=>180,'group'=>'security'],
+        'avatar-thumbnails'=>['label'=>'Public avatar thumbnails','cadence'=>'Every 10 minutes','stale_minutes'=>35,'group'=>'performance'],
         'previews'=>['label'=>'Media preview preparation','cadence'=>'Every 10 minutes','stale_minutes'=>35,'group'=>'performance'],
         'performance-sample'=>['label'=>'Performance sampling','cadence'=>'Every 15 minutes','stale_minutes'=>45,'group'=>'performance'],
     ];

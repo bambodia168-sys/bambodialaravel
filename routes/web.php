@@ -140,6 +140,8 @@ Route::get('/jobs/{job}', [JobBoardController::class, 'show'])->name('jobs.show'
 Route::get('/licenses', [LicenseController::class, 'show'])->name('license.show');
 Route::get('/media/{publicId}/preview', [MediaLibraryController::class, 'preview'])
     ->where('publicId', '[0-9]{9}')->name('media.preview');
+Route::get('/media/avatars/{publicId}/thumbnail', \App\Http\Controllers\PublicAvatarThumbnailController::class)
+    ->where('publicId', '[0-9]{8}')->name('media.avatar-thumbnail');
 Route::get('/support-center', [KnowledgeBaseController::class, 'index'])->name('support');
 Route::get('/support-center/articles/{reference}-{slug}', [KnowledgeBaseController::class, 'show'])
     ->where(['reference'=>'[0-9]{8}','slug'=>'[a-z0-9-]+'])->name('support.article.show');

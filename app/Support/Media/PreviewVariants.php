@@ -3,6 +3,7 @@
 namespace App\Support\Media;
 
 use App\Models\MediaAsset;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\AcceptHeader;
@@ -18,6 +19,40 @@ final class PreviewVariants
     private const MAX_BYTES = 8 * 1024 * 1024;
     private const MAX_PIXELS = 12000000;
     private const VERSION = 'v1';
+
+    /**
+     * Approved assets retain their existing eligibility. Pending assets are
+     * eligible only when a published marketplace listing already exposes the
+     * featured image (or a published product exposes its cover). These are a
+     * subset of the existing preview controller's public-access conditions.
+     * This is derivative eligibility, never authorization or media approval.
+     */
+    public static function eligibleAssets(Builder $query): Builder
+    {
+        return $query->where(function (Builder $eligible): void {
+            $eligible->where('review_status', 'approved')
+                ->orWhere(function (Builder $pending): void {
+                    $pending->where('review_status', 'pending')
+                        ->where(function (Builder $published): void {
+                            $published->whereHas('featuredListings', fn (Builder $listing) =>
+                                $listing->where('status', 'published'))
+                                ->orWhereHas('coverListings', fn (Builder $listing) =>
+                                    $listing->where('status', 'published')->where('type', 'product'));
+                        });
+                });
+        });
+    }
+
+    private static function eligible(MediaAsset $asset): bool
+    {
+        // Recheck current linkage for pending assets even if a derivative
+        // exists from an earlier publication. Unlinked, draft and rejected
+        // assets must not become eligible just because a file exists.
+        return $asset->isApproved() || (
+            $asset->review_status === 'pending' && $asset->exists
+            && self::eligibleAssets(MediaAsset::query())->whereKey($asset->getKey())->exists()
+        );
+    }
 
     private static function directory(MediaAsset $asset): ?string
     {
@@ -61,7 +96,12 @@ final class PreviewVariants
     public static function srcset(MediaAsset $asset, bool $detail=false): ?string
     {
         $data=self::manifest($asset);
-        if (!$data || ($asset->getAttribute('review_status')!==null && !$asset->isApproved())) return null;
+        // The existing route still authorizes every candidate and checks the
+        // full, current asset. Partially eager-loaded card assets may omit
+        // review_status; a manifest is not an authorization credential.
+        $status=$asset->getAttribute('review_status');
+        if (!$data || ($status!==null && !in_array($status,['approved','pending'],true))) return null;
+        if ($status==='pending' && !self::eligible($asset)) return null;
         $candidates=[];
         foreach (self::WIDTHS as $width) {
             if (!empty($data['variants'][$width])) {
@@ -82,11 +122,11 @@ final class PreviewVariants
      */
     public static function responseFile(Request $request, MediaAsset $asset): ?array
     {
-        if (!$asset->isApproved() || !in_array($asset->mime_type,self::MIME,true)) return null;
+        if (!in_array($asset->mime_type,self::MIME,true)) return null;
         $width=$request->query()['width'] ?? null;
         if (!is_string($width) || !ctype_digit($width) || !in_array((int)$width,self::WIDTHS,true)) return null;
         $data=self::manifest($asset);
-        if (!$data || !hash_equals(self::fingerprint($asset),$data['fingerprint'])) return null;
+        if (!$data || !hash_equals(self::fingerprint($asset),$data['fingerprint']) || !self::eligible($asset)) return null;
         $dir=self::directory($asset);
         $accept=AcceptHeader::fromString((string)$request->headers->get('Accept',''));
         $ranked=[];
@@ -134,7 +174,7 @@ final class PreviewVariants
      */
     public static function prepare(MediaAsset $asset): string
     {
-        if (!$asset->isApproved() || !in_array($asset->mime_type,self::MIME,true)) return 'skipped';
+        if (!in_array($asset->mime_type,self::MIME,true) || !self::eligible($asset)) return 'skipped';
         $dir=self::directory($asset);
         if (!$dir || (int)$asset->bytes<1 || (int)$asset->bytes>self::MAX_BYTES) return 'skipped';
         $formats=self::formats();
