@@ -1,8 +1,7 @@
 @extends('layouts.main')
 @section('title','Home')
 @push('page-styles')
-  <link rel="stylesheet" href="{{ asset('css/home-type-directory.css') }}?v=2">
-  <link rel="stylesheet" href="{{ asset('css/public-creator-cards.css') }}?v=5">
+  @vite('resources/css/home-card-overrides.css')
   <script defer src="{{ asset('js/public-creator-cards.js') }}?v=2"></script>
 @endpush
 @section('content')

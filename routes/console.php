@@ -279,6 +279,8 @@ AutomationRunMonitor::watch('support-credentials', Schedule::command('support:pu
 // Bounded, private performance work; never cache authenticated HTML or media.
 AutomationRunMonitor::watch('previews', Schedule::command('performance:prepare-previews --limit=12 --seconds=45')
     ->everyTenMinutes()->withoutOverlapping(20)->runInBackground());
+AutomationRunMonitor::watch('avatar-thumbnails', Schedule::command('performance:prepare-avatars --limit=12 --seconds=30')
+    ->everyTenMinutes()->withoutOverlapping(10)->runInBackground());
 
 Artisan::command('performance:sample', function (): int {
     $results=\App\Support\Performance\PublicTiming::sample();

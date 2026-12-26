@@ -1,0 +1,4 @@
+/* Preserve the order of the previously separate public marketplace styles. */
+@import "../../public/css/marketplace-pricing.css";
+@import "../../public/css/save-star.css";
+@import "../../public/css/featured-media-labels.css";
