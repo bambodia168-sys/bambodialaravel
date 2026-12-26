@@ -275,7 +275,7 @@ jobs:
       - name: Compile production frontend
         run: npm run build
       - name: Test deferred player and creator badge initialization
-        run: node --test tests/Unit/deferred-player.test.mjs tests/Unit/public-creator-cards.test.mjs
+        run: node --test tests/Unit/deferred-player.test.mjs tests/Unit/public-creator-cards.test.mjs tests/Unit/guest-home-entrypoints.test.mjs tests/Unit/guest-home-build.test.mjs
       - name: Retain isolated homepage Vite build for guarded aaPanel acceptance
         if: github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/home-discovery-responsive-grids-20261112' || github.event.pull_request.head.ref == 'fix/home-freelancer-avatar-link-20261112' || github.event.pull_request.head.ref == 'fix/blog-video-youtube-featured-20261113' || github.event.pull_request.head.ref == 'feat/blog-premium-native-video-player-20261113' || github.event.pull_request.head.ref == 'feat/premium-player-fullscreen-controls-20261113' || github.event.pull_request.head.ref == 'feat/blog-player-ghost-controls-vertical-volume-20261113')
         uses: actions/upload-artifact@v4
@@ -289,6 +289,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bambodia-Advanced-Performance-Vite
+          path: public/build/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain Phase 7 guest-home build for guarded deployment
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'perf/phase7-guest-home-assets-20261226'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bambodia-Phase7-Guest-Home-Vite
           path: public/build/
           if-no-files-found: error
           retention-days: 7
