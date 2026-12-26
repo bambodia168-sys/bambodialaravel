@@ -16,9 +16,19 @@ class JobCategoryPerformanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?User $categoryOwner = null;
+
     private function category(string $name, bool $active = true, ?int $parent = null, string $type = 'job'): MarketplaceCategory
     {
+        $this->categoryOwner ??= User::query()->create([
+            'name' => 'Phase Six Taxonomy Administrator',
+            'email' => 'phase6-taxonomy-admin@example.test',
+            'password' => 'IsolatedTaxonomyTestPassword123!',
+            'role' => 'super_admin',
+        ]);
+
         return MarketplaceCategory::query()->create([
+            'created_by' => $this->categoryOwner->id,
             'type' => $type,
             'name' => $name,
             'is_active' => $active,
