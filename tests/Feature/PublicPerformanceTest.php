@@ -6,6 +6,7 @@ use App\Models\ContractMilestone;
 use App\Models\CreatorBadge;
 use App\Models\CreatorBadgeGrant;
 use App\Models\FreelanceContract;
+use App\Models\FeatureFlag;
 use App\Models\JobProposal;
 use App\Models\MarketplaceJob;
 use App\Models\SiteBrandAsset;
@@ -63,6 +64,24 @@ final class PublicPerformanceTest extends TestCase
             $response->assertSee('Bambodia');
             if ($route==='/login') $response->assertSee('noindex,nofollow');
             else $response->assertSee('index,follow');
+        }
+    }
+
+    public function test_footer_and_navigation_reflect_current_discovery_flag_on_each_request(): void
+    {
+        $flag = FeatureFlag::query()->updateOrCreate(['key'=>'marketplace_search'], ['enabled'=>true]);
+        foreach ([true, false, true] as $enabled) {
+            $flag->update(['enabled'=>$enabled]);
+            $response = $this->get('/')->assertOk();
+            $html = $response->getContent();
+            $this->assertSame(1, preg_match('/<footer class="site-footer">(.*?)<\/footer>/s', $html, $matches));
+            foreach (['product','project','freelance','service'] as $type) {
+                if ($enabled) $this->assertStringContainsString('/search?type='.$type, $matches[1]);
+                else $this->assertStringNotContainsString('/search?type='.$type, $matches[1]);
+            }
+            $this->assertStringContainsString('/jobs', $matches[1]);
+            if ($enabled) $response->assertSee('data-public-category-menu',false);
+            else $response->assertDontSee('data-public-category-menu',false);
         }
     }
 
