@@ -105,13 +105,34 @@ class SiteSetting extends Model
             throw new \InvalidArgumentException('Unknown site setting.');
         }
 
-        $values = RequestReadMemo::remember(
-            self::class,
-            fn () => self::query()->whereIn('key', array_keys(self::DEFINITIONS))->pluck('value','key'),
-            fn () => self::query()->whereKey($key)->pluck('value','key'),
-        );
+        $values = self::publicReadValues([$key]);
 
         return (string)($values->get($key) ?? $default ?? self::DEFINITIONS[$key]['default']);
+    }
+
+    /** The fixed presentation keys share one read-only request snapshot.
+     * Security and other mutable operational decisions continue their own reads.
+     */
+    public static function publicReadValues(array $keys): \Illuminate\Support\Collection
+    {
+        // Only the immutable catalog of keys is static, never their values.
+        static $known;
+        if ($known === null) {
+            $known = array_keys(self::DEFINITIONS);
+            foreach (array_keys(SiteLanguage::CATALOG) as $locale) {
+                foreach (array_keys(\App\Support\SiteIdentity::FIELDS) as $field) {
+                    $known[] = \App\Support\SiteIdentity::settingKey($locale, $field);
+                }
+            }
+        }
+        $load = fn () => self::query()->whereIn('key', $keys)->pluck('value','key');
+        if (array_diff($keys, $known)) return $load();
+
+        return RequestReadMemo::remember(
+            self::class,
+            fn () => self::query()->whereIn('key', $known)->pluck('value','key'),
+            $load,
+        )->only($keys);
     }
 
     public static function enabled(string $key): bool { return self::setting($key)==='1'; }
