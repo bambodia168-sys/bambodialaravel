@@ -34,6 +34,14 @@ class HomeController extends Controller
             $latestByType=[];
             foreach (MarketplaceListing::TYPES as $type) {
                 $latestByType[$type]=MarketplaceListing::query()->publiclyAvailable()
+                    // Only fields used by the card; don't hydrate rich descriptions,
+                    // gallery arrays or license text for up to 48 candidates.
+                    ->select([
+                        'id', 'public_id', 'slug', 'user_id', 'category_id', 'type',
+                        'title', 'featured_kind', 'featured_media_id', 'featured_color',
+                        'is_featured', 'preview_url', 'price', 'regular_price',
+                        'currency', 'cover_media_id', 'status',
+                    ])
                     ->withVerifiedPurchaseRatings()
                     ->where('type',$type)
                     ->latest('id')->limit($listingLimit)->get();
