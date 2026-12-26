@@ -65,3 +65,23 @@ same browser/throttling settings. Aim for LCP <= 2.5 s, TBT <= 200 ms,
 TTFB <= 800 ms, performance >= 90% and a materially smaller page payload
 while retaining zero unnecessary layout shifts. These are targets, not
 guaranteed performance scores. Keep Cloudflare bot protection enabled.
+
+
+## Follow-up: published listing previews still pending media review
+
+The post-deployment HARs identified 12 original 1920×1080 images already
+publicly accessible through published listing feature/product-cover links.
+The approved-only scheduler correctly skipped all of them. The follow-up
+makes the private derivative pipeline eligible for pending assets only while
+those existing publication links qualify. It retains both the controller's
+authorization and original-object existence check; no route access rules,
+review status, storage visibility or original objects change. Rejected,
+unlinked and draft-only pending assets remain ineligible. A pending derivative
+is revalidated on each responsive-width request, so removing a listing's
+published status cannot leave a derivative publicly available.
+
+The existing bounded command and private storage layout are reused; the
+cursor namespace is advanced so newly eligible assets are scanned immediately.
+Run the same bounded command as the application's service user, confirm
+the media status remains pending, and compare original vs selected responsive
+width transfers. Re-run the two external benchmarks after verification.
