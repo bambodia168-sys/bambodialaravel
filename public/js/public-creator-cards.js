@@ -1,7 +1,8 @@
-document.querySelectorAll('[data-creator-badges]').forEach((badges) => {
+function prepareCreatorBadges(badges) {
   const rail = badges.querySelector('.public-creator-badge-rail');
   const track = badges.querySelector('.public-creator-badge-track');
-  const row = track.firstElementChild;
+  const row = track?.firstElementChild;
+  if (!rail || !track || !row || badges.hasAttribute('data-ready')) return;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const copy = row.cloneNode(true);
 
@@ -29,7 +30,23 @@ document.querySelectorAll('[data-creator-badges]').forEach((badges) => {
   rail.addEventListener('focusout', (event) => {
     if (!rail.contains(event.relatedTarget)) rail.scrollLeft = 0;
   });
-});
+}
+
+// Avoid cloning badge DOM and measuring below-fold rails during critical
+// layout; visible and nearby cards still initialize before use.
+const badgeRails = document.querySelectorAll('[data-creator-badges]');
+if ('IntersectionObserver' in window) {
+  const badgeObserver = new IntersectionObserver((entries, observer) => {
+    entries.forEach(({ target, isIntersecting }) => {
+      if (!isIntersecting) return;
+      observer.unobserve(target);
+      prepareCreatorBadges(target);
+    });
+  }, { rootMargin: '300px 0px' });
+  badgeRails.forEach((badges) => badgeObserver.observe(badges));
+} else {
+  badgeRails.forEach(prepareCreatorBadges);
+}
 
 document.querySelectorAll('[data-creator-location]').forEach((location) => {
   const trigger = location.querySelector('button');
