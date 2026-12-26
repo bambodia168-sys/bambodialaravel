@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  @include('layouts.partials.site-brand-head')
-  @include('layouts.partials.site-seo-head')
   <script>document.documentElement.dataset.theme = localStorage.getItem('bambodia-theme') || @json(\App\Models\SiteSetting::setting('site.default_theme'));</script>
   @vite(['resources/css/app.css','resources/js/app.js'])
+  @include('layouts.partials.site-brand-head')
+  @include('layouts.partials.site-seo-head')
   @include('layouts.partials.site-typography')
   <link rel="stylesheet" href="{{ asset('css/page-backgrounds.css') }}?v=1">
   @stack('page-styles')
@@ -23,7 +23,7 @@
   @endif
   {{-- Badge tips are portalled to a viewport-safe layer without changing their artwork or layout. --}}
   <link rel="stylesheet" href="{{ asset('css/creator-badge-tooltip-viewport.css') }}?v=1">
-  <script defer src="{{ asset('js/creator-badge-tooltip-viewport.js') }}?v=1"></script>
+  <script defer fetchpriority="low" src="{{ asset('js/creator-badge-tooltip-viewport.js') }}?v=1"></script>
   @if(request()->routeIs('creators.show','account.profile.edit','studio.profile.edit','dashboard.users.profile.edit','localized.*.creators.show','localized.*.account.profile.edit','localized.*.studio.profile.edit','localized.*.dashboard.users.profile.edit'))
     <link rel="stylesheet" href="{{ asset('css/creator-profile-v3.css') }}?v=2">
     <script defer src="{{ asset('js/creator-profile-v3.js') }}?v=3"></script>
