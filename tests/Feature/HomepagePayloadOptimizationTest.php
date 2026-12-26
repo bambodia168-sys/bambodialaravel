@@ -83,7 +83,7 @@ final class HomepagePayloadOptimizationTest extends TestCase
         return MediaAsset::query()->create([
             'user_id'=>$owner->id, 'original_name'=>$name, 'storage_path'=>$path,
             'storage_disk'=>'local', 'mime_type'=>'image/png', 'bytes'=>strlen($bytes),
-            'width'=>800, 'height'=>600, 'rights_basis'=>'owned', 'rights_holder'=>'Test creator',
+            'width'=>800, 'height'=>600, 'alt_text'=>'Performance fixture', 'rights_basis'=>'owned', 'rights_holder'=>'Test creator',
             'review_status'=>'approved',
         ]);
     }
