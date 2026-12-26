@@ -185,16 +185,16 @@
 @php
   $footerPolicies = \App\Models\Policy::query()->where('status', 'published')
       ->whereIn('category', ['cookies', 'gdpr', 'privacy'])
-      ->orderByDesc('updated_at')->get()->unique('category')->keyBy('category');
+      ->orderByDesc('updated_at')->get(['category', 'public_code', 'slug'])->unique('category')->keyBy('category');
   // Several published documents share the "terms" category. Select the actual
   // Terms of Service by canonical slug, not an unrelated recently edited policy.
   $footerTermsOfService = \App\Models\Policy::query()
       ->where('status', 'published')
       ->where('category', 'terms')
       ->where('slug', 'terms-of-service')
-      ->orderByDesc('published_at')->orderByDesc('id')->first();
+      ->orderByDesc('published_at')->orderByDesc('id')->first(['public_code', 'slug']);
   $aboutPage = \App\Models\ContentEntry::query()->where('status', 'published')
-      ->where('type', 'page')->where('slug', 'about')->latest()->first();
+      ->where('type', 'page')->where('slug', 'about')->latest()->first(['public_id', 'slug']);
 @endphp
 <footer class="site-footer">
   <div class="container footer-columns">
