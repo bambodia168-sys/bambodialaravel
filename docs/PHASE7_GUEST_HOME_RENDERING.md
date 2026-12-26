@@ -51,3 +51,22 @@ search, login, cart and published content work, test both themes and
 responsive devices, and verify private/no-store responses remain unchanged.
 Run matched-location GTmetrix and SpeedVitals after deployment, preferably
 multiple samples to distinguish improvements from origin variability.
+
+
+## Production reconciliation (Phase 7 deployment gate)
+
+The live app.css contained three directory icon styling rules missing from the
+Phase 6 repository snapshot. These are backported byte-for-byte; the resulting
+source Git blob matches production (5a6547a907fdb46f7cb722293807c0294b617b77).
+
+The independently deployed app.js has Builder Studio terms and gallery changes
+only inside the reviewed builder-and-license-editor span. The complete span was
+reviewed, and pruning audited spans produces byte-identical guest JavaScript
+from both revisions. Its exact alternate SHA-256 is explicitly allowlisted; no
+unknown SHA is pruned. The previously deployed complete JS remains untouched,
+including private builder and workspace functionality. Video/player dependencies
+and package.json matched the original repository files byte-for-byte.
+
+Deployment installs the guest entries and their transitive hashed assets only;
+existing manifest entries, assets, footer customizations and Blade changes must
+remain intact. The only live layout edit is the guarded homepage @vite selection.
