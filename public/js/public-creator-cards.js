@@ -32,20 +32,19 @@ function prepareCreatorBadges(badges) {
   });
 }
 
-// Avoid cloning badge DOM and measuring below-fold rails during critical
-// layout; visible and nearby cards still initialize before use.
-const badgeRails = document.querySelectorAll('[data-creator-badges]');
-if ('IntersectionObserver' in window) {
-  const badgeObserver = new IntersectionObserver((entries, observer) => {
-    entries.forEach(({ target, isIntersecting }) => {
-      if (!isIntersecting) return;
-      observer.unobserve(target);
-      prepareCreatorBadges(target);
-    });
-  }, { rootMargin: '300px 0px' });
-  badgeRails.forEach((badges) => badgeObserver.observe(badges));
+// Keep all badge carousels ready shortly after the initial paint. A bounded
+// timer also covers background documents where animation frames are paused.
+let badgesPrepared = false;
+const prepareAllBadges = () => {
+  if (badgesPrepared) return;
+  badgesPrepared = true;
+  document.querySelectorAll('[data-creator-badges]').forEach(prepareCreatorBadges);
+};
+if (typeof window.requestAnimationFrame === 'function') {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(prepareAllBadges));
+  window.setTimeout(prepareAllBadges, 250);
 } else {
-  badgeRails.forEach(prepareCreatorBadges);
+  prepareAllBadges();
 }
 
 document.querySelectorAll('[data-creator-location]').forEach((location) => {
