@@ -53,6 +53,13 @@ final class PublicPerformanceTest extends TestCase
             $this->assertLessThanOrEqual(2,$this->queryCount($queries,'site_brand_assets'),$route.' branding queries');
             $this->assertLessThanOrEqual(1,$this->queryCount($queries,'site_languages'),$route.' language queries');
             $this->assertLessThanOrEqual(1,$this->queryCount($queries,'site_seo_pages'),$route.' page SEO queries');
+            if ($route==='/') {
+                $this->assertLessThanOrEqual(2,$this->queryCount($queries,'site_settings'));
+                $this->assertLessThanOrEqual(1,$this->queryCount($queries,'site_brand_assets'));
+                $this->assertLessThanOrEqual(2,$this->queryCount($queries,'feature_flags'));
+                $response->assertSee('class="brand-logo-light"',false);
+                $response->assertSee('loading="lazy" decoding="async"',false);
+            }
             $response->assertSee('Bambodia');
             if ($route==='/login') $response->assertSee('noindex,nofollow');
             else $response->assertSee('index,follow');
