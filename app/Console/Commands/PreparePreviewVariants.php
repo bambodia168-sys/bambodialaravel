@@ -20,11 +20,11 @@ final class PreparePreviewVariants extends Command
         $counts=['generated'=>0,'current'=>0,'skipped'=>0,'failed'=>0];
         // Advance across failed/skipped assets instead of repeatedly spending the
         // entire budget on the same earliest records. Revisit them next cycle.
-        $key='performance:preview-variant-cursor:v2';
+        $key='performance:preview-variant-cursor:v3';
         $cursor=max(0,(int)Cache::get($key,0));
         $processed=$scanned=0;
         $exhausted=true;
-        foreach (MediaAsset::query()->where('review_status','approved')
+        foreach (PreviewVariants::eligibleAssets(MediaAsset::query())
             ->whereIn('mime_type',['image/jpeg','image/png','image/webp'])
             ->whereBetween('bytes',[1,8*1024*1024])->where('id','>',$cursor)->orderBy('id')->lazyById(100) as $asset) {
             if ($processed>=$limit || $scanned>=500 || microtime(true)-$start>=$seconds) {
