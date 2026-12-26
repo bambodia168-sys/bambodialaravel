@@ -2,7 +2,7 @@
 @section('title','Home')
 @push('page-styles')
   @vite('resources/css/home-card-overrides.css')
-  <script defer src="{{ asset('js/public-creator-cards.js') }}?v=2"></script>
+  <script defer fetchpriority="low" src="{{ asset('js/public-creator-cards.js') }}?v=3"></script>
 @endpush
 @section('content')
 <div class="marketplace-hero-scene">
