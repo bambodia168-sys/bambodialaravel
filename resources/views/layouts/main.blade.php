@@ -38,7 +38,8 @@
 @php
   // Read each navigation-only feature state once per render. Actual controller
   // access checks continue to consult the live backend flag independently.
-  $marketplaceSearchEnabled=\App\Models\FeatureFlag::isEnabled('marketplace_search');
+  $marketplaceSearchEnabled=request()->routeIs('home','localized.*.home') && isset($searchEnabled)
+    ? $searchEnabled : \App\Models\FeatureFlag::isEnabled('marketplace_search');
   $registrationEnabled=\App\Models\FeatureFlag::isEnabled('registration');
 @endphp
 <body class="site-body" @if($contentControls) data-public-content-controls="{{ implode(' ', $contentControls) }}" @endif>
@@ -48,8 +49,8 @@
   <div class="site-nav container">
     <a class="brand" href="{{ route('home') }}" aria-label="Bambodia home">
       <span class="brand-logo-pair">
-        <img class="brand-logo-light" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_light') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" decoding="async">
-        <img class="brand-logo-dark" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" decoding="async">
+        <img class="brand-logo-light" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_light') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" loading="lazy" decoding="async">
+        <img class="brand-logo-dark" src="{{ \App\Models\SiteBrandAsset::urlFor('logo_dark') }}" alt="{{ \App\Models\SiteSetting::setting('identity.name') }}" width="550" height="144" loading="lazy" decoding="async">
       </span>
     </a>
     @if($marketplaceSearchEnabled)
@@ -210,7 +211,7 @@
       <a href="{{ route('creators.index') }}">Browse Creators</a>
       @if(Route::has('contact'))<a href="{{ route('contact') }}">Contact</a>@endif
     </div>
-    <div><h3>{{ __('ui.marketplace') }}</h3>@if(\App\Models\FeatureFlag::isEnabled('marketplace_search'))<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
+    <div><h3>{{ __('ui.marketplace') }}</h3>@if($marketplaceSearchEnabled)<a href="{{ url('/search?type=project') }}">{{ __('ui.footer_marketplace_projects') }}</a><a href="{{ url('/search?type=product') }}">{{ __('ui.footer_marketplace_products') }}</a><a href="{{ url('/search?type=freelance') }}">{{ __('ui.footer_marketplace_freelance') }}</a><a href="{{ url('/search?type=service') }}">{{ __('ui.footer_marketplace_services') }}</a>@endif @if(Route::has('jobs'))<a href="{{ route('jobs') }}">{{ __('ui.footer_marketplace_jobs') }}</a>@endif</div>
     <div><h3>{{ __('ui.for_users') }}</h3>@auth<a href="{{ url('/account?='.auth()->user()->public_id) }}">Client Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Client Account</a>@endif @endauth
       @if(auth()->check() && auth()->user()->isCreator())<a href="{{ url('/studio?='.auth()->user()->public_id) }}">Creator Account</a>@else @if($registrationEnabled)<a href="{{ route('register') }}">Creator Account</a>@endif @endif
       @if(Route::has('support'))<a href="{{ route('support') }}">Support Center</a>@endif
