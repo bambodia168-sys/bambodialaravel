@@ -85,3 +85,7 @@ cursor namespace is advanced so newly eligible assets are scanned immediately.
 Run the same bounded command as the application's service user, confirm
 the media status remains pending, and compare original vs selected responsive
 width transfers. Re-run the two external benchmarks after verification.
+
+## Phase 3 — origin reads and initial render
+
+The December 26 mobile SpeedVitals run transferred 418.5 KiB but still reported 1.5 s TTFB and 3.4 s text LCP. Cloudflare reported 19 ms edge / 1481 ms origin; the main stylesheet finished at about 3.17 s. The next pass shares only fixed presentation/SEO settings and branding reads within the existing GET/HEAD request memo, does not persist results, and reuses the controller's homepage search flag for navigation. Homepage card candidates select only card fields instead of large descriptions and galleries. Hidden header logos use native lazy loading, and below-fold badge animation setup waits until cards approach the viewport. Security, HTML caching, sessions, publication checks, review status and private media serving stay unchanged. Compare matched mobile runs and origin timings after deployment; geographic network latency and Cloudflare security overhead remain outside these changes.
