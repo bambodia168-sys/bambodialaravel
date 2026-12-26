@@ -61,7 +61,8 @@ export const guestHomeSections = {
             "name": "builder-and-license-editor",
             "start": "/* Builder Studio: rich editing, secure featured-media selection and URL sharing. */",
             "end": "/* Policy Center: accessible toolbar, secure server-sanitized editor and notices. */",
-            "sha256": "eeec885c127b74f94edb0d81623582eef5756f2e2e75a6628e50d7dcd034a2cf"
+            "sha256": "eeec885c127b74f94edb0d81623582eef5756f2e2e75a6628e50d7dcd034a2cf",
+            "reviewedAlternateSha256": ["8cf2ee212cd5346ebd10c2bb111d0a3f1989cd3c7eea99f038fd4b1ea0318234"]
         },
         {
             "name": "post-media-editor",
