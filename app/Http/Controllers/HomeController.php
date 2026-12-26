@@ -99,11 +99,17 @@ class HomeController extends Controller
         $recentPosts=ContentEntry::query()
             ->where('type','post')->where('status','published')
             ->whereNotNull('published_at')->where('published_at','<=',now())
-            ->with(['featuredMedia:id,public_id,mime_type,alt_text', 'author:id,name'])
+            // A card needs its excerpt and featured media, not the rich article body.
+            ->select(['id', 'public_id', 'slug', 'title', 'excerpt', 'category',
+                'published_at', 'featured_media_id', 'featured_type', 'featured_url', 'featured_color'])
+            ->with('featuredMedia:id,public_id,mime_type,alt_text')
             ->latest('published_at')->orderByDesc('id')
             ->limit(10)->get();
 
         $recentJobs=MarketplaceJob::query()->where('status','published')
+            // Keep the listing and save action identifiers; omit long descriptions and galleries.
+            ->select(['id', 'public_id', 'slug', 'client_id', 'title', 'status',
+                'is_featured', 'category', 'budget', 'currency', 'created_at'])
             ->latest('id')->limit(5)->with('client:id,name,public_id', 'client.creatorProfile:user_id,is_public', 'client.userProfile:user_id,avatar_path')->get();
         $savedJobIds=$request->user()
             ? SavedJob::query()->where('user_id',$request->user()->id)
