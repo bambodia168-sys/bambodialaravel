@@ -31,7 +31,9 @@ final class FooterMarketplaceShortLabelsTest extends TestCase
             self::assertStringContainsString($expected, $footer);
         }
 
-        self::assertStringContainsString("FeatureFlag::isEnabled('marketplace_search')", $footer);
+        // The layout now reads the navigation state once, not at every link.
+        self::assertStringContainsString('@if($marketplaceSearchEnabled)', $footer);
+        self::assertStringContainsString("FeatureFlag::isEnabled('marketplace_search')", $layout);
         self::assertStringContainsString("Route::has('jobs')", $footer);
         self::assertStringNotContainsString("__('ui.find_projects')", $footer);
         self::assertStringNotContainsString("__('ui.find_products')", $footer);
