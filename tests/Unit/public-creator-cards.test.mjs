@@ -5,11 +5,10 @@ import vm from 'node:vm';
 
 const script = readFileSync(new URL('../../public/js/public-creator-cards.js', import.meta.url), 'utf8');
 
-function fixture(hasObserver) {
+function fixture(hasAnimationFrame) {
     let initialized = 0;
-    let callback;
-    let observed;
-    let unobserved;
+    let fallback;
+    const frames = [];
     const attributes = new Set();
     const row = { cloneNode: () => ({ setAttribute() {}, querySelectorAll: () => [] }) };
     const rail = { addEventListener() {} };
@@ -19,43 +18,44 @@ function fixture(hasObserver) {
         hasAttribute: name => attributes.has(name),
         setAttribute: name => attributes.add(name),
     };
-    const intersection = class {
-        constructor(fn, options) { callback = fn; assert.equal(options.rootMargin, '300px 0px'); }
-        observe(target) { observed = target; }
-        unobserve(target) { unobserved = target; }
-    };
     const context = {
         document: { querySelectorAll: selector => selector === '[data-creator-badges]' ? [badges] : [] },
         window: {
             matchMedia: () => ({ addEventListener() {} }),
-            ...(hasObserver ? { IntersectionObserver: intersection } : {}),
+            setTimeout(fn, delay) { fallback = fn; assert.equal(delay, 250); },
+            ...(hasAnimationFrame ? { requestAnimationFrame: fn => frames.push(fn) } : {}),
         },
-        IntersectionObserver: hasObserver ? intersection : undefined,
         ResizeObserver: class { observe() {} },
     };
     vm.runInNewContext(script, context);
     return {
-        badges, attributes, initialized: () => initialized,
-        observed: () => observed, unobserved: () => unobserved,
-        enter: (isIntersecting) => callback([{ target: badges, isIntersecting }], { unobserve: target => { unobserved = target; } }),
+        attributes, initialized: () => initialized,
+        frame: () => frames.shift()?.(), fallback: () => fallback?.(),
     };
 }
 
-test('below-fold badges stay static until close to viewport; initialize only once', () => {
+test('prepare all badge carousels after the initial frame, once', () => {
     const f = fixture(true);
-    assert.equal(f.observed(), f.badges);
     assert.equal(f.initialized(), 0);
-    f.enter(false);
+    f.frame();
     assert.equal(f.initialized(), 0);
-    f.enter(true);
-    assert.equal(f.unobserved(), f.badges);
+    f.frame();
     assert.equal(f.initialized(), 1);
     assert.ok(f.attributes.has('data-ready'));
-    f.enter(true);
+    f.fallback();
     assert.equal(f.initialized(), 1);
 });
 
-test('browsers without intersection observer initialize normally', () => {
+test('bounded fallback initializes badges even if frames are paused', () => {
+    const f = fixture(true);
+    f.fallback();
+    assert.equal(f.initialized(), 1);
+    f.frame();
+    f.frame();
+    assert.equal(f.initialized(), 1);
+});
+
+test('browsers without animation frames initialize normally', () => {
     const f = fixture(false);
     assert.equal(f.initialized(), 1);
     assert.ok(f.attributes.has('data-ready'));
