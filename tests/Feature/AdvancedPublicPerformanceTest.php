@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ContentEntry;
+use App\Models\MarketplaceJob;
 use App\Models\MarketplaceListing;
+use App\Support\CheckoutCart;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Support\Media\PreviewVariants;
@@ -165,6 +168,81 @@ final class AdvancedPublicPerformanceTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('css/home-hero-aurora.css',false);
         $this->get('/search?type=service')->assertOk()->assertDontSee('css/home-hero-aurora.css',false);
+    }
+
+    public function test_home_feed_reads_card_fields_without_unpublished_items_or_rich_bodies(): void
+    {
+        $creator = User::query()->create([
+            'name'=>'Feed fixture', 'email'=>'feed-fixture@example.test',
+            'password'=>'IsolatedFeedTestPassword123!', 'role'=>'freelancer',
+        ]);
+        $post = ContentEntry::query()->create([
+            'type'=>'post', 'status'=>'published', 'title'=>'Published home card',
+            'body'=>str_repeat('Unneeded full article body. ', 1000), 'excerpt'=>'A concise public excerpt',
+            'author_id'=>$creator->id, 'published_at'=>now()->subDay(),
+        ]);
+        $future = ContentEntry::query()->create([
+            'type'=>'post', 'status'=>'published', 'title'=>'Future home card',
+            'body'=>'Future body', 'author_id'=>$creator->id, 'published_at'=>now()->addDay(),
+        ]);
+        $draft = ContentEntry::query()->create([
+            'type'=>'post', 'status'=>'draft', 'title'=>'Draft home card',
+            'body'=>'Private body', 'author_id'=>$creator->id,
+        ]);
+        $job = MarketplaceJob::query()->create([
+            'client_id'=>$creator->id, 'title'=>'Published home job', 'description'=>'Unneeded job description',
+            'category'=>'design', 'status'=>'published', 'budget'=>'100.00', 'currency'=>'USD',
+        ]);
+        $hiddenJob = MarketplaceJob::query()->create([
+            'client_id'=>$creator->id, 'title'=>'Unpublished home job', 'description'=>'Private job description',
+            'category'=>'design', 'status'=>'draft', 'budget'=>'100.00', 'currency'=>'USD',
+        ]);
+        $response = $this->get('/')->assertOk()->assertSee('Published home card')
+            ->assertSee('A concise public excerpt')->assertSee('Published home job')
+            ->assertDontSee('Future home card')->assertDontSee('Draft home card')->assertDontSee('Unpublished home job');
+        $posts = $response->viewData('recentPosts');
+        $jobs = $response->viewData('recentJobs');
+        $this->assertNotNull($posts->find($post->id));
+        $this->assertArrayNotHasKey('body', $posts->find($post->id)->getAttributes());
+        $this->assertFalse($posts->find($post->id)->relationLoaded('author'));
+        $this->assertNull($posts->find($future->id));
+        $this->assertNull($posts->find($draft->id));
+        $this->assertNotNull($jobs->find($job->id));
+        $this->assertArrayNotHasKey('description', $jobs->find($job->id)->getAttributes());
+        $this->assertArrayNotHasKey('gallery_media_ids', $jobs->find($job->id)->getAttributes());
+        $this->assertNull($jobs->find($hiddenJob->id));
+        $this->assertSame($post->publicUrl(), $posts->find($post->id)->publicUrl());
+        $this->assertSame($job->publicUrl(), $jobs->find($job->id)->publicUrl());
+    }
+
+    public function test_only_a_fresh_guest_home_may_skip_initial_cart_refresh(): void
+    {
+        config(['commerce.enabled'=>true]);
+        $response = $this->get('/')->assertOk()->assertSee('data-cart-initial-empty', false)
+            ->assertSee('storefront-mini-cart.js?v=4', false);
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+
+        $this->get('/search?type=service')->assertOk()->assertDontSee('data-cart-initial-empty', false);
+        $this->withCookie(config('session.cookie'), 'existing-guest-session')
+            ->get('/')->assertOk()->assertDontSee('data-cart-initial-empty', false);
+    }
+
+    public function test_guest_cart_items_prevent_skipping_refresh_even_without_a_cookie(): void
+    {
+        config(['commerce.enabled'=>true]);
+        $this->withSession([CheckoutCart::SESSION=>[
+            '123456789'=>['tier'=>'standard', 'title'=>'Existing cart item'],
+        ]])->get('/')->assertOk()->assertDontSee('data-cart-initial-empty', false);
+    }
+
+    public function test_authenticated_home_always_refreshes_cart(): void
+    {
+        config(['commerce.enabled'=>true]);
+        $user = User::query()->create([
+            'name'=>'Cart fixture', 'email'=>'cart-refresh-fixture@example.test',
+            'password'=>'IsolatedCartTestPassword123!', 'role'=>'customer',
+        ]);
+        $this->actingAs($user)->get('/')->assertOk()->assertDontSee('data-cart-initial-empty', false);
     }
 
     public function test_monitor_retains_only_aggregate_fixed_route_metrics(): void
