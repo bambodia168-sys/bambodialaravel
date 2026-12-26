@@ -26,6 +26,17 @@ test('pruning keeps an entire changed, missing or ambiguous span, including shar
     }
 });
 
+test('only an explicitly reviewed alternate span fingerprint is also removable', () => {
+    const reviewed = '/* begin */\n.private { color: red; }\n';
+    const alternate = reviewed.replace('color: red', 'color: green');
+    const unexpected = alternate.replace('color: green', 'color: purple');
+    const span = { name: 'test', start: '/* begin */', end: '/* end */', sha256: hash(reviewed), reviewedAlternateSha256: [hash(alternate)] };
+    for (const source of [reviewed, alternate]) {
+        assert.equal(pruneGuestHomeSource(source + '/* end */', [span]).source, '/* end */');
+    }
+    assert.equal(pruneGuestHomeSource(unexpected + '/* end */', [span]).source, unexpected + '/* end */');
+});
+
 test('reviewed homepage sources deliver significant savings and preserve shared/public behavior', () => {
     for (const extension of ['css', 'js']) {
         const source = read('resources/' + extension + '/app.' + extension);
@@ -34,7 +45,7 @@ test('reviewed homepage sources deliver significant savings and preserve shared/
         assert.equal(result.omitted.length, guestHomeSections[extension].length);
         assert.ok(gzipSync(result.source).length < gzipSync(source).length * (extension === 'css' ? 0.9 : 0.6));
         if (extension === 'css') {
-            for (const marker of ['@import \'tailwindcss\'', '.site-header', '.marketplace-home-hero', '.creator-badge-row--badge', '.profile-dropdown']) {
+            for (const marker of ['@import \'tailwindcss\'', '.site-header', '.marketplace-home-hero', '.marketplace-directory-icon{display:grid', '.marketplace-directory-icon svg{width:19px;height:19px}', '.creator-badge-row--badge', '.profile-dropdown']) {
                 assert.ok(result.source.includes(marker), marker + ' must stay');
             }
             for (const marker of ['.workspace-shell{display:grid', '.badge-manager-catalog-grid{display:grid']) {
