@@ -602,7 +602,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'index'])->name('index');
             Route::get('/{reference}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'show'])
                 ->where('reference', OrderReference::ROUTE)->name('show');
-            Route::prefix('{reference}')->where(['reference'=>OrderReference::ROUTE])->middleware('throttle:20,1')->group(function (): void {
+            Route::prefix('{reference}')->where(['reference'=>OrderReference::ROUTE])->middleware('throttle:20,1,tracking-admin-write:')->group(function (): void {
                 Route::post('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'store'])->name('store');
                 Route::patch('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'update'])->name('update');
                 Route::delete('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'archive'])->name('archive');
@@ -613,7 +613,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/resources', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'storeResource'])->name('resources.store');
                 Route::patch('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'updateResource'])->whereNumber('resource')->name('resources.update');
                 Route::delete('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'destroyResource'])->whereNumber('resource')->name('resources.destroy');
-                Route::post('/notifications', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'notify'])->middleware('throttle:5,1')->name('notify');
+                Route::post('/notifications', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'notify'])->middleware('throttle:5,1,tracking-admin-notice:')->name('notify');
             });
         });
         Route::get('/profile', [ProfileEditorController::class, 'editSelf'])->name('dashboard.profile.edit');

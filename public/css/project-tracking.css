@@ -641,3 +641,10 @@
 .tracking-premium .tracking-resource-status{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tracking-premium .tracking-resource-status select{font:inherit;font-size:12px;min-height:34px;max-width:100%;width:auto;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;color:var(--text);background:var(--surface)}
 @media(max-width:650px){.tracking-premium .tracking-resource-actions{align-items:flex-start;flex-wrap:wrap;justify-content:flex-start}.tracking-premium .tracking-resource-status{justify-content:flex-start}}
+
+/* Keep the mobile workspace trigger in the free header space, not over project controls. */
+@media(max-width:850px){
+  .workspace-body:has(.project-tracking) .workspace-mobile-trigger{
+    top:max(5px,env(safe-area-inset-top));bottom:auto;
+  }
+}

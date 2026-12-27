@@ -2,7 +2,7 @@
 @section('workspace','admin')
 @section('title',__('tracking.title'))
 @push('head')
-<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=6">
+<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
 <link rel="stylesheet" href="{{ asset('css/project-tracking-admin.css') }}?v=1">
 @endpush
 @section('content')

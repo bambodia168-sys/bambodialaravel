@@ -32,6 +32,17 @@ async function inspect(page,layout,selector,label) {
   });
   assert.ok(geometry.left>=-2 && geometry.right<=geometry.width+2 && geometry.documentWidth<=geometry.width+2 && geometry.panels,
     label+' overflows the viewport: '+JSON.stringify(geometry));
+  if (geometry.width<=850) {
+    const trigger=await page.locator('.workspace-mobile-trigger').evaluate(el=>{
+      const r=el.getBoundingClientRect(), bar=document.querySelector('.workspace-topbar').getBoundingClientRect();
+      const search=document.querySelector('.workspace-menu-search').getBoundingClientRect();
+      const actions=document.querySelector('.workspace-top-actions').getBoundingClientRect();
+      return {visible:r.width>=40 && r.height>=40,top:r.top,bottom:r.bottom,right:r.right,
+        aboveContent:r.bottom<=bar.bottom+2,aboveSearch:r.bottom<=search.top+2,beforeActions:r.right<=actions.left+2};
+    });
+    assert.ok(trigger.visible&&trigger.aboveContent&&trigger.aboveSearch&&trigger.beforeActions,
+      label+' mobile navigation overlaps content or header controls: '+JSON.stringify(trigger));
+  }
 }
 try {
   for (const [role,layout,index] of roles) {

@@ -2,7 +2,7 @@
 @section('workspace','admin')
 @section('title',__('tracking.title'))
 @push('head')
-<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=6">
+<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
 <link rel="stylesheet" href="{{ asset('css/project-tracking-admin.css') }}?v=1">
 @endpush
 @section('content')
@@ -58,7 +58,7 @@
             <div><small>{{ __('tracking_admin.follow_up_on') }}</small><strong>{{ $order->oversight_follow_up_on ?? '—' }}</strong></div>
           </div>
           <div class="tracking-card-footer"><span>{{ $tasks->where('status','completed')->count() }}/{{ $tasks->count() }} {{ __('tracking.tasks') }}</span>
-            <a class="btn primary" href="{{ route('dashboard.tracking.show',$order->reference()) }}">{{ __('tracking_admin.open') }} <x-icon name="chevron-right" size="16"/></a></div>
+            <a class="btn primary" href="{{ route('dashboard.tracking.show',$order->reference()) }}">{{ __('tracking_admin.open') }}</a></div>
         </article>
       @empty
         <div class="tracking-admin-empty">{{ __('tracking_admin.no_matches') }}</div>
