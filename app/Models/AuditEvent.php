@@ -123,6 +123,9 @@ class AuditEvent extends Model
         'commerce.order.refund_confirmed',
         'order.tracking.task_added',
         'order.tracking.task_updated',
+        'order.tracking.resource_added',
+        'order.tracking.resource_updated',
+        'order.tracking.resource_removed',
         'order.tracking.schedule_requested',
         'order.tracking.schedule_approved',
         'order.tracking.schedule_declined',
@@ -310,3 +313,4 @@ class AuditEvent extends Model
         ]);
     }
 }
+
