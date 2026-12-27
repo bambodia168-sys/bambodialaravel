@@ -127,7 +127,7 @@
     <input id="token-name" name="name" maxlength="80" minlength="3" required placeholder="Integration or server name">
     <label for="token-days">Expiration</label>
     <select id="token-days" name="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
-    <fieldset class="scope-options"><legend>Read permissions</legend>
+    <fieldset class="scope-options"><legend>Token permissions</legend>
       @foreach($scopes as $scope)
       <label><input type="checkbox" name="scopes[]" value="{{ $scope }}" @checked($loop->first)> {{ $scope }}</label>
       @endforeach
