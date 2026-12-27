@@ -27,7 +27,9 @@
   @endif
   <link rel="stylesheet" href="{{ asset('css/workspace-glass-sidebar.css') }}?v=4">
   <link rel="stylesheet" href="{{ asset('css/workspace-responsive-filters.css') }}?v=1">
+  <link rel="stylesheet" href="{{ asset('css/workspace-compact-search.css') }}?v=1">
   <script defer src="{{ asset('js/workspace-glass-sidebar.js') }}?v=2"></script>
+  <script defer src="{{ asset('js/workspace-compact-search.js') }}?v=1"></script>
   @stack('head')
 </head>
 @php
@@ -324,15 +326,21 @@
   <div class="workspace-backdrop" data-workspace-backdrop aria-hidden="true"></div>
   <div class="workspace-main" id="workspace-main">
     <header class="workspace-topbar">
-      <div class="workspace-menu-search">
+      <div class="workspace-menu-search" id="workspace-menu-search">
         <x-icon name="search" size="19"/>
         <input type="search" data-workspace-search
                placeholder="Search {{ strtolower($workspaceTitles[$workspace]) }} menu"
                aria-label="Search {{ $workspaceTitles[$workspace] }} navigation"
                autocomplete="off">
         <span class="workspace-search-hint">Menu</span>
+        <button type="button" class="workspace-search-close" data-workspace-search-close aria-label="Close menu search" title="Close search"><x-icon name="x" size="18"/></button>
+        <div class="workspace-compact-search-results" data-workspace-search-results hidden>
+          <p class="workspace-search-status" data-workspace-search-status role="status"></p>
+          <div class="workspace-search-links" data-workspace-search-links></div>
+        </div>
       </div>
       <div class="workspace-top-actions">
+        <button type="button" class="icon-button workspace-search-toggle" data-workspace-search-toggle aria-controls="workspace-menu-search" aria-expanded="false" aria-label="Search {{ $workspaceTitles[$workspace] }} navigation" title="Search menu"><x-icon name="search" size="19"/></button>
         @if(config('commerce.enabled') && $workspace === 'account')
           <x-storefront-mini-cart/>
         @endif

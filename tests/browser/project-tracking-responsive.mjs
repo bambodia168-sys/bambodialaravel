@@ -20,6 +20,60 @@ async function visit(page,path) {
   const response = await page.goto(base+path,{waitUntil:'domcontentloaded'});
   assert.equal(response?.status(),200,path);
 }
+async function inspectCompactHeader(page,label) {
+  await page.locator('body.workspace-compact-search-ready').waitFor();
+  const toggle=page.locator('[data-workspace-search-toggle]');
+  const input=page.locator('[data-workspace-search]');
+  const results=page.locator('[data-workspace-search-results]');
+  const close=page.locator('[data-workspace-search-close]');
+  const geometry=await page.evaluate(()=>{
+    const bar=document.querySelector('.workspace-topbar').getBoundingClientRect();
+    const actions=document.querySelector('.workspace-top-actions').getBoundingClientRect();
+    const trigger=document.querySelector('.workspace-mobile-trigger')?.getBoundingClientRect();
+    const controls=[...document.querySelectorAll('.workspace-top-actions > :is(button,a,details)')];
+    return {allControlsVisible:controls.every(el=>el.getClientRects().length>0),height:bar.height,width:document.documentElement.clientWidth,actionsLeft:actions.left,actionsRight:actions.right,
+      triggerOverlap:trigger&&trigger.width&&trigger.top<bar.bottom&&trigger.right>actions.left+2,
+      controls:controls.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}),
+      barTop:bar.top,barBottom:bar.bottom};
+  });
+  if(geometry.width>850) {
+    assert.ok(await input.isVisible(),label+' desktop search field');
+    assert.equal(await toggle.isVisible(),false,label+' desktop search icon hidden');
+  } else {
+    assert.ok(await toggle.isVisible(),label+' compact search icon');
+    assert.equal(await input.isVisible(),false,label+' no permanent search row');
+    assert.ok(geometry.allControlsVisible && geometry.height<=65 && geometry.actionsLeft>=-2 && geometry.actionsRight<=geometry.width+2 && !geometry.triggerOverlap,label+' compact header '+JSON.stringify(geometry));
+    assert.ok(geometry.controls.every((r,i)=>r.top>=geometry.barTop-2&&r.bottom<=geometry.barBottom+2&&(!i||r.left>=geometry.controls[i-1].right-2)),label+' all controls in one row');
+    const before=geometry.height;
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.ok(await input.isVisible() && await results.isVisible(),label+' search opens results');
+    assert.ok(await input.evaluate(el=>document.activeElement===el),label+' autofocus');
+    assert.equal(await page.locator('.workspace-topbar').evaluate(el=>el.getBoundingClientRect().height),before,label+' popup does not expand header');
+    const source=await page.locator('#workspace-navigation a.workspace-nav-link').evaluateAll(links=>links.map(link=>({href:link.href,label:link.textContent.trim(),display:link.querySelector('.workspace-nav-text')?.textContent.trim()||link.textContent.trim()})));
+    assert.ok(source.length>0,label+' authorized menu');
+    const resultLinks=results.locator('a');
+    assert.deepEqual(await resultLinks.evaluateAll(links=>links.map(link=>link.href)),source.map(link=>link.href),label+' results restricted to existing role navigation');
+    const query=source[0].display;
+    await input.fill(query);
+    assert.deepEqual(await resultLinks.evaluateAll(links=>links.map(link=>link.href)),source.filter(link=>link.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(link=>link.href),label+' filtered search');
+    await input.fill('nonexistent-qa-menu-zzzz');
+    assert.equal(await resultLinks.count(),0,label+' no-match state');
+    await page.keyboard.press('Escape');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false',label+' Escape closes');
+    assert.equal(await input.isVisible(),false);
+    assert.equal(await input.inputValue(),'');
+    assert.ok(await toggle.evaluate(el=>document.activeElement===el),label+' focus restored');
+    assert.equal(await page.locator('#workspace-navigation a.workspace-nav-link[hidden]').count(),0,label+' sidebar reset');
+    await toggle.click();
+    await close.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false',label+' close button');
+    await toggle.click();
+    await page.mouse.click(1,1);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false',label+' outside click');
+  }
+  console.log('PASS compact workspace header '+label);
+}
 async function inspect(page,layout,selector,label) {
   const root = page.locator(selector);
   await root.waitFor();
@@ -35,12 +89,12 @@ async function inspect(page,layout,selector,label) {
   if (geometry.width<=850) {
     const trigger=await page.locator('.workspace-mobile-trigger').evaluate(el=>{
       const r=el.getBoundingClientRect(), bar=document.querySelector('.workspace-topbar').getBoundingClientRect();
-      const search=document.querySelector('.workspace-menu-search').getBoundingClientRect();
+      const search=document.querySelector('.workspace-menu-search');
       const actions=document.querySelector('.workspace-top-actions').getBoundingClientRect();
       return {visible:r.width>=40 && r.height>=40,top:r.top,bottom:r.bottom,right:r.right,
-        aboveContent:r.bottom<=bar.bottom+2,aboveSearch:r.bottom<=search.top+2,beforeActions:r.right<=actions.left+2};
+        aboveContent:r.bottom<=bar.bottom+2,searchHidden:search.getClientRects().length===0,beforeActions:r.right<=actions.left+2};
     });
-    assert.ok(trigger.visible&&trigger.aboveContent&&trigger.aboveSearch&&trigger.beforeActions,
+    assert.ok(trigger.visible&&trigger.aboveContent&&trigger.searchHidden&&trigger.beforeActions,
       label+' mobile navigation overlaps content or header controls: '+JSON.stringify(trigger));
   }
 }
@@ -265,6 +319,7 @@ try {
           });
           assert.ok(geometry.documentWidth<=geometry.viewport+2,label+' document overflow '+JSON.stringify(geometry));
           if(viewport.width<=850) assert.deepEqual(geometry.clipped,[],label+' inaccessible filter controls');
+          if(path===auditRoutes[0]) await inspectCompactHeader(page,label);
           if(role==='admin' && path==='/dashboard/product-manager') assert.ok(geometry.filters>0,label+' expected filter regression fixture');
           if(path.startsWith('/builder')) {
             assert.ok(await page.locator('[data-builder-studio]').isVisible(),label+' builder rendered');
@@ -273,6 +328,32 @@ try {
         }
       }
     }
+    // Tracking pages retain their upper-left navigation trigger even at 320px.
+    await page.setViewportSize({width:320,height:700});
+    for (const theme of ['light','dark']) {
+      await page.evaluate(value=>localStorage.setItem('bambodia-theme',value),theme);
+      await visit(page,index);
+      await inspectCompactHeader(page,role+' narrow tracking '+theme);
+    }
     await page.close();
   }
+  // Developer Workspace is restricted to super-admin; use an isolated fixture.
+  const developer=await browser.newPage({viewport:dimensions[0][1]});
+  await visit(developer,'/login');
+  const auth=developer.locator('form.auth-form');
+  await auth.locator('input[name="email"]').fill('tracking.qa.developer@example.test');
+  await auth.locator('input[name="password"]').fill('BrowserTrackingOnly123!');
+  await auth.locator('button[type="submit"]').click();
+  await developer.waitForURL(url=>url.pathname!=='/login');
+  for (const [device,viewport] of [dimensions[0],dimensions[2],dimensions[3],['narrow-phone',{width:320,height:700}]]) {
+    await developer.setViewportSize(viewport);
+    for (const theme of ['light','dark']) {
+      await developer.evaluate(value=>localStorage.setItem('bambodia-theme',value),theme);
+      await visit(developer,'/developer');
+      assert.equal(await developer.locator('body').getAttribute('data-workspace'),'developer');
+      assert.equal(await developer.locator('html').getAttribute('data-theme'),theme);
+      await inspectCompactHeader(developer,['developer',device,theme].join(' '));
+    }
+  }
+  await developer.close();
 } finally { await browser.close(); }
