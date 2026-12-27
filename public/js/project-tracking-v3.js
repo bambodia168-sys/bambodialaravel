@@ -220,13 +220,20 @@
       const wasHidden=box.hidden;
       box.hidden=false;box.classList.remove('is-minimized');
       box.querySelector('[data-chat-minimize]').setAttribute('aria-pressed','false');
-      if(!mobile.matches&&wasHidden&&!box.style.left){
-        const v=viewportBounds(),w=Math.min(410,v.width-24),h=Math.min(550,v.height-92);
-        // Prefer non-overlapping windows on spacious desktops; cascade on smaller displays.
-        const tile=others.length*(w+12);
-        const fits=v.width-w-18-tile>=12;
-        const offset=fits?tile:others.length*42;
-        place(box,v.width-w-18-offset,v.height-h-76-(fits?0:others.length*34),w,h);
+      if(!mobile.matches&&wasHidden){
+        if(box.style.left){
+          // A hidden window may have been positioned on a larger viewport.
+          // Re-clamp saved geometry before showing it, including its close controls.
+          const r=box.getBoundingClientRect();
+          place(box,r.x,r.y,r.width,r.height);
+        }else{
+          const v=viewportBounds(),w=Math.min(410,v.width-24),h=Math.min(550,v.height-92);
+          // Prefer non-overlapping windows on spacious desktops; cascade on smaller displays.
+          const tile=others.length*(w+12);
+          const fits=v.width-w-18-tile>=12;
+          const offset=fits?tile:others.length*42;
+          place(box,v.width-w-18-offset,v.height-h-76-(fits?0:others.length*34),w,h);
+        }
       }
       focusWindow(box);updateLauncher();closeDirectory(false);
       box.dispatchEvent(new CustomEvent('tracking:chat-open'));

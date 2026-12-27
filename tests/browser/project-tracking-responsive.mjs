@@ -161,6 +161,22 @@ try {
       assert.equal((await page.reload({waitUntil:'domcontentloaded'}))?.status(),200);
       assert.equal(new URL(page.url()).hash,'#tracking-conversation');
       const general=page.locator('#tracking-conversation');
+      // Regression: a desktop-positioned chat closed during a tablet viewport transition
+      // must reopen within the new viewport without requiring a page refresh.
+      const desktopBounds=await general.boundingBox();
+      assert.ok(desktopBounds.x>dimensions[2][1].width,'desktop fixture is positioned beyond tablet width');
+      await general.locator('[data-v3-chat-close]').click();
+      await page.setViewportSize(dimensions[2][1]);
+      await page.locator('.v3-chat-launcher').click();
+      const tabletBounds=await general.boundingBox();
+      assert.ok(tabletBounds.x>=0&&tabletBounds.y>=0&&tabletBounds.x+tabletBounds.width<=dimensions[2][1].width+2&&tabletBounds.y+tabletBounds.height<=dimensions[2][1].height+2,'hidden desktop chat reopens inside tablet viewport: '+JSON.stringify(tabletBounds));
+      await general.locator('[data-chat-format]').click();
+      assert.ok(await general.locator('.ticket-editor-toolbar').isVisible());
+      await general.locator('[data-chat-format]').click();
+      await general.locator('[data-v3-chat-close]').click();
+      await page.setViewportSize(dimensions[0][1]);
+      await page.locator('.v3-chat-launcher').click();
+      console.log('PASS '+role+' closed-window viewport transition');
       await general.locator('[data-chat-directory-toggle]').click();
       const directory=page.locator('[data-chat-directory]');
       await directory.locator('[data-open-topic="0"]').waitFor();

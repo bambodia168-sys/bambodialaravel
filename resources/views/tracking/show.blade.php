@@ -8,7 +8,7 @@
 <script defer src="{{ asset('js/project-tracking.js') }}?v=4"></script>
 <script defer src="{{ asset('js/tracking-conversation.js') }}?v=5"></script>
 <link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=3">
-<script defer src="{{ asset('js/project-tracking-v3.js') }}?v=2"></script>
+<script defer src="{{ asset('js/project-tracking-v3.js') }}?v=3"></script>
 @endpush
 @section('content')
 @php
