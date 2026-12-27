@@ -80,9 +80,11 @@ try {
       await visit(page,detail);
       assert.equal(await page.locator('#admin-notifications form').count(),1);
       assert.equal(await page.locator('#admin-tasks form').count(),7);
-      await page.locator('#admin-tasks details').last().locator('summary').click();
+      await page.locator('#admin-tasks > details > summary').click();
+      assert.ok(await page.locator('#admin-tasks > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-task form');
-      await page.locator('#admin-resources details').last().locator('summary').click();
+      await page.locator('#admin-resources > details > summary').click();
+      assert.ok(await page.locator('#admin-resources > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-resource form');
     }
     await page.close();
