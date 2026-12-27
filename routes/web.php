@@ -598,6 +598,24 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::prefix('dashboard')->middleware('role:super_admin,admin,staff')->group(function (): void {
+        Route::prefix('tracking')->name('dashboard.tracking.')->middleware('capability:project_tracking')->group(function (): void {
+            Route::get('/', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'index'])->name('index');
+            Route::get('/{reference}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'show'])
+                ->where('reference', OrderReference::ROUTE)->name('show');
+            Route::prefix('{reference}')->where(['reference'=>OrderReference::ROUTE])->middleware('throttle:20,1')->group(function (): void {
+                Route::post('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'store'])->name('store');
+                Route::patch('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'update'])->name('update');
+                Route::delete('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'archive'])->name('archive');
+                Route::patch('/record/restore', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'restore'])->name('restore');
+                Route::post('/tasks', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'storeTask'])->name('tasks.store');
+                Route::patch('/tasks/{task}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'updateTask'])->whereNumber('task')->name('tasks.update');
+                Route::delete('/tasks/{task}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'destroyTask'])->whereNumber('task')->name('tasks.destroy');
+                Route::post('/resources', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'storeResource'])->name('resources.store');
+                Route::patch('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'updateResource'])->whereNumber('resource')->name('resources.update');
+                Route::delete('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'destroyResource'])->whereNumber('resource')->name('resources.destroy');
+                Route::post('/notifications', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'notify'])->middleware('throttle:5,1')->name('notify');
+            });
+        });
         Route::get('/profile', [ProfileEditorController::class, 'editSelf'])->name('dashboard.profile.edit');
         Route::patch('/profile', [ProfileEditorController::class, 'updateSelf'])->name('dashboard.profile.update')->middleware('throttle:10,1');
         Route::post('/profile/items', [CreatorProfileItemController::class, 'storeSelf'])->name('dashboard.profile.items.store')->middleware('throttle:20,1');

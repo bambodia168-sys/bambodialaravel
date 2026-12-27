@@ -129,6 +129,15 @@
         ['route'=>'dashboard.marketplace.index','label'=>'Services','icon'=>'wrench','params'=>['type'=>'service']],
       ]];
     }
+    if (\App\Support\UserManagementAccess::allows($user, 'project_tracking')) {
+      $trackingItem = ['route'=>'dashboard.tracking.index','label'=>__('tracking.title'),'icon'=>'clipboard-check'];
+      $groupIndex = array_search('Marketplace Management', array_column($groups, 'heading'), true);
+      if ($groupIndex === false) {
+        $groups[] = ['heading'=>'Marketplace Management','items'=>[$trackingItem]];
+      } else {
+        $groups[$groupIndex]['items'][] = $trackingItem;
+      }
+    }
     $adminSupport = [
       ['route'=>'dashboard.support-tickets.index','label'=>'My Support Tickets','icon'=>'message'],
       ['route'=>'dashboard.support-tickets.create','label'=>'Create Support Ticket','icon'=>'plus'],
@@ -261,6 +270,7 @@
             @php
               $match = ($currentName === $item['route']
                 || (in_array($item['route'], ['studio.tracking.index','account.tracking.index'], true) && str_starts_with($currentName, 'tracking.'))
+                || ($item['route'] === 'dashboard.tracking.index' && str_starts_with($currentName, 'dashboard.tracking.'))
                 || ($item['route'] === 'dashboard.users' && str_starts_with($currentName, 'dashboard.users.'))
                 || ($item['route'] === 'dashboard.knowledge.index' && str_starts_with($currentName, 'dashboard.knowledge.')))
                 && (!isset($item['params']) || (request()->route('type') === ($item['params']['type'] ?? null)));

@@ -7,19 +7,20 @@ use Illuminate\Support\Facades\DB;
 
 final class UserManagementAccess
 {
-    // Staff marketplace transfers require an explicit assignment.
+    // Staff marketplace transfers and project oversight require explicit assignments.
     public const CAPABILITIES = [
         'badge_awards'=>'Creator badge grants',
         'support_center'=>'Support ticket management',
         'marketplace_review'=>'Marketplace review queue',
         'marketplace_transfer'=>'Marketplace ownership transfers',
         'commerce_orders'=>'Marketplace order records',
+        'project_tracking'=>'Project tracking oversight',
     ];
 
     public static function baseAllowed(User $user, string $permission): bool
     {
         return match($permission) {
-            'badge_awards','support_center','marketplace_transfer','commerce_orders'=>in_array($user->role,['staff','admin','super_admin'],true),
+            'badge_awards','support_center','marketplace_transfer','commerce_orders','project_tracking'=>in_array($user->role,['staff','admin','super_admin'],true),
             'marketplace_review'=>in_array($user->role,['admin','super_admin'],true),
             default=>false,
         };
@@ -27,7 +28,7 @@ final class UserManagementAccess
 
     public static function allows(User $user, string $permission): bool
     {
-        if ($permission === 'commerce_orders' && ! config('commerce.enabled')) return false;
+        if (in_array($permission, ['commerce_orders','project_tracking'], true) && ! config('commerce.enabled')) return false;
         if ($user->account_status !== 'active' || !self::baseAllowed($user,$permission)) return false;
         if ($user->role === 'super_admin') return true;
         $value = DB::table('user_permission_overrides')
@@ -39,7 +40,7 @@ final class UserManagementAccess
     {
         return self::baseAllowed($user, $permission)
             && match ($permission) {
-                'marketplace_transfer' => $user->role !== 'staff',
+                'marketplace_transfer', 'project_tracking' => $user->role !== 'staff',
                 'commerce_orders' => $user->role === 'super_admin',
                 default => true,
             };
@@ -52,7 +53,7 @@ final class UserManagementAccess
         $result=[];
         $capabilities = self::CAPABILITIES;
         if (! config('commerce.enabled')) {
-            unset($capabilities['commerce_orders']);
+            unset($capabilities['commerce_orders'], $capabilities['project_tracking']);
         }
         foreach ($capabilities as $key=>$name) {
             $result[$key] = [
