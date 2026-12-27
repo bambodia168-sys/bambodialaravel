@@ -157,10 +157,13 @@ try {
       }
       // Desktop: create a topic, keep General open, send a message and reopen the independent window.
       await page.setViewportSize(dimensions[0][1]);
-      await visit(page,detail+'#tracking-conversation');
+      // Reload the current deep link: a same-document hash navigation has no HTTP response.
+      assert.equal((await page.reload({waitUntil:'domcontentloaded'}))?.status(),200);
+      assert.equal(new URL(page.url()).hash,'#tracking-conversation');
       const general=page.locator('#tracking-conversation');
       await general.locator('[data-chat-directory-toggle]').click();
       const directory=page.locator('[data-chat-directory]');
+      await directory.locator('[data-open-topic="0"]').waitFor();
       const newTopic=directory.locator('[data-new-topic]');
       await newTopic.locator('input').fill('QA '+role+' design');
       await newTopic.locator('button[type=submit]').click();
@@ -178,6 +181,7 @@ try {
       assert.ok(await topic.isVisible(),'Topic reopens');
       // Narrow phone: only one visible window at a time, directory still available.
       await page.setViewportSize(dimensions.at(-1)[1]);
+      await general.waitFor({state:'hidden'});
       assert.equal(await page.locator('[data-v3-chat]:visible').count(),1);
       await topic.locator('[data-chat-directory-toggle]').click();
       await directory.locator('[data-open-topic="0"]').click();

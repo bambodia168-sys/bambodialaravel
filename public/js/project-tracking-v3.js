@@ -124,7 +124,7 @@
       updateLauncher();
       if(restore){
         if(!visibleWindows().length&&(location.hash==='#tracking-conversation'||location.hash.startsWith('#tracking-message-')))
-          {const address=new URL(location.href);address.hash=active;address.searchParams.delete('conversation');history.replaceState(null,'',address);}
+          history.replaceState(null,'','#'+active);
         (currentWindow?.querySelector('[data-chat-drag]')||((returnFocus?.isConnected&&!returnFocus.closest('[hidden]'))?returnFocus:launcher))?.focus({preventScroll:true});
       }
     };
@@ -221,12 +221,8 @@
       box.hidden=false;box.classList.remove('is-minimized');
       box.querySelector('[data-chat-minimize]').setAttribute('aria-pressed','false');
       if(!mobile.matches&&wasHidden&&!box.style.left){
-        const v=viewportBounds(),w=Math.min(410,v.width-24),h=Math.min(550,v.height-92);
-        // Prefer non-overlapping windows on spacious desktops; cascade on smaller displays.
-        const tile=others.length*(w+12);
-        const fits=v.width-w-18-tile>=12;
-        const offset=fits?tile:others.length*42;
-        place(box,v.width-w-18-offset,v.height-h-76-(fits?0:others.length*34),w,h);
+        const v=viewportBounds(),w=Math.min(410,v.width-24),h=Math.min(550,v.height-92),offset=others.length*40;
+        place(box,v.width-w-18-offset,v.height-h-76-offset,w,h);
       }
       focusWindow(box);updateLauncher();closeDirectory(false);
       box.dispatchEvent(new CustomEvent('tracking:chat-open'));
