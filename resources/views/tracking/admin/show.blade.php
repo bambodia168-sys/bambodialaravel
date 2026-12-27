@@ -4,8 +4,8 @@
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
 <link rel="stylesheet" href="{{ asset('css/project-tracking-admin.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
-<script defer src="{{ asset('js/project-tracking-v3.js') }}?v=1"></script>
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=3">
+<script defer src="{{ asset('js/project-tracking-v3.js') }}?v=2"></script>
 @endpush
 @section('content')
 @php
@@ -23,11 +23,16 @@
     @if(session('status'))<p class="tracking-notice" role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<div class="tracking-errors" role="alert"><strong>{{ __('tracking.review_details') }}</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
   </header>
-  <nav class="tracking-view-nav tracking-detail-nav v3-tabs" aria-label="{{ __('tracking.project_sections') }}" data-v3-tabs>
+  <div class="v4-project-layout">
+  <nav class="tracking-view-nav tracking-detail-nav v3-tabs v4-section-menu" aria-label="{{ __('tracking.project_sections') }}" data-v3-tabs>
+    <button type="button" class="v4-section-toggle" data-section-toggle aria-expanded="false"><x-icon name="list" size="18"/><span data-section-label>{{ __('tracking_v3.overview') }}</span><x-icon name="chevron-down" size="16"/></button>
+    <div class="v4-section-links">
     @foreach(['overview'=>['layout-dashboard','overview'],'oversight'=>['clipboard-check','oversight'],'tasks'=>['list','tasks'],'resources'=>['folders','files'],'notifications'=>['bell','notifications'],'activity'=>['history','activity']] as $id=>[$icon,$label])
       <a href="#admin-{{ $id }}" data-v3-tab><x-icon :name="$icon" size="17"/> {{ __('tracking_v3.'.$label) }}</a>
     @endforeach
+    </div>
   </nav>
+  <div class="v4-section-content">
   <div id="admin-overview" data-v3-panel class="v3-overview-grid">
     <section class="v3-surface v3-overview-progress">
       <div class="v3-section-title"><h2>{{ __('tracking.delivery_progress') }}</h2><span class="tracking-state tracking-state-{{ $stage }}">{{ __('tracking.status_'.$stage) }}</span></div>
@@ -162,6 +167,8 @@
       @empty<li>{{ __('tracking_admin.no_activity') }}</li>@endforelse
     </ol>
   </section>
+  </div>
+  </div>
 </div>
 @endsection
 

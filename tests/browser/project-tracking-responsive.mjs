@@ -74,15 +74,18 @@ try {
           if(name==='detail') {
             await page.locator('.v3-enhanced').waitFor();
             const tabs=page.locator('[data-v3-tab]');
+            const sectionToggle=page.locator('[data-section-toggle]');
+            assert.equal(await page.locator('[data-v3-tabs]').getAttribute('aria-orientation'),'vertical');
+            const chooseSection=async tab=>{if(await sectionToggle.isVisible() && await sectionToggle.getAttribute('aria-expanded')==='false')await sectionToggle.click();await tab.click();};
             for(let i=0;i<await tabs.count();i++){
               const tab=tabs.nth(i), hash=await tab.getAttribute('href');
-              await tab.click();
+              await chooseSection(tab);
               assert.equal(await tab.getAttribute('aria-selected'),'true');
               assert.ok(await page.locator(hash).isVisible(),label+' '+hash);
               assert.equal(await page.locator('[data-v3-panel]:visible').count(),1);
               await inspect(page,layout,selector,label+' '+hash);
             }
-            await tabs.first().click();
+            await chooseSection(tabs.first());
             if(!admin){
               await page.locator('.v3-chat-launcher').click();
               const chat=page.locator('[data-v3-chat]');
@@ -90,6 +93,28 @@ try {
               const bounds=await chat.boundingBox();
               assert.ok(bounds.x>=-2&&bounds.y>=-2&&bounds.x+bounds.width<=viewport.width+2&&bounds.y+bounds.height<=viewport.height+2,label+' chat '+JSON.stringify(bounds));
               assert.ok(await chat.locator('[data-chat-thread]').isVisible());
+              assert.equal(await chat.locator('.ticket-editor-toolbar').isVisible(),false,label+' compact composer');
+              await chat.locator('[data-chat-format]').click();
+              assert.ok(await chat.locator('.ticket-editor-toolbar').isVisible());
+              await chat.locator('[data-chat-format]').click();
+              if(viewport.width>640){
+                const before=await chat.boundingBox();
+                const drag=await chat.locator('[data-chat-drag]').boundingBox();
+                await page.mouse.move(drag.x+20,drag.y+15);await page.mouse.down();
+                await page.mouse.move(drag.x-40,drag.y-20,{steps:4});await page.mouse.up();
+                const moved=await chat.boundingBox();
+                assert.ok(moved.x<before.x-15,label+' movable window');
+                const resize=await chat.locator('[data-chat-resize]').boundingBox();
+                await page.mouse.move(resize.x+8,resize.y+8);await page.mouse.down();
+                await page.mouse.move(resize.x+48,resize.y+28,{steps:4});await page.mouse.up();
+                assert.ok((await chat.boundingBox()).width>moved.width,label+' resizable window');
+                await chat.locator('[data-chat-minimize]').click();
+                assert.ok((await chat.boundingBox()).height<100,label+' minimized');
+                await chat.locator('[data-chat-minimize]').click();
+                await chat.locator('[data-chat-maximize]').click();
+                assert.ok((await chat.boundingBox()).width>moved.width,label+' maximized');
+                await chat.locator('[data-chat-maximize]').click();
+              }
               if(role!=='staff') await page.screenshot({path:output+'/project-chat-'+label+'.png'});
               await chat.locator('[data-v3-chat-close]').click();
               assert.ok(!(await chat.isVisible()));
@@ -130,6 +155,33 @@ try {
         await edited.locator('[data-chat-withdraw]').click();
         await chat.locator('[data-message-id="'+editedId+'"] .tracking-v3-withdrawn').waitFor();
       }
+      // Desktop: create a topic, keep General open, send a message and reopen the independent window.
+      await page.setViewportSize(dimensions[0][1]);
+      await visit(page,detail+'#tracking-conversation');
+      const general=page.locator('#tracking-conversation');
+      await general.locator('[data-chat-directory-toggle]').click();
+      const directory=page.locator('[data-chat-directory]');
+      const newTopic=directory.locator('[data-new-topic]');
+      await newTopic.locator('input').fill('QA '+role+' design');
+      await newTopic.locator('button[type=submit]').click();
+      const topic=page.locator('[data-v3-chat][data-chat-topic]:not([data-chat-topic="0"])');
+      await topic.waitFor();
+      assert.ok(await general.isVisible(),'General stays open');
+      await topic.locator('[data-ticket-surface]').fill('Topic-only '+role+' message');
+      await topic.locator('[data-chat-submit]').click();
+      await topic.locator('.tracking-chat-content').filter({hasText:'Topic-only '+role+' message'}).waitFor();
+      assert.equal(await general.locator('.tracking-chat-content').filter({hasText:'Topic-only '+role+' message'}).count(),0);
+      await topic.locator('[data-v3-chat-close]').click();
+      assert.ok(!(await topic.isVisible()));
+      await general.locator('[data-chat-directory-toggle]').click();
+      await directory.locator('[data-open-topic]').filter({hasText:'QA '+role+' design'}).click();
+      assert.ok(await topic.isVisible(),'Topic reopens');
+      // Narrow phone: only one visible window at a time, directory still available.
+      await page.setViewportSize(dimensions.at(-1)[1]);
+      assert.equal(await page.locator('[data-v3-chat]:visible').count(),1);
+      await topic.locator('[data-chat-directory-toggle]').click();
+      await directory.locator('[data-open-topic="0"]').click();
+      assert.ok(await general.isVisible());assert.ok(!(await topic.isVisible()));
     } else {
       for(const view of ['grid','list','board','timeline','calendar','reports']){
         await visit(page,index+'?layout='+view);
@@ -138,11 +190,13 @@ try {
       await visit(page,detail);
       assert.equal(await page.locator('#admin-notifications form').count(),1);
       assert.equal(await page.locator('#admin-tasks form').count(),7);
+      await page.locator('[data-section-toggle]').click();
       await page.locator('[data-v3-tab][href="#admin-tasks"]').click();
       await page.locator('#admin-tasks > details > summary').click();
       assert.ok(await page.locator('#admin-tasks > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-task form');
       await page.keyboard.press('Escape');
+      await page.locator('[data-section-toggle]').click();
       await page.locator('[data-v3-tab][href="#admin-resources"]').click();
       await page.locator('#admin-resources > details > summary').click();
       assert.ok(await page.locator('#admin-resources > details[open] input[name="title"]').isVisible());

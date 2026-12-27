@@ -24,7 +24,21 @@
       element.hidden = !message;
     };
 
-    const chat = root.querySelector('#tracking-conversation');
+    const initChat = chat => {
+    if (!chat || chat.dataset.chatReady) return;
+    chat.dataset.chatReady = 'true';
+    const topicId = Number(chat.dataset.chatTopic || 0);
+    const chatUrl = () => {
+      const url=new URL(chat.dataset.conversationUrl,window.location.href);
+      if(topicId)url.searchParams.set('topic',String(topicId));
+      return url;
+    };
+    const applyState = payload => {
+      if(typeof payload.archived!=='boolean')return;
+      chat.classList.toggle('is-archived',payload.archived);
+      if(chatForm)chatForm.hidden=payload.archived;
+      chat.querySelector('[data-chat-archived]').hidden=!payload.archived;
+    };
     const thread = chat?.querySelector('[data-chat-thread]');
     const chatForm = chat?.querySelector('[data-tracking-chat-form]');
     const older = chat?.querySelector('[data-chat-older]');
@@ -35,6 +49,13 @@
     let checking = false;
     let sending = false;
     let syncOffset = 0;
+    let initiallyLoaded = topicId === 0;
+    const format=chat.querySelector('[data-chat-format]');
+    format?.addEventListener('click',()=>{
+      const expanded=format.getAttribute('aria-expanded')!=='true';
+      format.setAttribute('aria-expanded',String(expanded));
+      chat.classList.toggle('v4-format-expanded',expanded);
+    });
 
     const appendMessage = markup => {
       const template = document.createElement('template');
@@ -61,7 +82,7 @@
       if (!Number.isSafeInteger(number) || number < 0) return;
       const word = number === 1 ? 'message' : 'messages';
       if (chatCount) chatCount.textContent = String(number);
-      root.querySelectorAll('[data-v3-chat-count]').forEach(el=>el.textContent=String(number));
+      if(!topicId)root.querySelectorAll('[data-v3-chat-count]').forEach(el=>el.textContent=String(number));
       if (chatCountLabel) chatCountLabel.textContent = word;
       if (chatCounter) chatCounter.setAttribute('aria-label', number + ' ' + word);
     };
@@ -73,17 +94,17 @@
     const updateCursors = () => {
       if (!thread) return;
       const all = Array.from(thread.querySelectorAll('[data-message-id]'));
-      if (!all.length) return;
+      if (!all.length) {thread.dataset.firstId='0';thread.dataset.lastId='0';return;}
       thread.dataset.firstId = all[0].dataset.messageId;
       thread.dataset.lastId = all[all.length-1].dataset.messageId;
     };
     const pollMessages = async () => {
-      if (!thread || checking || sending || document.hidden || chat.hidden) return;
+      if (!thread || checking || sending || document.hidden || chat.hidden || chat.classList.contains('is-minimized')) return;
       checking=true;
       try {
         const last=Number(thread.dataset.lastId||0);
-        const url=new URL(chat.dataset.conversationUrl,window.location.href);
-        url.searchParams.set('after',String(last));
+        const url=chatUrl();
+        if(initiallyLoaded)url.searchParams.set('after',String(last));
         // Check a bounded rotating window so edits to loaded older messages converge too.
         const known=[...thread.querySelectorAll('[data-message-id]')];
         if(syncOffset>=known.length)syncOffset=0;
@@ -92,6 +113,8 @@
         syncOffset+=slice.length;
         const keepBottom=nearBottom();
         const payload=await requestJson(url.toString());
+        applyState(payload);
+        if (!initiallyLoaded) {older.hidden=!payload.has_more;initiallyLoaded=true;}
         if (payload.html) appendMessage(payload.html);
         if (payload.changes) replaceMessages(payload.changes);
         updateCursors();
@@ -106,10 +129,11 @@
       if (!thread || older.disabled) return;
       older.disabled=true;
       try{
-        const url=new URL(chat.dataset.conversationUrl,window.location.href);
+        const url=chatUrl();
         url.searchParams.set('before',thread.dataset.firstId||'0');
         const previousHeight=thread.scrollHeight;
         const payload=await requestJson(url.toString());
+        applyState(payload);
         const template=document.createElement('template');
         template.innerHTML=payload.html||'';
         for(const node of Array.from(template.content.children).reverse()){
@@ -127,6 +151,7 @@
       thread.scrollTop=thread.scrollHeight;
       window.setInterval(pollMessages,7000);
       chat.addEventListener('tracking:chat-open',pollMessages);
+      chat.addEventListener('tracking:chat-state',event=>applyState(event.detail));
       document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollMessages();});
     }
 
@@ -168,7 +193,7 @@
       chatForm.querySelector('[data-chat-cancel-edit]')?.addEventListener('click',cancelEdit);
       thread.addEventListener('click',async event=>{
         const action=event.target.closest('[data-chat-edit],[data-chat-withdraw]');
-        if(!action||sending)return;
+        if(!action||sending||chat.classList.contains('is-archived'))return;
         const item=action.closest('[data-message-id]');
         if(!item)return;
         const id=item.dataset.messageId;
@@ -255,6 +280,7 @@
         submit.setAttribute('aria-busy','true');
         try{
           const data=new FormData(chatForm);
+          if(topicId)data.set('topic',String(topicId));
           if(editing){data.set('_method','PATCH');data.set('revision',String(editing.revision));}
           const payload=await requestJson(editing?.url||chatForm.action,{method:'POST',body:data});
           if(payload.message){
@@ -271,6 +297,10 @@
         finally{sending=false;submit.disabled=false;submit.removeAttribute('aria-busy');}
       });
     }
+
+    };
+    initChat(root.querySelector('#tracking-conversation'));
+    root.addEventListener('tracking:initialize-chat',event=>initChat(event.target));
 
     const oncePanel=root.querySelector('#tracking-one-time');
     const onceForm=oncePanel?.querySelector('[data-once-form]');

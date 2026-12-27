@@ -88,8 +88,9 @@
     return root.innerHTML;
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-ticket-editor]').forEach(root => {
+  const initialize = root => {
+      if(root.dataset.trackingEditorReady)return;
+      root.dataset.trackingEditorReady='true';
       const form = root.closest('form[data-ticket-form]');
       const source = root.querySelector('[data-ticket-message]');
       const surface = root.querySelector('[data-ticket-surface]');
@@ -295,7 +296,8 @@
         }
       });
       sync();
-    });
-  });
+  };
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-ticket-editor]').forEach(initialize));
+  document.addEventListener('tracking:initialize-editor', event => event.target.querySelectorAll('[data-ticket-editor]').forEach(initialize));
 })();
 
