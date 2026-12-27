@@ -370,6 +370,7 @@ final class ProjectTrackingWorkspaceTest extends TestCase
             ->assertSessionHasErrors('performance_score');
         $this->post($store, $data)->assertRedirect($page.'#tracking-resources');
         $resource = DB::table('order_tracking_resources')->sole();
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_added']);
         $this->assertDatabaseHas('order_tracking_resources', ['marketplace_order_id'=>$order->id,
             'performance_score'=>94,'tbt_ms'=>0,'ttfb_ms'=>220]);
         $this->get($page)->assertOk()->assertSee('GTmetrix performance baseline')
@@ -380,6 +381,7 @@ final class ProjectTrackingWorkspaceTest extends TestCase
         $this->patch($update, ['status'=>'passed'])->assertForbidden();
         $this->actingAs($seller)->patch($update, ['status'=>'passed'])->assertRedirect($page.'#tracking-resources');
         $this->assertDatabaseHas('order_tracking_resources', ['id'=>$resource->id, 'status'=>'passed']);
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_updated']);
         $this->actingAs($buyer);
         $delete = route('tracking.resources.destroy', [$order->reference(), $resource->id]);
         $this->delete($delete)->assertForbidden();
@@ -392,6 +394,7 @@ final class ProjectTrackingWorkspaceTest extends TestCase
         $inquiry->update(['delivery_status'=>'in_progress']);
         $this->delete($delete)->assertRedirect($page.'#tracking-resources');
         $this->assertDatabaseCount('order_tracking_resources', 0);
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_removed']);
     }
 
     public function test_new_workspace_has_khmer_translations(): void

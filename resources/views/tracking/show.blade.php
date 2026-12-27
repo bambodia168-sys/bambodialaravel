@@ -61,12 +61,86 @@
   </section>
 
   <nav class="tracking-view-nav tracking-detail-nav" aria-label="{{ __('tracking.project_sections') }}">
-    @foreach(['tracking-tasks'=>['clipboard-check','tasks'], 'tracking-conversation'=>['message','conversation'], 'tracking-delivery'=>['file-check','deliverables'], 'tracking-schedule'=>['calendar','schedule'], 'tracking-activity'=>['history','activity'], 'tracking-resources'=>['terminal','development']] as $anchor=>[$icon,$label])
+    @foreach(['tracking-conversation'=>['message','conversation'], 'tracking-tasks'=>['clipboard-check','tasks'], 'tracking-delivery'=>['file-check','deliverables'], 'tracking-schedule'=>['calendar','schedule'], 'tracking-activity'=>['history','activity'], 'tracking-resources'=>['terminal','development']] as $anchor=>[$icon,$label])
       <a href="#{{ $anchor }}"><x-icon :name="$icon" size="17"/> {{ __('tracking.'.$label) }}</a>
     @endforeach
   </nav>
   <div class="tracking-workspace-grid">
     <main class="tracking-primary" id="tracking-work">
+      <section class="tracking-panel tracking-conversation-panel" id="tracking-conversation" aria-labelledby="tracking-chat-title"
+        data-conversation-url="{{ route('tracking.conversation.messages', $order->reference()) }}">
+        <div class="tracking-panel-heading">
+          <div>
+            
+            <h2 id="tracking-chat-title">{{ __('tracking.chat_title') }}</h2>
+            <p>{{ __('tracking.chat_help') }}</p>
+          </div>
+          <span class="tracking-chat-count" data-chat-counter aria-label="{{ $messageTotal }} {{ $messageTotal === 1 ? 'message' : 'messages' }}">
+            <x-icon name="message" size="15"/>
+            <span data-chat-count>{{ $messageTotal }}</span>
+            <span data-chat-count-label>{{ $messageTotal === 1 ? 'message' : 'messages' }}</span>
+          </span>
+        </div>
+        <div class="tracking-chat-presence">
+          <span class="tracking-presence-avatars" aria-hidden="true">
+            <span>{{ mb_strtoupper(mb_substr($order->buyer_name ?: 'C',0,1)) }}</span>
+            <span>{{ mb_strtoupper(mb_substr($order->seller_name ?: 'F',0,1)) }}</span>
+          </span>
+          <span><strong>{{ $order->buyer_name }}</strong> and <strong>{{ $order->seller_name }}</strong>
+            <small>{{ __('tracking.chat_privacy') }}</small></span>
+        </div>
+        <div class="tracking-chat-history">
+          <button type="button" class="btn subtle compact" data-chat-older @if(!$hasEarlierMessages) hidden @endif>
+            <x-icon name="history" size="15"/> {{ __('tracking.load_earlier') }}
+          </button>
+          <div class="tracking-chat-thread" data-chat-thread role="log" aria-label="Project conversation"
+            aria-relevant="additions" aria-live="polite"
+            data-first-id="{{ $messages->first()?->id ?? 0 }}"
+            data-last-id="{{ $messages->last()?->id ?? 0 }}">
+            @forelse($messages as $message)
+              @include('tracking.partials.message', ['message' => $message, 'order' => $order])
+            @empty
+              <div class="tracking-chat-empty" data-chat-empty>
+                <x-icon name="message" size="24"/>
+                <strong>{{ __('tracking.chat_empty') }}</strong>
+                <p>{{ __('tracking.chat_empty_help') }}</p>
+              </div>
+            @endforelse
+          </div>
+        </div>
+        @if($inquiry->status === 'open')
+          <form method="post" action="{{ route('tracking.conversation.send', $order->reference()) }}"
+            enctype="multipart/form-data" class="tracking-chat-compose" data-tracking-chat-form data-ticket-form>
+            @csrf
+            <div class="tracking-chat-compose-title">
+              <div><x-icon name="pencil" size="17"/><strong>{{ __('tracking.write_message') }}</strong></div>
+              <span>{{ __('tracking.compose_help') }}</span>
+            </div>
+            @include('support.editor', ['editorId' => 'tracking-chat-editor', 'minimum' => 2,
+              'editorValue' => '', 'allowCredentialButton' => false])
+            <div class="tracking-chat-attach-preview" data-chat-attachment-names hidden></div>
+            <div class="tracking-compose-footer">
+              <small>{{ __('tracking.attachment_limits') }}</small>
+              <div class="tracking-compose-buttons">
+                <input id="tracking-chat-attachments" type="file" name="attachments[]" multiple
+                  accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain"
+                  data-chat-attachments class="tracking-file-input">
+                <button type="button" class="btn subtle" data-chat-attach-button>
+                  <x-icon name="paperclip" size="17"/> {{ __('tracking.attachment') }}
+                </button>
+                <button class="btn primary" type="submit" data-chat-submit>
+                  <x-icon name="send" size="16"/> {{ __('tracking.send_message') }}
+                </button>
+              </div>
+            </div>
+            <p class="tracking-chat-error" data-chat-error role="alert" hidden></p>
+            <p class="tracking-chat-success" data-chat-success role="status" hidden></p>
+          </form>
+        @else
+          <p class="tracking-muted">{{ __('tracking.chat_closed') }}</p>
+        @endif
+      </section>
+
       <section class="tracking-panel" id="tracking-tasks" aria-labelledby="tracking-tasks-title">
         <div class="tracking-panel-heading">
           <div><h2 id="tracking-tasks-title">{{ __('tracking.checklist') }}</h2>
@@ -171,80 +245,6 @@
               </div>
             </form>
           </details>
-        @endif
-      </section>
-
-      <section class="tracking-panel tracking-conversation-panel" id="tracking-conversation" aria-labelledby="tracking-chat-title"
-        data-conversation-url="{{ route('tracking.conversation.messages', $order->reference()) }}">
-        <div class="tracking-panel-heading">
-          <div>
-            
-            <h2 id="tracking-chat-title">{{ __('tracking.chat_title') }}</h2>
-            <p>{{ __('tracking.chat_help') }}</p>
-          </div>
-          <span class="tracking-chat-count" data-chat-counter aria-label="{{ $messageTotal }} {{ $messageTotal === 1 ? 'message' : 'messages' }}">
-            <x-icon name="message" size="15"/>
-            <span data-chat-count>{{ $messageTotal }}</span>
-            <span data-chat-count-label>{{ $messageTotal === 1 ? 'message' : 'messages' }}</span>
-          </span>
-        </div>
-        <div class="tracking-chat-presence">
-          <span class="tracking-presence-avatars" aria-hidden="true">
-            <span>{{ mb_strtoupper(mb_substr($order->buyer_name ?: 'C',0,1)) }}</span>
-            <span>{{ mb_strtoupper(mb_substr($order->seller_name ?: 'F',0,1)) }}</span>
-          </span>
-          <span><strong>{{ $order->buyer_name }}</strong> and <strong>{{ $order->seller_name }}</strong>
-            <small>{{ __('tracking.chat_privacy') }}</small></span>
-        </div>
-        <div class="tracking-chat-history">
-          <button type="button" class="btn subtle compact" data-chat-older @if(!$hasEarlierMessages) hidden @endif>
-            <x-icon name="history" size="15"/> {{ __('tracking.load_earlier') }}
-          </button>
-          <div class="tracking-chat-thread" data-chat-thread role="log" aria-label="Project conversation"
-            aria-relevant="additions" aria-live="polite"
-            data-first-id="{{ $messages->first()?->id ?? 0 }}"
-            data-last-id="{{ $messages->last()?->id ?? 0 }}">
-            @forelse($messages as $message)
-              @include('tracking.partials.message', ['message' => $message, 'order' => $order])
-            @empty
-              <div class="tracking-chat-empty" data-chat-empty>
-                <x-icon name="message" size="24"/>
-                <strong>{{ __('tracking.chat_empty') }}</strong>
-                <p>{{ __('tracking.chat_empty_help') }}</p>
-              </div>
-            @endforelse
-          </div>
-        </div>
-        @if($inquiry->status === 'open')
-          <form method="post" action="{{ route('tracking.conversation.send', $order->reference()) }}"
-            enctype="multipart/form-data" class="tracking-chat-compose" data-tracking-chat-form data-ticket-form>
-            @csrf
-            <div class="tracking-chat-compose-title">
-              <div><x-icon name="pencil" size="17"/><strong>{{ __('tracking.write_message') }}</strong></div>
-              <span>{{ __('tracking.compose_help') }}</span>
-            </div>
-            @include('support.editor', ['editorId' => 'tracking-chat-editor', 'minimum' => 2,
-              'editorValue' => '', 'allowCredentialButton' => false])
-            <div class="tracking-chat-attach-preview" data-chat-attachment-names hidden></div>
-            <div class="tracking-compose-footer">
-              <small>{{ __('tracking.attachment_limits') }}</small>
-              <div class="tracking-compose-buttons">
-                <input id="tracking-chat-attachments" type="file" name="attachments[]" multiple
-                  accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain"
-                  data-chat-attachments class="tracking-file-input">
-                <button type="button" class="btn subtle" data-chat-attach-button>
-                  <x-icon name="paperclip" size="17"/> {{ __('tracking.attachment') }}
-                </button>
-                <button class="btn primary" type="submit" data-chat-submit>
-                  <x-icon name="send" size="16"/> {{ __('tracking.send_message') }}
-                </button>
-              </div>
-            </div>
-            <p class="tracking-chat-error" data-chat-error role="alert" hidden></p>
-            <p class="tracking-chat-success" data-chat-success role="status" hidden></p>
-          </form>
-        @else
-          <p class="tracking-muted">{{ __('tracking.chat_closed') }}</p>
         @endif
       </section>
 

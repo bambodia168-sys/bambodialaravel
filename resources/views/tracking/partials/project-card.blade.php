@@ -23,6 +23,6 @@
     @unless($compactCard)
       <span>{{ $order->currency }} {{ number_format((float) $order->total, 2) }} · {{ __('tracking.gross_value') }}</span>
     @endunless
-    <a class="tracking-open-link" href="{{ route('tracking.orders.show', $order->reference()) }}">{{ __('tracking.open') }} <x-icon name="chevron-right" size="16"/></a>
+    <a class="tracking-open-link" href="{{ route('tracking.orders.show', $order->reference()) }}">{{ __('tracking.open') }}</a>
   </div>
 </article>

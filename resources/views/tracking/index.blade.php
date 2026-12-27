@@ -147,7 +147,7 @@
           <a href="{{ route('contracts.show', $contract) }}" class="tracking-contract-row">
             <span class="tracking-contract-title"><strong>{{ $contract->title }}</strong><small>{{ ucfirst($contract->status) }}</small></span>
             <span class="tracking-contract-progress"><progress value="{{ $percent }}" max="100" aria-label="{{ __('tracking.milestones') }}"></progress><small>{{ __('tracking.milestones_accepted', ['done'=>$contract->accepted_milestones_count, 'total'=>$contract->milestones_count]) }}</small></span>
-            <span>{{ __('tracking.view_agreement') }} <x-icon name="chevron-right" size="14"/></span>
+            <span>{{ __('tracking.view_agreement') }}</span>
           </a>
         @endforeach
       </div>

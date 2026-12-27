@@ -11,7 +11,7 @@
         @foreach($group as $resource)
           <article class="tracking-resource-row">
             <div>
-              <a href="{{ $resource->url }}" target="_blank" rel="noopener noreferrer">{{ $resource->title }} <x-icon name="chevron-right" size="14"/></a>
+              <a href="{{ $resource->url }}" target="_blank" rel="noopener noreferrer">{{ $resource->title }}</a>
               <small>{{ parse_url($resource->url, PHP_URL_HOST) }} · {{ __('tracking.manual_status') }} · {{ \Carbon\Carbon::parse($resource->created_at)->translatedFormat('d M Y') }}</small>
               @if($kind === 'performance')
                 <small>{{ __('tracking.measured_on') }}: {{ $resource->measured_on }}</small>
