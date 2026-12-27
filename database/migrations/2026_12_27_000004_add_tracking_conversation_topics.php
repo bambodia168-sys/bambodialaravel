@@ -14,7 +14,7 @@ return new class extends Migration {
             $table->string('title', 80);
             $table->timestamp('archived_at')->nullable();
             $table->timestamps();
-            $table->index(['marketplace_order_id', 'archived_at']);
+            $table->index(['marketplace_order_id', 'archived_at'], 'tracking_topics_order_archive');
         });
         Schema::table('service_inquiry_messages', function (Blueprint $table): void {
             $table->foreignId('tracking_topic_id')->nullable()->constrained('tracking_conversation_topics')->nullOnDelete();
