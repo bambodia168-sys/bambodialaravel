@@ -26,10 +26,15 @@ final class ProjectTrackingManagementController extends Controller
             'q' => ['nullable','string','max:120'],
             'filter' => ['nullable',Rule::in(Manager::FILTERS)],
             'status' => ['nullable',Rule::in(TrackingWorkspaceView::STAGES)],
+            'layout' => ['nullable',Rule::in(['grid','list','board','timeline','calendar','reports'])],
+            'month' => ['nullable','date_format:Y-m','regex:/\A20[0-9]{2}-(0[1-9]|1[0-2])\z/'],
         ]);
         $filter = $values['filter'] ?? 'all';
         $stage = $values['status'] ?? '';
         $search = trim($values['q'] ?? '');
+        $layout = $values['layout'] ?? 'grid';
+        $month = TrackingWorkspaceView::month($values['month'] ?? null);
+        $today = now()->toDateString();
         $query = Manager::query()->leftJoin('order_tracking_oversight as oversight', 'oversight.marketplace_order_id', '=', 'marketplace_orders.id')
             ->select('marketplace_orders.id', 'marketplace_orders.number', 'marketplace_orders.public_reference',
                 'marketplace_orders.listing_title', 'marketplace_orders.buyer_name', 'marketplace_orders.seller_name', 'oversight.id as oversight_id', 'oversight.state as oversight_state',
@@ -52,7 +57,24 @@ final class ProjectTrackingManagementController extends Controller
             return response()->json(['data' => $orders->getCollection()->map(fn ($order) => $this->summary($order, $tasksByOrder->get($order->id, collect()))),
                 'meta' => ['page'=>$orders->currentPage(),'last_page'=>$orders->lastPage(),'total'=>$orders->total()]])->header('Cache-Control','private, no-store');
         }
-        return response()->view('tracking.admin.index', compact('orders','tasksByOrder','filter','stage','search'))->header('Cache-Control','private, no-store');
+        $stats = DB::table('marketplace_orders')->whereIn('marketplace_orders.id',Manager::query()->select('marketplace_orders.id'))->leftJoin('order_tracking_oversight as oversight','oversight.marketplace_order_id','=','marketplace_orders.id')
+            ->join('service_inquiries as project_stage','project_stage.marketplace_order_id','=','marketplace_orders.id')
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN oversight.archived_at IS NULL AND COALESCE(project_stage.delivery_status, 'awaiting_requirements') <> 'accepted' THEN 1 ELSE 0 END) as active,
+                SUM(CASE WHEN project_stage.delivery_status = 'accepted' THEN 1 ELSE 0 END) as completed,
+                SUM(CASE WHEN oversight.archived_at IS NULL AND oversight.follow_up_on <= ? AND oversight.state <> 'resolved' THEN 1 ELSE 0 END) as followups,
+                SUM(CASE WHEN oversight.id IS NULL THEN 1 ELSE 0 END) as unmanaged,
+                SUM(CASE WHEN oversight.archived_at IS NOT NULL THEN 1 ELSE 0 END) as archived", [now()->toDateString()])->first();
+        $events = collect();
+        if (in_array($layout,['timeline','calendar'],true)) {
+            $latestApproved = DB::table('order_tracking_extension_requests')->selectRaw('MAX(id)')
+                ->whereIn('marketplace_order_id',$ids)->where('status','approved')->groupBy('marketplace_order_id');
+            $targets = DB::table('order_tracking_extension_requests')->whereIn('id',$latestApproved)->pluck('proposed_due_on','marketplace_order_id');
+            $events = $orders->getCollection()->flatMap(fn ($order) => TrackingWorkspaceView::events(
+                $tasksByOrder->get($order->id,collect()),$targets->get($order->id),$order->listing_title,
+                route('dashboard.tracking.show',$order->reference()).'#admin-tasks'
+            ))->sortBy('date')->values();
+        }
+        return response()->view('tracking.admin.index', compact('orders','tasksByOrder','filter','stage','search','layout','stats','events','month','today'))->header('Cache-Control','private, no-store');
     }
 
     public function show(Request $request, string $reference)
@@ -269,3 +291,4 @@ final class ProjectTrackingManagementController extends Controller
         return $this->finish($request,$reference,'notice_sent',status:201);
     }
 }
+

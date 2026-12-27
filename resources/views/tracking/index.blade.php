@@ -3,6 +3,7 @@
 @section('title', __('tracking.title'))
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
 @endpush
 @section('content')
 @php
@@ -19,8 +20,8 @@
   $doneCount = $projects->sum('completed');
   $overdueCount = $projects->sum('overdue');
 @endphp
-<div class="container inner-page project-tracking tracking-premium" data-tracking-workspace>
-  <header class="tracking-page-head">
+<div class="container inner-page project-tracking tracking-premium tracking-v3" data-tracking-workspace>
+  <header class="tracking-page-head v3-page-head">
     <div>
       <h1>{{ __('tracking.title') }}</h1>
       <p>{{ __('tracking.'.($workspace === 'creator' ? 'creator_intro' : 'customer_intro')) }}</p>
@@ -28,26 +29,26 @@
     <a class="btn subtle tracking-action" href="{{ route($historyRoute) }}"><x-icon name="history" size="17"/> {{ __('tracking.order_history') }}</a>
   </header>
 
-  <div class="tracking-summary-grid tracking-summary-premium">
+  <div class="v3-metrics">
     @foreach([
       ['folders', 'total', $orders->total(), 'matching_orders', 'neutral'],
       ['activity', 'active', $activeCount, 'matching_orders', 'blue'],
       ['check-circle', 'completed_projects', $acceptedCount, 'matching_orders', 'green'],
       ['alert', 'at_risk', $riskCount, 'overdue_rule', 'amber'],
     ] as [$icon, $label, $number, $caption, $tone])
-      <div class="tracking-summary tracking-summary-{{ $tone }}">
-        <span><span class="tracking-metric-icon"><x-icon :name="$icon" size="19"/></span>{{ __('tracking.'.$label) }}</span>
-        <strong>{{ number_format($number) }}</strong>
-        <small>{{ __('tracking.'.$caption) }}</small>
+      <div class="v3-metric v3-tone-{{ $tone }}">
+        <span class="v3-metric-icon"><x-icon :name="$icon" size="20"/></span>
+        <span class="v3-metric-copy"><small>{{ __('tracking.'.$label) }}</small><strong>{{ number_format($number) }}</strong><small>{{ __('tracking.'.$caption) }}</small></span>
       </div>
     @endforeach
   </div>
 
-  <section class="tracking-panel tracking-portfolio">
-    <div class="tracking-panel-heading">
+  <section class="v3-portfolio-main tracking-portfolio">
+    <div class="v3-section-title">
       <div><h2>{{ __('tracking.projects') }}</h2><p>{{ __('tracking.verified_only') }}</p></div>
       <span class="tracking-scope">{{ __('tracking.page_scope', ['count'=>$projects->count(), 'total'=>$orders->total()]) }}</span>
     </div>
+    <div class="v3-toolbar">
     <nav class="tracking-view-nav" aria-label="{{ __('tracking.views') }}">
       @foreach($icons as $key => $icon)
         <a href="{{ route($indexRoute, array_merge($filterParams, ['view'=>$key])) }}" @if($view === $key) aria-current="page" @endif>
@@ -73,6 +74,7 @@
       <button class="btn primary" type="submit">{{ __('tracking.apply') }}</button>
       <a class="btn subtle" href="{{ route($indexRoute, ['view'=>$view]) }}">{{ __('tracking.reset') }}</a>
     </form>
+    </div>
 
     @if($view === 'calendar')
       @include('tracking.partials.calendar', ['calendarRoute'=>$indexRoute, 'calendarParams'=>array_merge($filterParams, ['view'=>'calendar','page'=>$orders->currentPage()]), 'showProject'=>true])
@@ -115,7 +117,7 @@
           @foreach($projects as $project)
             @php $order=$project['order']; $stage=$project['stage']; @endphp
             <tr>
-              <th scope="row"><a href="{{ route('tracking.orders.show', $order->reference()) }}">{{ $order->listing_title }}</a><small>#{{ $order->reference() }} · {{ $workspace === 'creator' ? $order->buyer_name : $order->seller_name }}</small></th>
+              <th scope="row"><a href="{{ route('tracking.orders.show', $order->reference()) }}">{{ $order->listing_title }}</a><small>#{{ $order->reference() }} · {{ $workspace === 'creator' ? $order->buyer_name : $order->seller_name }}</small><a class="tracking-v3-icon" href="{{ route('tracking.orders.show',$order->reference()) }}#tracking-conversation" aria-label="{{ __('tracking_v3.open_chat') }}" title="{{ __('tracking_v3.open_chat') }}"><x-icon name="message" size="17"/></a></th>
               <td><span class="tracking-state tracking-state-{{ $stage }}">{{ __('tracking.status_'.$stage) }}</span></td>
               <td><span>{{ $project['progress'] }}%</span><progress value="{{ $project['progress'] }}" max="100" aria-label="{{ __('tracking.workflow') }}"></progress></td>
               <td>{{ $project['completed'] }}/{{ $project['tasks']->count() }}</td>
@@ -127,7 +129,7 @@
         </table>
       </div>
     @else
-      <div class="tracking-order-grid">
+      <div class="tracking-order-grid v3-card-grid">
         @foreach($projects as $project)
           @include('tracking.partials.project-card', ['compactCard'=>false])
         @endforeach
@@ -137,8 +139,8 @@
   </section>
 
   @if($contracts->isNotEmpty())
-    <section class="tracking-panel">
-      <div class="tracking-panel-heading"><div><h2>{{ __('tracking.agreements') }}</h2><p>{{ __('tracking.agreements_help') }}</p></div>
+    <section class="v3-surface v3-contracts">
+      <div class="v3-section-title"><div><h2>{{ __('tracking.agreements') }}</h2><p>{{ __('tracking.agreements_help') }}</p></div>
         <a class="btn subtle compact" href="{{ route('contracts.index', $workspace === 'creator' ? ['workspace'=>'creator'] : []) }}">{{ __('tracking.view_contracts') }}</a>
       </div>
       <div class="tracking-contract-list">
@@ -155,3 +157,4 @@
   @endif
 </div>
 @endsection
+

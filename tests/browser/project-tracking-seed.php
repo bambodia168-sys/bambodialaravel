@@ -18,7 +18,7 @@ if (! app()->environment('testing') || config('database.default') !== 'sqlite'
     throw new RuntimeException('Project tracking browser fixtures require the isolated SQLite QA application.');
 }
 $users=[];
-foreach (['customer'=>'customer','creator'=>'freelancer','admin'=>'admin','staff'=>'staff'] as $key=>$role) {
+foreach (['customer'=>'customer','creator'=>'freelancer','admin'=>'admin','staff'=>'staff','developer'=>'super_admin'] as $key=>$role) {
     $users[$key]=User::query()->create(['name'=>'Tracking QA '.ucfirst($key),
         'email'=>"tracking.qa.$key@example.test",'password'=>'BrowserTrackingOnly123!','role'=>$role]);
 }
