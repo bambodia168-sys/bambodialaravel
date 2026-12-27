@@ -4,7 +4,7 @@
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
 <link rel="stylesheet" href="{{ asset('css/project-tracking-admin.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
 <script defer src="{{ asset('js/project-tracking-v3.js') }}?v=1"></script>
 @endpush
 @section('content')
@@ -24,7 +24,7 @@
     @if($errors->any())<div class="tracking-errors" role="alert"><strong>{{ __('tracking.review_details') }}</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
   </header>
   <nav class="tracking-view-nav tracking-detail-nav v3-tabs" aria-label="{{ __('tracking.project_sections') }}" data-v3-tabs>
-    @foreach(['overview'=>['layout-dashboard','overview'],'oversight'=>['clipboard-check','oversight'],'tasks'=>['list','tasks'],'resources'=>['folder','files'],'notifications'=>['bell','notifications'],'activity'=>['history','activity']] as $id=>[$icon,$label])
+    @foreach(['overview'=>['layout-dashboard','overview'],'oversight'=>['clipboard-check','oversight'],'tasks'=>['list','tasks'],'resources'=>['folders','files'],'notifications'=>['bell','notifications'],'activity'=>['history','activity']] as $id=>[$icon,$label])
       <a href="#admin-{{ $id }}" data-v3-tab><x-icon :name="$icon" size="17"/> {{ __('tracking_v3.'.$label) }}</a>
     @endforeach
   </nav>
@@ -57,7 +57,7 @@
       <p class="tracking-admin-muted">{{ __('tracking_admin.no_payment_change') }}</p>
     </section>
     <section class="v3-surface v3-overview-actions"><h2>{{ __('tracking_v3.quick_actions') }}</h2>
-      <div class="v3-quick-grid">@foreach(['tasks'=>['clipboard-check','tasks'],'resources'=>['folder','files'],'notifications'=>['bell','notifications'],'activity'=>['history','activity']] as $id=>[$icon,$label])
+      <div class="v3-quick-grid">@foreach(['tasks'=>['clipboard-check','tasks'],'resources'=>['folders','files'],'notifications'=>['bell','notifications'],'activity'=>['history','activity']] as $id=>[$icon,$label])
         <a href="#admin-{{ $id }}" data-v3-jump><span class="v3-metric-icon"><x-icon :name="$icon" size="20"/></span><strong>{{ __('tracking_v3.'.$label) }}</strong></a>
       @endforeach</div>
     </section>

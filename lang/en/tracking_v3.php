@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'overview'=>'Overview','tasks'=>'Tasks','timeline'=>'Timeline','files'=>'Files & resources',
+    'calendar'=>'Calendar','overview'=>'Overview','tasks'=>'Tasks','timeline'=>'Timeline','files'=>'Files & resources',
     'delivery'=>'Delivery','activity'=>'Activity','schedule'=>'Schedule','handover'=>'Secure handover',
     'messages'=>'Conversation','close'=>'Close conversation','open_chat'=>'Open conversation',
     'project_health'=>'Project health','workflow'=>'Delivery workflow','milestones'=>'Delivery milestones',

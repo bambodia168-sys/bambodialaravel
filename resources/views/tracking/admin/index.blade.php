@@ -4,7 +4,7 @@
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
 <link rel="stylesheet" href="{{ asset('css/project-tracking-admin.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
 @endpush
 @section('content')
 @php
@@ -30,7 +30,7 @@
       <div class="v3-section-title"><div><h2 id="admin-portfolio-title">{{ __('tracking_admin.portfolio') }}</h2>
         <p>{{ __('tracking.page_scope',['count'=>$orders->count(),'total'=>$orders->total()]) }}</p></div>
         <nav class="v3-view-toggle" aria-label="{{ __('tracking_v3.layout') }}">
-          @foreach(['grid'=>'layout-grid','list'=>'list','board'=>'layers','timeline'=>'activity','calendar'=>'calendar','reports'=>'trending-up'] as $key=>$icon)
+          @foreach(['grid'=>'grid','list'=>'list','board'=>'layers','timeline'=>'activity','calendar'=>'calendar','reports'=>'trending-up'] as $key=>$icon)
             <a href="{{ route('dashboard.tracking.index',array_replace($queryParams,['layout'=>$key])) }}" aria-label="{{ __('tracking_v3.'.$key) }}" title="{{ __('tracking_v3.'.$key) }}" @if($layout===$key) aria-current="page" @endif><x-icon :name="$icon" size="19"/></a>
           @endforeach
         </nav>
@@ -115,7 +115,7 @@
     <aside class="v3-portfolio-aside">
       <section class="v3-surface v3-attention">
         <div class="v3-section-title"><h2>{{ __('tracking_v3.attention') }}</h2><span class="v3-metric-icon v3-tone-amber"><x-icon name="alert" size="18"/></span></div>
-        @foreach([['clock','followups',$stats->followups],['clipboard-check','unmanaged',$stats->unmanaged],['folder','archived',$stats->archived]] as [$icon,$key,$value])
+        @foreach([['clock','followups',$stats->followups],['clipboard-check','unmanaged',$stats->unmanaged],['archive','archived',$stats->archived]] as [$icon,$key,$value])
           <a href="{{ route('dashboard.tracking.index',['filter'=>$key,'layout'=>$layout]) }}" class="v3-attention-row"><x-icon :name="$icon" size="18"/><span>{{ __('tracking_v3.'.$key) }}</span><strong>{{ number_format((int)$value) }}</strong></a>
         @endforeach
       </section>

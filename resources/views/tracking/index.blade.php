@@ -3,7 +3,7 @@
 @section('title', __('tracking.title'))
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
-<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
 @endpush
 @section('content')
 @php

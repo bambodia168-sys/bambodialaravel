@@ -19,9 +19,9 @@
 .tracking-v3 .v3-page-head p,.tracking-v3 .v3-detail-head p{font-size:13px;line-height:1.6;margin:0;color:var(--v3-muted)}
 .tracking-v3 .v3-detail-head .tracking-back{font-size:12px;margin-bottom:12px}
 .tracking-v3 .tracking-reference{font-size:11px;font-weight:650;letter-spacing:.025em;color:var(--v3-muted)}
-.tracking-v3 .tracking-detail-title{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.tracking-v3 .tracking-detail-title{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);align-items:end;gap:16px}
 .tracking-v3 .tracking-detail-title>div:first-child{min-width:0}
-.tracking-v3 .v3-detail-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;max-width:40%}
+.tracking-v3 .v3-detail-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;max-width:100%}
 .tracking-v3 .v3-detail-actions .btn{font-size:12px;min-height:40px;white-space:normal;text-align:center}
 .tracking-v3 .v3-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 26px}
 .tracking-v3 .v3-metric{min-width:0;display:flex;align-items:center;gap:12px;padding:15px 13px;background:var(--v3-card);border:1px solid var(--v3-edge);border-radius:14px;box-shadow:var(--v3-shadow)}
@@ -182,13 +182,16 @@
 .tracking-v3 .v3-existing-files input{width:auto;margin:0}
 .tracking-v3 :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid var(--v3-blue);outline-offset:3px}
 @media(max-width:1180px){
+  .tracking-v3 .v3-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tracking-v3 .tracking-detail-title{grid-template-columns:minmax(0,1fr)}
+  .tracking-v3 .v3-detail-actions{justify-content:flex-start}
   .tracking-v3 .v3-portfolio-grid{grid-template-columns:minmax(0,1fr)}
   .tracking-v3 .v3-portfolio-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:850px){
   .tracking-v3 .v3-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:18px}
   .tracking-v3 .v3-detail-actions{max-width:none;justify-content:flex-start}
-  .tracking-v3 .tracking-detail-title{align-items:flex-start;flex-direction:column}
+  .tracking-v3 .tracking-detail-title{align-items:start}
   .tracking-v3 .v3-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tracking-v3 .v3-overview-grid>.v3-surface{padding:14px}
   .tracking-v3 .v3-overview-updates .tracking-activity{grid-template-columns:minmax(0,1fr)}

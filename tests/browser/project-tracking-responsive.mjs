@@ -9,7 +9,7 @@ const output = process.env.BROWSER_ARTIFACT_DIR || 'browser-artifacts';
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({headless:true});
 const dimensions = [
-  ['desktop',{width:1440,height:960}], ['tablet',{width:768,height:1024}], ['mobile',{width:390,height:844}],
+  ['desktop',{width:1440,height:960}], ['compact-desktop',{width:1024,height:900}], ['tablet',{width:768,height:1024}], ['mobile',{width:390,height:844}],
 ];
 const roles = [
   ['customer','account','/account/tracking'], ['creator','creator','/studio/tracking'],
@@ -64,6 +64,12 @@ try {
           await visit(page,path);
           assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
           const label=[role,device,theme,name].join('-');
+          assert.equal(await page.locator(selector).evaluate(el=>[...el.querySelectorAll('[aria-label], [title]')].some(node=>/^(tracking_v3\.)/.test(node.getAttribute('aria-label')||'')||/^(tracking_v3\.)/.test(node.getAttribute('title')||''))),false,label+' translated labels');
+          if (admin && name==='portfolio') {
+            assert.equal(await page.locator('.v3-view-toggle a[aria-label="Calendar"]').count(),1,label+' calendar label');
+            if(device==='compact-desktop') assert.equal(await page.locator('.v3-metrics').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,label+' metric columns');
+          }
+          assert.equal(await page.locator(selector).evaluate(el=>[...el.querySelectorAll('.v3-view-toggle a svg, .v3-tabs a svg, .v3-quick-grid a svg, .v3-attention-row svg')].some(svg=>svg.children.length===1 && svg.firstElementChild.tagName.toLowerCase()==='circle')),false,label+' distinct icons');
           await inspect(page,layout,selector,label);
           if(name==='detail') {
             await page.locator('.v3-enhanced').waitFor();

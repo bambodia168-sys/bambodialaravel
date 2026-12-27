@@ -7,7 +7,7 @@
 <script defer src="{{ asset('js/tracking-rich-editor.js') }}?v=2"></script>
 <script defer src="{{ asset('js/project-tracking.js') }}?v=4"></script>
 <script defer src="{{ asset('js/tracking-conversation.js') }}?v=4"></script>
-<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=2">
 <script defer src="{{ asset('js/project-tracking-v3.js') }}?v=1"></script>
 @endpush
 @section('content')
@@ -43,7 +43,7 @@
     @endif
   </div>
   <nav class="tracking-view-nav tracking-detail-nav v3-tabs" aria-label="{{ __('tracking.project_sections') }}" data-v3-tabs>
-    @foreach(['tracking-overview'=>['layout-dashboard','overview'],'tracking-tasks'=>['clipboard-check','tasks'],'tracking-delivery'=>['file-check','delivery'],'tracking-schedule'=>['calendar','schedule'],'tracking-resources'=>['folder','files'],'tracking-one-time'=>['lock-keyhole','handover'],'tracking-activity'=>['history','activity'],'tracking-order'=>['shield-check','order']] as $anchor=>[$icon,$label])
+    @foreach(['tracking-overview'=>['layout-dashboard','overview'],'tracking-tasks'=>['clipboard-check','tasks'],'tracking-delivery'=>['file-check','delivery'],'tracking-schedule'=>['calendar','schedule'],'tracking-resources'=>['folders','files'],'tracking-one-time'=>['lock-keyhole','handover'],'tracking-activity'=>['history','activity'],'tracking-order'=>['shield-check','order']] as $anchor=>[$icon,$label])
       <a href="#{{ $anchor }}" data-v3-tab><x-icon :name="$icon" size="17"/> {{ __('tracking_v3.'.$label) }}</a>
     @endforeach
   </nav>
@@ -88,7 +88,7 @@
     <section class="v3-surface v3-overview-actions"><h2>{{ __('tracking_v3.quick_actions') }}</h2>
       <div class="v3-quick-grid">
         <a href="#tracking-conversation" data-v3-chat-toggle aria-controls="tracking-conversation"><span class="v3-metric-icon"><x-icon name="message" size="20"/></span><strong>{{ __('tracking_v3.messages') }}</strong></a>
-        @foreach(['tracking-tasks'=>['clipboard-check','view_tasks'],'tracking-resources'=>['folder','view_files'],'tracking-delivery'=>['file-check','delivery']] as $anchor=>[$icon,$label])
+        @foreach(['tracking-tasks'=>['clipboard-check','view_tasks'],'tracking-resources'=>['folders','view_files'],'tracking-delivery'=>['file-check','delivery']] as $anchor=>[$icon,$label])
           <a href="#{{ $anchor }}" data-v3-jump><span class="v3-metric-icon"><x-icon :name="$icon" size="20"/></span><strong>{{ __('tracking_v3.'.$label) }}</strong></a>
         @endforeach
       </div>
