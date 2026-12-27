@@ -26,6 +26,7 @@
     @include('layouts.partials.mini-cart-assets')
   @endif
   <link rel="stylesheet" href="{{ asset('css/workspace-glass-sidebar.css') }}?v=4">
+  <link rel="stylesheet" href="{{ asset('css/workspace-responsive-filters.css') }}?v=1">
   <script defer src="{{ asset('js/workspace-glass-sidebar.js') }}?v=2"></script>
   @stack('head')
 </head>

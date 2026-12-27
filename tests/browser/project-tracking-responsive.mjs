@@ -234,6 +234,45 @@ try {
       assert.ok(await page.locator('#admin-resources > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-resource form');
     }
+    // General UI audit on the same isolated accounts. No production writes.
+    const auditRoutes = ({
+      admin: ['/dashboard/product-manager'],
+      staff: ['/dashboard/support-center'],
+      creator: ['/studio/listings', '/builder?type=product', '/builder?type=project', '/builder?type=service', '/builder?type=freelance'],
+      customer: ['/account', '/builder?type=job', '/', '/search?type=product', '/jobs', '/creators'],
+    })[role];
+    const auditDimensions = [dimensions[0], dimensions[2], dimensions[3], ['narrow-phone', {width:320,height:700}]];
+    for (const [device,viewport] of auditDimensions) {
+      await page.setViewportSize(viewport);
+      for (const theme of ['light','dark']) {
+        await page.evaluate(value=>localStorage.setItem('bambodia-theme',value),theme);
+        for (const path of auditRoutes) {
+          await visit(page,path);
+          const label=[role,device,theme,path].join(' ');
+          assert.equal(await page.locator('html').getAttribute('data-theme'),theme,label);
+          const geometry=await page.evaluate(()=>{
+            const w=document.documentElement.clientWidth;
+            const filters=[...document.querySelectorAll('.workspace-body #workspace-content form.table-search')].filter(form=>form.getClientRects().length);
+            const clipped=[];
+            for (const form of filters) {
+              const bounds=form.getBoundingClientRect();
+              for (const control of form.querySelectorAll('input:not([type="hidden"]), select, button, a.btn')) {
+                const r=control.getBoundingClientRect();
+                if (r.width>0 && r.height>0 && (r.left<bounds.left-2 || r.right>bounds.right+2 || r.right>w+2)) clipped.push(control.getAttribute('aria-label')||control.textContent.trim()||control.name);
+              }
+            }
+            return {viewport:w,documentWidth:document.documentElement.scrollWidth,filters:filters.length,clipped};
+          });
+          assert.ok(geometry.documentWidth<=geometry.viewport+2,label+' document overflow '+JSON.stringify(geometry));
+          if(viewport.width<=850) assert.deepEqual(geometry.clipped,[],label+' inaccessible filter controls');
+          if(role==='admin' && path==='/dashboard/product-manager') assert.ok(geometry.filters>0,label+' expected filter regression fixture');
+          if(path.startsWith('/builder')) {
+            assert.ok(await page.locator('[data-builder-studio]').isVisible(),label+' builder rendered');
+          }
+          console.log('PASS responsive audit '+label);
+        }
+      }
+    }
     await page.close();
   }
 } finally { await browser.close(); }
