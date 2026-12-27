@@ -416,6 +416,14 @@ Route::middleware('auth')->group(function (): void {
     Route::patch('/tracking/orders/{reference}/tasks/{task}', [ProjectTrackingController::class, 'updateTask'])
         ->where('reference', OrderReference::ROUTE)->whereNumber('task')
         ->middleware('throttle:20,1')->name('tracking.tasks.update');
+    Route::post('/tracking/orders/{reference}/resources', [ProjectTrackingController::class, 'addResource'])
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:12,1')->name('tracking.resources.store');
+    Route::patch('/tracking/orders/{reference}/resources/{resource}', [ProjectTrackingController::class, 'updateResource'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('resource')
+        ->middleware('throttle:20,1')->name('tracking.resources.update');
+    Route::delete('/tracking/orders/{reference}/resources/{resource}', [ProjectTrackingController::class, 'deleteResource'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('resource')
+        ->middleware('throttle:12,1')->name('tracking.resources.destroy');
     Route::post('/tracking/orders/{reference}/extensions', [ProjectTrackingController::class, 'requestExtension'])
         ->where('reference', OrderReference::ROUTE)->middleware('throttle:6,1')->name('tracking.extensions.store');
     Route::patch('/tracking/orders/{reference}/extensions/{extension}', [ProjectTrackingController::class, 'decideExtension'])
@@ -944,3 +952,4 @@ Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap
 
 // Only unmatched GET requests may use managed legacy redirects; all other URLs remain 404.
 Route::fallback([SeoController::class, 'missing']);
+

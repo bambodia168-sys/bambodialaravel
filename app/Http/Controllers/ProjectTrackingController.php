@@ -8,30 +8,32 @@ use App\Models\MarketplaceListing;
 use App\Models\MarketplaceOrder;
 use App\Models\FreelanceContract;
 use App\Models\ServiceInquiry;
+use App\Support\TrackingWorkspaceView;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 final class ProjectTrackingController extends Controller
 {
     private const TYPES = ['service', 'project', 'freelance'];
     private const TASK_STATUSES = ['planned', 'in_progress', 'completed'];
+    public const RESOURCE_KINDS = ['repository', 'pull_request', 'pipeline', 'deployment', 'bug', 'documentation', 'performance'];
+    public const RESOURCE_STATUSES = ['reference', 'pending', 'passed', 'failed', 'resolved'];
 
-    public function creatorIndex(Request $request): View
+    public function creatorIndex(Request $request): Response
     {
         return $this->index($request, 'creator');
     }
 
-    public function customerIndex(Request $request): View
+    public function customerIndex(Request $request): Response
     {
         return $this->index($request, 'account');
     }
 
-    public function index(Request $request, string $workspace): View
+    public function index(Request $request, string $workspace): Response
     {
         abort_unless(config('commerce.enabled'), 404);
         abort_unless(in_array($workspace, ['creator', 'account'], true), 404);
@@ -42,12 +44,16 @@ final class ProjectTrackingController extends Controller
             'status' => ['nullable', Rule::in(['all', 'awaiting_requirements', 'in_progress', 'delivered',
                 'revision_requested', 'accepted'])],
             'q' => ['nullable', 'string', 'max:120'],
+            'view' => ['nullable', Rule::in(TrackingWorkspaceView::PORTFOLIO_VIEWS)],
+            'month' => ['nullable', 'date_format:Y-m', 'regex:/\A20[0-9]{2}-(0[1-9]|1[0-2])\z/'],
         ]);
         $type = $filters['type'] ?? 'all';
         $status = $filters['status'] ?? 'all';
         $search = trim($filters['q'] ?? '');
+        $view = $filters['view'] ?? 'overview';
+        $month = TrackingWorkspaceView::month($filters['month'] ?? null);
         $ownerKey = $workspace === 'creator' ? 'seller_id' : 'buyer_id';
-        $orders = MarketplaceOrder::query()->where($ownerKey, $request->user()->id)
+        $matchingOrders = MarketplaceOrder::query()->where($ownerKey, $request->user()->id)
             ->where('status', 'completed')
             ->whereHas('paidAttempt')
             ->whereIn('marketplace_listing_id', MarketplaceListing::query()->select('id')
@@ -61,9 +67,14 @@ final class ProjectTrackingController extends Controller
                     ? $filter->where(fn (Builder $q) => $q->whereNull('delivery_status')
                         ->orWhere('delivery_status', $status))
                     : $filter->where('delivery_status', $status)))
-            ->with(['serviceInquiry', 'paidAttempt'])
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
-                ->matchingReference($search)->orWhere('listing_title', 'like', '%'.$search.'%')))
+                ->matchingReference($search)->orWhere('listing_title', 'like', '%'.$search.'%')));
+        $stageTotals = ServiceInquiry::query()
+            ->whereIn('marketplace_order_id', (clone $matchingOrders)->select('marketplace_orders.id'))
+            ->selectRaw('delivery_status, COUNT(*) as total')->groupBy('delivery_status')->get()
+            ->groupBy(fn ($row) => $row->delivery_status ?? 'awaiting_requirements')
+            ->map(fn ($rows) => (int) $rows->sum('total'));
+        $orders = (clone $matchingOrders)->with(['serviceInquiry', 'paidAttempt'])
             ->latest('id')->paginate(12)->withQueryString();
         $contracts = FreelanceContract::query()
             ->where(fn (Builder $q) => $q->where('client_id', $request->user()->id)
@@ -76,12 +87,51 @@ final class ProjectTrackingController extends Controller
             ->whereIn('id', $orders->getCollection()->pluck('marketplace_listing_id')->all())
             ->pluck('type', 'id');
 
-        return view('tracking.index', compact('orders', 'workspace', 'status', 'type', 'search', 'listingTypes', 'contracts'));
+        // Schedule data is bounded to the current page (12 verified orders).
+        // No cross-account fetches, external APIs, or per-card queries.
+        $ids = $orders->getCollection()->modelKeys();
+        $tasksByOrder = DB::table('order_tracking_tasks')->whereIn('marketplace_order_id', $ids)
+            ->orderBy('position')->get()->groupBy('marketplace_order_id');
+        $latestApproved = DB::table('order_tracking_extension_requests')
+            ->selectRaw('MAX(id)')->whereIn('marketplace_order_id', $ids)->where('status', 'approved')
+            ->groupBy('marketplace_order_id');
+        $targetDates = DB::table('order_tracking_extension_requests')->whereIn('id', $latestApproved)
+            ->pluck('proposed_due_on', 'marketplace_order_id');
+        $today = now()->toDateString();
+        $projects = $orders->getCollection()->map(function ($order) use ($tasksByOrder, $targetDates, $today) {
+            $tasks = $tasksByOrder->get($order->id, collect());
+            $stage = $order->serviceInquiry->deliveryStatus();
+            $target = $targetDates->get($order->id);
+            $active = in_array($stage, ['awaiting_requirements', 'in_progress', 'revision_requested'], true);
+            $overdue = $active ? $tasks->filter(fn ($task) => TrackingWorkspaceView::isOverdue($task, $today))->count() : 0;
+            return [
+                'order' => $order, 'stage' => $stage, 'tasks' => $tasks,
+                'progress' => TrackingWorkspaceView::progress($stage, $tasks),
+                'completed' => $tasks->where('status', 'completed')->count(),
+                'overdue' => $overdue, 'target' => $target,
+                'risk' => $active && ($overdue > 0 || ($target && $target < $today)),
+            ];
+        });
+        $events = $projects->flatMap(fn ($project) => TrackingWorkspaceView::events(
+            $project['tasks'], $project['target'], $project['order']->listing_title,
+            route('tracking.orders.show', $project['order']->reference())
+        ))->sortBy('date')->values();
+
+        return response()->view('tracking.index', compact('orders', 'workspace', 'status', 'type', 'search',
+            'listingTypes', 'contracts', 'view', 'month', 'projects', 'events', 'today', 'stageTotals'
+        ))->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, string $reference): Response
     {
         $order = $this->verifiedOrder($request, $reference);
+        $filters = $request->validate([
+            'task_view' => ['nullable', Rule::in(TrackingWorkspaceView::TASK_VIEWS)],
+            'month' => ['nullable', 'date_format:Y-m', 'regex:/\A20[0-9]{2}-(0[1-9]|1[0-2])\z/'],
+        ]);
+        $taskView = $filters['task_view'] ?? 'list';
+        $month = TrackingWorkspaceView::month($filters['month'] ?? null);
+        $today = now()->toDateString();
         $inquiry = $order->serviceInquiry;
         $inquiry->load(['client:id,name', 'creator:id,name']);
         $messageTotal = $inquiry->messages()->count();
@@ -101,17 +151,14 @@ final class ProjectTrackingController extends Controller
         $extensions = DB::table('order_tracking_extension_requests')
             ->where('marketplace_order_id', $order->id)->latest('id')->limit(10)->get();
         $pendingExtension = $extensions->firstWhere('status', 'pending');
-        $targetDate = $extensions->firstWhere('status', 'approved')?->proposed_due_on;
+        $targetDate = DB::table('order_tracking_extension_requests')->where('marketplace_order_id', $order->id)
+            ->where('status', 'approved')->latest('id')->value('proposed_due_on');
         $completed = $tasks->where('status', 'completed')->count();
         $deliveryStatus = $inquiry->deliveryStatus();
-        $progress = match ($deliveryStatus) {
-            'awaiting_requirements' => 10,
-            'in_progress' => $tasks->count() ? 35 + (int) round(35 * $completed / $tasks->count()) : 45,
-            'delivered' => 85,
-            'revision_requested' => 65,
-            'accepted' => 100,
-            default => 0,
-        };
+        $progress = TrackingWorkspaceView::progress($deliveryStatus, $tasks);
+        $events = TrackingWorkspaceView::events($tasks, $targetDate, $order->listing_title,
+            route('tracking.orders.show', $order->reference()))->sortBy('date')->values();
+        $overdueTasks = $tasks->filter(fn ($task) => TrackingWorkspaceView::isOverdue($task, $today))->count();
 
         $timeline = collect([[
             'time' => $order->completed_at, 'title' => 'Verified order opened',
@@ -157,12 +204,15 @@ final class ProjectTrackingController extends Controller
         $timeline = $timeline->filter(fn (array $entry) => $entry['time'] !== null)
             ->sortByDesc('time')->take(24)->values();
 
+        $resources = DB::table('order_tracking_resources')->where('marketplace_order_id', $order->id)
+            ->latest('id')->limit(40)->get();
         $creatorView = (int) $request->user()->id === (int) $order->seller_id;
         $listingType = MarketplaceListing::query()->whereKey($order->marketplace_listing_id)->value('type');
         return response()->view('tracking.show', compact(
             'order', 'inquiry', 'messages', 'messageTotal', 'hasEarlierMessages', 'oneTimeNotes', 'deliveries', 'currentDelivery',
             'tasks', 'extensions', 'pendingExtension', 'targetDate', 'completed',
-            'deliveryStatus', 'progress', 'timeline', 'creatorView', 'listingType'
+            'deliveryStatus', 'progress', 'timeline', 'creatorView', 'listingType',
+            'taskView', 'month', 'today', 'events', 'overdueTasks', 'resources'
         ))->header('Cache-Control', 'private, no-store');
     }
 
@@ -193,7 +243,10 @@ final class ProjectTrackingController extends Controller
     public function updateTask(Request $request, string $reference, int $task): RedirectResponse
     {
         $order = $this->verifiedOrder($request, $reference, sellerOnly: true);
-        $data = $request->validate(['status' => ['required', Rule::in(self::TASK_STATUSES)]]);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(self::TASK_STATUSES)],
+            'task_view' => ['nullable', Rule::in(TrackingWorkspaceView::TASK_VIEWS)],
+        ]);
         DB::transaction(function () use ($request, $order, $task, $data) {
             $locked = $this->lockOrder($request, $order->id, sellerOnly: true);
             abort_if(in_array($locked->serviceInquiry->deliveryStatus(), ['accepted', 'delivered'], true), 409,
@@ -208,7 +261,84 @@ final class ProjectTrackingController extends Controller
             $this->notify($request, $locked, 'task_updated', 'Tracking task updated',
                 'The creator updated project checklist progress.');
         }, 3);
+        if (($data['task_view'] ?? null) === 'board') {
+            return redirect()->route('tracking.orders.show', ['reference' => $order->reference(), 'task_view' => 'board'])
+                ->withFragment('tracking-tasks')->with('status', 'Task progress updated.');
+        }
         return $this->back($order, 'Task progress updated.');
+    }
+
+    public function addResource(Request $request, string $reference): RedirectResponse
+    {
+        $order = $this->verifiedOrder($request, $reference, sellerOnly: true);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(self::RESOURCE_KINDS)],
+            'title' => ['required', 'string', 'max:160'],
+            'url' => ['bail', 'required', 'string', 'max:2048', 'url:https', function ($attribute, $value, $fail) {
+                $parts = parse_url($value);
+                if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https'
+                    || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+                    $fail(__('tracking.invalid_resource_url'));
+                }
+            }],
+            'status' => ['required', Rule::in(self::RESOURCE_STATUSES)],
+            'measured_on' => ['exclude_unless:kind,performance', 'required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'performance_score' => ['exclude_unless:kind,performance', 'nullable', 'integer', 'min:0', 'max:100'],
+            'lcp_ms' => ['exclude_unless:kind,performance', 'nullable', 'integer', 'min:0', 'max:3600000'],
+            'tbt_ms' => ['exclude_unless:kind,performance', 'nullable', 'integer', 'min:0', 'max:3600000'],
+            'ttfb_ms' => ['exclude_unless:kind,performance', 'nullable', 'integer', 'min:0', 'max:3600000'],
+        ]);
+        if ($data['kind'] === 'performance' && collect(['performance_score','lcp_ms','tbt_ms','ttfb_ms'])
+            ->every(fn ($field) => ! isset($data[$field]))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['performance_score' => __('tracking.metric_required')]);
+        }
+        DB::transaction(function () use ($request, $order, $data) {
+            $locked = $this->lockOrder($request, $order->id, sellerOnly: true);
+            abort_if(in_array($locked->serviceInquiry->deliveryStatus(), ['accepted','delivered'], true), 409);
+            abort_if(DB::table('order_tracking_resources')->where('marketplace_order_id', $locked->id)->count() >= 40, 409);
+            DB::table('order_tracking_resources')->insert($data + [
+                'marketplace_order_id' => $locked->id, 'created_by' => $request->user()->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->notify($request, $locked, 'resource_added', 'Project reference added', 'The creator added a project reference.');
+        }, 3);
+        return redirect()->route('tracking.orders.show', $order->reference())->withFragment('tracking-resources')
+            ->with('status', __('tracking.resource_added'));
+    }
+
+    public function updateResource(Request $request, string $reference, int $resource): RedirectResponse
+    {
+        $order = $this->verifiedOrder($request, $reference, sellerOnly: true);
+        $data = $request->validate(['status' => ['required', Rule::in(self::RESOURCE_STATUSES)]]);
+        DB::transaction(function () use ($request, $order, $resource, $data) {
+            $locked = $this->lockOrder($request, $order->id, sellerOnly: true);
+            abort_if(in_array($locked->serviceInquiry->deliveryStatus(), ['accepted','delivered'], true), 409);
+            $record = DB::table('order_tracking_resources')->where('marketplace_order_id', $locked->id)
+                ->where('id', $resource)->lockForUpdate()->first();
+            abort_unless($record !== null, 404);
+            if ($record->status !== $data['status']) {
+                DB::table('order_tracking_resources')->where('id', $resource)
+                    ->update(['status'=>$data['status'], 'updated_at'=>now()]);
+                $this->notify($request, $locked, 'resource_updated', 'Project reference updated', 'The creator updated a project reference.');
+            }
+        }, 3);
+        return redirect()->route('tracking.orders.show', $order->reference())->withFragment('tracking-resources')
+            ->with('status', __('tracking.resource_updated'));
+    }
+
+    public function deleteResource(Request $request, string $reference, int $resource): RedirectResponse
+    {
+        $order = $this->verifiedOrder($request, $reference, sellerOnly: true);
+        DB::transaction(function () use ($request, $order, $resource) {
+            $locked = $this->lockOrder($request, $order->id, sellerOnly: true);
+            abort_if(in_array($locked->serviceInquiry->deliveryStatus(), ['accepted','delivered'], true), 409);
+            $deleted = DB::table('order_tracking_resources')->where('marketplace_order_id', $locked->id)
+                ->where('id', $resource)->delete();
+            abort_unless($deleted === 1, 404);
+            $this->notify($request, $locked, 'resource_removed', 'Project reference removed', 'The creator removed a project reference.');
+        }, 3);
+        return redirect()->route('tracking.orders.show', $order->reference())->withFragment('tracking-resources')
+            ->with('status', __('tracking.resource_removed'));
     }
 
     public function requestExtension(Request $request, string $reference): RedirectResponse
@@ -286,3 +416,4 @@ final class ProjectTrackingController extends Controller
             ->with('status', $message);
     }
 }
+

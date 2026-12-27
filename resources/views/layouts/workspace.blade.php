@@ -152,6 +152,7 @@
       ]],
       ['heading'=>'Client Work','items'=>[
         ...(config('commerce.enabled') ? [['route'=>'studio.orders.index','label'=>'Sales Orders','icon'=>'package']] : []),
+        ...(config('commerce.enabled') ? [['route'=>'studio.tracking.index','label'=>__('tracking.title'),'icon'=>'clipboard-check']] : []),
         ...(config('commerce.enabled') ? [['route'=>'studio.commerce-operations','label'=>'Sales Settlements','icon'=>'file-check']] : []),
         ['route'=>'studio.inquiries','label'=>'Client Inquiries','icon'=>'message'],
         ['route'=>'contracts.index','label'=>'Contracts','icon'=>'file-check','params'=>['workspace'=>'creator']],
@@ -199,6 +200,7 @@
       ]],
       ['heading'=>'Orders & Communication','items'=>[
         ...(config('commerce.enabled') ? [['route'=>'account.orders.index','label'=>'Order History','icon'=>'clock']] : []),
+        ...(config('commerce.enabled') ? [['route'=>'account.tracking.index','label'=>__('tracking.title'),'icon'=>'clipboard-check']] : []),
         ['route'=>'contracts.index','label'=>'My Contracts','icon'=>'file-check'],
         ['route'=>'jobs.mine','label'=>'My Job Posts','icon'=>'briefcase','roles'=>['customer','subscriber','super_admin']],
         ['route'=>'account.inquiries','label'=>'Service Requests','icon'=>'message','roles'=>['customer','subscriber']],
@@ -258,6 +260,7 @@
             @continue(isset($item['roles']) && !in_array($user->role,$item['roles'],true))
             @php
               $match = ($currentName === $item['route']
+                || (in_array($item['route'], ['studio.tracking.index','account.tracking.index'], true) && str_starts_with($currentName, 'tracking.'))
                 || ($item['route'] === 'dashboard.users' && str_starts_with($currentName, 'dashboard.users.'))
                 || ($item['route'] === 'dashboard.knowledge.index' && str_starts_with($currentName, 'dashboard.knowledge.')))
                 && (!isset($item['params']) || (request()->route('type') === ($item['params']['type'] ?? null)));
@@ -360,3 +363,4 @@
 </div>
 </body>
 </html>
+
