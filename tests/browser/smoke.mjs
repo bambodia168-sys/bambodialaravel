@@ -330,6 +330,12 @@ try {
         await page.evaluate(()=>{document.documentElement.dataset.theme=localStorage.getItem('bambodia-theme')||'light';});
         const badgeRail=avatarCard.locator('.public-creator-badge-rail');
         const badgeTrack=avatarCard.locator('.public-creator-badge-track');
+        const hiddenCopies=await freelancerCards.evaluateAll(cards=>cards
+          .filter(card=>!card.getClientRects().length)
+          .reduce((total,card)=>total+card.querySelectorAll('[data-creator-badge-copy]').length,0));
+        if(hiddenCopies) throw new Error(device.name+' hidden creator cards must not clone badge rows on initial render');
+        await badgeRail.scrollIntoViewIfNeeded();
+        await avatarCard.locator('[data-creator-badges][data-overflowing] [data-creator-badge-copy]').waitFor({state:'attached'});
         if(await avatarCard.locator('[data-creator-badge-copy][aria-hidden="true"][inert]').count()!==1 ||
            await freelancerCards.locator('.public-creator-badge-toggle').count() ||
            await badgeTrack.evaluate(el=>getComputedStyle(el).animationName)!=='public-creator-badge-scroll')

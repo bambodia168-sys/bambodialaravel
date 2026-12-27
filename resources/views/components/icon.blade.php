@@ -14,6 +14,9 @@ $paths = [
     'badge-check' => '<path d="m12 2 3 2 4-1 1 4 3 3-2 4 1 4-4 1-3 3-4-2-4 1-1-4-3-3 2-4-1-4 4-1zM8 12l3 3 5-6"/>',
     'target' => '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     'crown' => '<path d="m2 7 5 5 5-8 5 8 5-5-2 13H4zM5 20h14"/>',
+    'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/>',
+    'folder-open' => '<path d="M3 7h7l2 2h9l-3 11H3zM3 7V5h6l2 2h8v2"/>',
+    'clipboard-list' => '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h6"/>',
     'clock-check' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2m-7 2 2 2 4-4"/>',
     'medal' => '<circle cx="12" cy="15" r="6"/><path d="m8 10-3-8h5l2 6m4 2 3-8h-5l-2 6"/>',
     'handshake' => '<path d="m2 8 6-4 5 2 4-2 5 4-5 7-4 3-3-1-2-2-3-2zM8 11l4-3 4 3M8 15l2 2m3-1 2 1"/>',
@@ -138,3 +141,4 @@ $paths = [
 ];
 @endphp
 <svg width="{{ $size }}" height="{{ $size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" {{ $attributes }}>{!! $paths[$name] ?? '<circle cx="12" cy="12" r="9"/>' !!}</svg>
+

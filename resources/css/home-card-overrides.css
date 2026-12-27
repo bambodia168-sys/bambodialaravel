@@ -1,0 +1,3 @@
+/* Home-only styles retain their original cascade order. */
+@import "../../public/css/home-type-directory.css";
+@import "../../public/css/public-creator-cards.css";

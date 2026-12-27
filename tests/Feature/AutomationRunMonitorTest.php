@@ -29,8 +29,9 @@ final class AutomationRunMonitorTest extends TestCase
     {
         config(['cache.default'=>'array']);
         Cache::store('array')->flush();
-        $this->assertCount(14,AutomationRunMonitor::report()['rows']);
+        $this->assertCount(15,AutomationRunMonitor::report()['rows']);
         $this->assertSame('Not yet observed',$this->state('Bot protection monitoring'));
+        $this->assertSame('Not yet observed',$this->state('Public avatar thumbnails'));
         AutomationRunMonitor::record('bot-scan','started');
         $this->assertSame('Started; exit not observed',$this->state('Bot protection monitoring'));
         AutomationRunMonitor::record('bot-scan','succeeded');

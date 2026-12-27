@@ -6,4 +6,4 @@
   data-light-href="{{ $siteFaviconLight }}" data-dark-href="{{ $siteFaviconDark }}">
 <link rel="apple-touch-icon" href="{{ \App\Models\SiteBrandAsset::urlFor('touch_icon') }}">
 <link rel="manifest" href="{{ route('localized.'.app()->getLocale().'.site.manifest') }}">
-<script defer src="{{ asset('js/site-identity-theme-icon.js') }}?v=1"></script>
+<script defer fetchpriority="low" src="{{ asset('js/site-identity-theme-icon.js') }}?v=2"></script>

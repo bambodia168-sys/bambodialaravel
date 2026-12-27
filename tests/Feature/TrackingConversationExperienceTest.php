@@ -118,6 +118,118 @@ final class TrackingConversationExperienceTest extends TestCase
             ->assertDontSee('<script>alert',false)->assertSee('Safe content');
     }
 
+    public function test_named_topics_are_private_isolated_and_archived_without_losing_history(): void
+    {
+        config(['commerce.enabled'=>true]);
+        [$buyer,$creator,$order,$inquiry]=$this->workspace();
+        [$otherBuyer,$otherCreator,$otherOrder]=$this->workspace();
+        $ref=$order->reference();
+        $directory=route('tracking.conversation.topics',$ref);
+        $send=route('tracking.conversation.send',$ref);
+        $poll=route('tracking.conversation.messages',$ref);
+        $legacy=$inquiry->messages()->create(['sender_id'=>$buyer->id,'body'=>'Legacy project record']);
+        $topic=$this->actingAs($creator)->postJson($directory,['title'=>'Design feedback'])->assertCreated()->json('id');
+        $second=$this->actingAs($buyer)->postJson($directory,['title'=>'Delivery questions'])->assertCreated()->json('id');
+        $this->getJson($directory)->assertOk()->assertJsonCount(3,'topics');
+        $this->postJson($send,['topic'=>$topic,'message'=>'Design topic only'])->assertCreated()->assertJsonPath('total',1);
+        $record=$this->postJson($send,['topic'=>$second,'message'=>'Delivery topic only'])->assertCreated()->json('id');
+        $this->postJson($send,['message'=>'General topic only'])->assertCreated()->assertJsonPath('total',2);
+        $general=$this->getJson($poll)->assertOk()->assertJsonPath('total',2);
+        $this->assertStringContainsString('Legacy project record',$general->json('html'));
+        $this->assertStringNotContainsString('Design topic only',$general->json('html'));
+        $design=$this->getJson($poll.'?topic='.$topic)->assertOk()->assertJsonPath('total',1);
+        $this->assertStringContainsString('Design topic only',$design->json('html'));
+        $this->assertStringNotContainsString('Delivery topic only',$design->json('html'));
+        $this->get(route('inquiries.show',$inquiry))->assertOk()->assertDontSee('Design topic only')->assertSee('General topic only');
+        $this->patchJson($directory.'/'.$topic,['title'=>'Other participant cannot rename'])->assertNotFound();
+        $this->patchJson(route('tracking.conversation.update',[$ref,$record]),['message'=>'Edited delivery','revision'=>0])
+            ->assertOk()->assertJsonPath('total',1);
+        $this->actingAs($creator)->patchJson($directory.'/'.$topic,['title'=>'Design review','archived'=>true])->assertOk();
+        $this->getJson($poll.'?topic='.$topic)->assertOk()->assertJsonPath('archived',true)->assertJsonPath('total',1);
+        $this->postJson($send,['topic'=>$topic,'message'=>'Blocked archived message'])->assertConflict();
+        $this->patchJson($directory.'/'.$topic,['archived'=>false])->assertOk();
+        $this->postJson($send,['topic'=>$topic,'message'=>'Restored conversation'])->assertCreated()->assertJsonPath('total',2);
+        $this->actingAs($otherBuyer)->getJson($directory)->assertNotFound();
+        $foreign=route('tracking.conversation.messages',$otherOrder->reference()).'?topic='.$topic;
+        $this->getJson($foreign)->assertNotFound();
+        $this->postJson(route('tracking.conversation.send',$otherOrder->reference()),['topic'=>$topic,'message'=>'Cross-order topic'])->assertNotFound();
+        $this->actingAs($this->account('admin'))->getJson($directory)->assertNotFound();
+        $this->assertDatabaseHas('service_inquiry_messages',['id'=>$legacy->id,'tracking_topic_id'=>null,'body'=>'Legacy project record']);
+    }
+
+    public function test_chat_polling_has_a_separate_bounded_budget_from_mutations(): void
+    {
+        config(['commerce.enabled'=>true]);
+        [$buyer,$creator,$order]=$this->workspace();
+        $ref=$order->reference();
+        $directory=route('tracking.conversation.topics',$ref);
+        $poll=route('tracking.conversation.messages',$ref);
+        $send=route('tracking.conversation.send',$ref);
+        $this->actingAs($creator);
+        // Multi-window polling and directory reads cannot consume the 20/minute write budget.
+        for ($i=0; $i<12; $i++) {
+            $this->getJson($poll.'?after=0')->assertOk();
+            $this->getJson($directory)->assertOk();
+        }
+        $topic=$this->postJson($directory,['title'=>'Independent read budget'])->assertCreated()->json('id');
+        $this->postJson($send,['topic'=>$topic,'message'=>'Still able to send'])->assertCreated();
+        for ($i=0; $i<18; $i++) {
+            $this->postJson($send,['topic'=>'invalid','message'=>'Invalid request'])->assertUnprocessable();
+        }
+        $this->postJson($send,['topic'=>$topic,'message'=>'Limit remains enforced'])->assertTooManyRequests();
+        $this->getJson($poll.'?topic='.$topic)->assertOk()->assertJsonPath('total',1);
+    }
+
+    public function test_sender_can_edit_withdraw_and_manage_attachments_without_altering_legacy_records(): void
+    {
+        config(['commerce.enabled'=>true]);
+        Storage::fake('local');
+        app()->instance(VaultMalwareScanner::class,new class extends VaultMalwareScanner {
+            public function scanFile(string $absoluteFile): array { return ['status'=>'clean','note'=>'Clean isolated fixture']; }
+        });
+        [$buyer,$creator,$order,$inquiry]=$this->workspace();
+        $legacy=$inquiry->messages()->create(['sender_id'=>$creator->id,'body'=>'Original project requirements']);
+        $ref=$order->reference();
+        $send=route('tracking.conversation.send',$ref);
+        $record=$this->actingAs($creator)->withHeaders(['Accept'=>'application/json'])
+            ->post($send,['message'=>'A new private update','attachments'=>[UploadedFile::fake()->image('first.png')]])
+            ->assertCreated()->json('id');
+        $old=DB::table('tracking_message_attachments')->where('service_inquiry_message_id',$record)->first();
+        $edit=route('tracking.conversation.update',[$ref,$record]);
+        $legacyEdit=route('tracking.conversation.update',[$ref,$legacy->id]);
+        $this->patchJson($legacyEdit,['revision'=>0,'message'=>'Do not overwrite'])->assertNotFound();
+        $this->actingAs($buyer)->patchJson($edit,['revision'=>0,'message'=>'Cannot edit another sender'])->assertNotFound();
+        $this->deleteJson(route('tracking.conversation.withdraw',[$ref,$record]),['revision'=>0])->assertNotFound();
+        $this->actingAs($creator)->post($edit,['_method'=>'PATCH','revision'=>0,'message'=>'<p><strong>Revised update</strong></p>',
+            'remove_attachments'=>[$old->public_id],'attachments'=>[UploadedFile::fake()->image('replacement.png')]])
+            ->assertOk()->assertJsonPath('id',$record);
+        $this->assertDatabaseHas('service_inquiry_messages',['id'=>$record,'tracking_revision'=>1,'tracking_managed'=>true]);
+        $this->assertDatabaseMissing('tracking_message_attachments',['public_id'=>$old->public_id]);
+        Storage::disk('local')->assertMissing($old->storage_path);
+        $replacement=DB::table('tracking_message_attachments')->where('service_inquiry_message_id',$record)->sole();
+        Storage::disk('local')->assertExists($replacement->storage_path);
+        $this->patchJson($edit,['revision'=>0,'message'=>'Stale edit'])->assertConflict();
+        $this->actingAs($buyer)->getJson(route('tracking.conversation.messages',$ref).'?after='.$record.'&known['.$record.']=0')
+            ->assertOk()->assertJsonPath('html','')->assertJsonPath('total',2)
+            ->assertJsonStructure(['changes']);
+        $update=$this->getJson(route('tracking.conversation.messages',$ref).'?after='.$record.'&known['.$record.']=0')->json('changes');
+        $this->assertStringContainsString('Revised update',$update);
+        $this->assertStringNotContainsString('data-chat-edit-source',$update);
+        $this->get(route('tracking.conversation.attachment',[$ref,$old->public_id]))->assertNotFound();
+        $this->get(route('tracking.conversation.attachment',[$ref,$replacement->public_id]))->assertOk();
+        $this->actingAs($creator)->deleteJson(route('tracking.conversation.withdraw',[$ref,$record]),['revision'=>1])
+            ->assertOk()->assertJsonPath('id',$record);
+        $this->assertDatabaseHas('service_inquiry_messages',['id'=>$record,'body'=>'[Message withdrawn]','tracking_revision'=>2]);
+        $this->assertDatabaseHas('service_inquiry_messages',['id'=>$legacy->id,'body'=>'Original project requirements']);
+        Storage::disk('local')->assertMissing($replacement->storage_path);
+        $this->actingAs($buyer)->get(route('tracking.conversation.attachment',[$ref,$replacement->public_id]))->assertNotFound();
+        $changes=$this->getJson(route('tracking.conversation.messages',$ref).'?after='.$record.'&known['.$record.']=1')->assertOk()->json('changes');
+        $this->assertStringContainsString('Message withdrawn',$changes);
+        $this->assertStringNotContainsString('Revised update',$changes);
+        $this->actingAs($this->account('admin'))->getJson(route('tracking.conversation.messages',$ref))->assertNotFound();
+        $this->actingAs($creator)->patchJson($edit,['revision'=>2,'message'=>'Cannot resurrect'])->assertConflict();
+    }
+
     public function test_private_message_attachments_are_scanned_and_order_scoped(): void
     {
         config(['commerce.enabled'=>true]);
@@ -299,3 +411,4 @@ final class TrackingConversationExperienceTest extends TestCase
     }
 
 }
+

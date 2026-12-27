@@ -69,6 +69,60 @@
       title.addEventListener('input',synchronize);
       synchronize();
     }
+    const resourceForm = dashboard.querySelector('[data-tracking-resource-form]');
+    if (resourceForm) {
+      const kind = resourceForm.querySelector('[name="kind"]');
+      const metrics = resourceForm.querySelector('[data-tracking-performance]');
+      const synchronizeMetrics = () => {
+        const visible = kind.value === 'performance';
+        metrics.hidden = !visible;
+        metrics.querySelectorAll('input').forEach(input => { input.disabled = !visible; });
+      };
+      kind.addEventListener('change', synchronizeMetrics);
+      synchronizeMetrics();
+    }
+    const board = dashboard.querySelector('[data-tracking-task-board][data-tracking-editable]');
+    if (board) {
+      let dragged = null;
+      let submitting = false;
+      const clear = () => {
+        dragged = null;
+        board.querySelectorAll('.is-drop-target, .is-dragging').forEach(el => el.classList.remove('is-drop-target','is-dragging'));
+      };
+      board.querySelectorAll('[data-tracking-drag]').forEach(handle => {
+        handle.addEventListener('dragstart', event => {
+          if (submitting || !event.dataTransfer) { event.preventDefault(); return; }
+          dragged = handle.closest('[data-tracking-task]');
+          dragged.classList.add('is-dragging');
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', 'tracking-task');
+        });
+        handle.addEventListener('dragend', clear);
+      });
+      board.querySelectorAll('[data-tracking-drop]').forEach(column => {
+        column.addEventListener('dragover', event => {
+          if (!dragged || submitting) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          column.classList.add('is-drop-target');
+        });
+        column.addEventListener('dragleave', event => {
+          if (!event.relatedTarget || !column.contains(event.relatedTarget)) column.classList.remove('is-drop-target');
+        });
+        column.addEventListener('drop', event => {
+          if (!dragged || submitting) return;
+          event.preventDefault();
+          const form = dragged.querySelector('[data-tracking-status-form]');
+          const select = form?.querySelector('select[name="status"]');
+          const status = column.dataset.trackingDrop;
+          clear();
+          if (!select || !['planned','in_progress','completed'].includes(status) || select.value === status) return;
+          select.value = status;
+          submitting = true;
+          form.requestSubmit();
+        });
+      });
+    }
     // Keep chat visible after submission when browsers preserve #tracking-conversation.
     if(window.location.hash==='#tracking-conversation'){
       dashboard.querySelector('#tracking-conversation')?.scrollIntoView({
@@ -77,3 +131,4 @@
     }
   });
 })();
+

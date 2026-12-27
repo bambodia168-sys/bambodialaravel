@@ -123,6 +123,23 @@ function initPlayer(shell) {
             video.pause();
             if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(() => {});
         });
+    } else if (plyr && 'IntersectionObserver' in window) {
+        // Keep native playback available, but do not fetch the optional player
+        // bundle for offscreen videos until they approach the viewport.
+        const observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) activate();
+        }, { rootMargin: '200px' });
+        const activate = () => {
+            observer.disconnect();
+            shell.removeEventListener('pointerdown', activate);
+            shell.removeEventListener('focusin', activate);
+            video.removeEventListener('play', activate);
+            prepare();
+        };
+        shell.addEventListener('pointerdown', activate);
+        shell.addEventListener('focusin', activate);
+        video.addEventListener('play', activate);
+        observer.observe(shell);
     } else {
         prepare();
     }

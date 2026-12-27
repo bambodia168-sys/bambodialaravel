@@ -23,17 +23,27 @@ final class SiteBrandAsset extends Model
 
     protected $fillable = ['slot', 'storage_path', 'mime_type', 'bytes', 'updated_by'];
 
+    /** Branding and localized sharing images use the same request snapshot. */
+    public static function publicReadSlots(array $slots): \Illuminate\Support\Collection
+    {
+        $known = array_keys(self::SLOTS + \App\Support\SiteIdentity::sharingSlots());
+        $load = fn () => static::query()->whereIn('slot', $slots)->get(['slot','storage_path'])->toBase()->keyBy('slot');
+        if (array_diff($slots, $known)) return $load();
+
+        return RequestReadMemo::remember(
+            self::class,
+            fn () => static::query()->whereIn('slot', $known)->get(['slot','storage_path'])->toBase()->keyBy('slot'),
+            $load,
+        )->only($slots);
+    }
+
     public static function urlFor(string $slot): string
     {
         if (! array_key_exists($slot, self::SLOTS)) {
             throw new \InvalidArgumentException('Unknown branding asset slot.');
         }
 
-        $files = RequestReadMemo::remember(
-            self::class,
-            fn () => static::query()->whereIn('slot', array_keys(self::SLOTS))->get(['slot','storage_path'])->keyBy('slot'),
-            fn () => static::query()->whereKey($slot)->get(['slot','storage_path'])->keyBy('slot'),
-        );
+        $files = self::publicReadSlots([$slot]);
         $file = $files->get($slot);
         return $file
             ? Storage::disk('public')->url($file->storage_path)

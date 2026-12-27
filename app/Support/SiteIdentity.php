@@ -21,7 +21,7 @@ final class SiteIdentity
     public static function metadata(string $locale): array
     {
         $keys = array_map(fn (string $field) => self::settingKey($locale, $field), array_keys(self::FIELDS));
-        $values = SiteSetting::query()->whereIn('key', $keys)->pluck('value', 'key');
+        $values = SiteSetting::publicReadValues($keys);
         $defaults = require lang_path('site-identity.php');
         $result = [];
         foreach (self::FIELDS as $field => $legacyKey) {
@@ -52,7 +52,7 @@ final class SiteIdentity
     public static function sharingImage(string $locale): string
     {
         $slot = self::imageSlot($locale);
-        $images = SiteBrandAsset::query()->whereIn('slot', [$slot, self::SHARED_IMAGE])->get()->keyBy('slot');
+        $images = SiteBrandAsset::publicReadSlots([$slot, self::SHARED_IMAGE]);
 
         return self::imageUrl($images->get($slot)) ?: self::sharedImage($images->get(self::SHARED_IMAGE));
     }

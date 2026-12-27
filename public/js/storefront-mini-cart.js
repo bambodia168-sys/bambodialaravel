@@ -198,5 +198,11 @@
         }
     });
 
-    refresh();
+    // Only the server-confirmed new guest homepage may skip the first request.
+    // Toggle, focus, cross-tab updates and bfcache restores still refresh.
+    if (menu.hasAttribute('data-cart-initial-empty')) {
+        render({ count: 0, items: [], selections: {} });
+    } else {
+        refresh();
+    }
 })();

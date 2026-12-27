@@ -31,12 +31,24 @@ final class BambodiaTaxonomy
     /** Include old codes only for searching or editing existing jobs. */
     public static function jobFilterChoices(): array
     {
-        // Inactive Job categories remain searchable for already-published jobs.
-        $historical = MarketplaceCategory::query()
-            ->where('type', 'job')->orderBy('sort_order')->orderBy('name')
-            ->pluck('name', 'slug')->all();
+        // Public job cards and filter controls share the same request-local
+        // snapshot. Never persist category labels across requests, and leave
+        // jobChoices() (including submission/validation reads) independent.
+        return RequestReadMemo::remember(self::class.'.job_filter_choices', static function (): array {
+            // Obtain both the historical catalog and active, top-level choices
+            // from one ordered read. Preserve the former union precedence and
+            // legacy fallback, including inactive and nested historical labels.
+            $categories = MarketplaceCategory::query()
+                ->where('type', 'job')->orderBy('sort_order')->orderBy('name')
+                ->get(['name', 'slug', 'is_active', 'parent_id']);
 
-        return self::jobChoices() + $historical + self::LEGACY_JOB;
+            $historical = $categories->pluck('name', 'slug')->all();
+            $choices = $categories
+                ->filter(fn (MarketplaceCategory $category): bool => $category->is_active && $category->parent_id === null)
+                ->pluck('name', 'slug')->all();
+
+            return ($choices ?: self::LEGACY_JOB) + $historical + self::LEGACY_JOB;
+        });
     }
 
     public static function jobEditorChoices(?string $current): array
