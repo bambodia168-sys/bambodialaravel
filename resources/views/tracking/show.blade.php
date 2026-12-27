@@ -3,10 +3,12 @@
 @section('title', __('tracking.title'))
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/support-tickets.css') }}?v=5">
-<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=6">
-<script defer src="{{ asset('js/tracking-rich-editor.js') }}?v=1"></script>
+<link rel="stylesheet" href="{{ asset('css/project-tracking.css') }}?v=7">
+<script defer src="{{ asset('js/tracking-rich-editor.js') }}?v=3"></script>
 <script defer src="{{ asset('js/project-tracking.js') }}?v=4"></script>
-<script defer src="{{ asset('js/tracking-conversation.js') }}?v=3"></script>
+<script defer src="{{ asset('js/tracking-conversation.js') }}?v=5"></script>
+<link rel="stylesheet" href="{{ asset('css/project-tracking-v3.css') }}?v=3">
+<script defer src="{{ asset('js/project-tracking-v3.js') }}?v=3"></script>
 @endpush
 @section('content')
 @php
@@ -21,8 +23,8 @@
   $canChangeSchedule = $deliveryStatus !== 'accepted';
   $trackingMode = true;
 @endphp
-<div class="container inner-page project-tracking project-tracking-detail tracking-premium" data-tracking-workspace>
-  <div class="tracking-detail-head">
+<div class="container inner-page project-tracking project-tracking-detail tracking-premium tracking-v3" data-tracking-workspace data-v3-detail data-v3-default="tracking-overview">
+  <div class="tracking-detail-head v3-detail-head">
     <a class="tracking-back" href="{{ route($backRoute) }}"><x-icon name="chevron-left" size="16"/> {{ __('tracking.title') }}</a>
     <div class="tracking-detail-title">
       <div>
@@ -30,7 +32,9 @@
         <h1>{{ $order->listing_title }}</h1>
         <p>{{ __('tracking.customer') }}: {{ $order->buyer_name }} · {{ __('tracking.creator') }}: {{ $order->seller_name }}</p>
       </div>
-      <span class="tracking-state tracking-state-{{ $deliveryStatus }}">{{ $stageName }}</span>
+      <div class="v3-detail-actions"><span class="tracking-state tracking-state-{{ $deliveryStatus }}">{{ $stageName }}</span>
+        <a href="#tracking-conversation" class="btn primary" data-v3-chat-toggle aria-controls="tracking-conversation"><x-icon name="message" size="18"/> {{ __('tracking_v3.messages') }}</a>
+      </div>
     </div>
     @if(session('status'))<p class="tracking-notice" role="status">{{ session('status') }}</p>@endif
     @if($errors->any())
@@ -38,12 +42,39 @@
         <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
   </div>
-  <section class="tracking-panel tracking-progress-section" aria-label="Overall delivery progress">
-    <div class="tracking-progress-head">
-      <div><h2>{{ __('tracking.delivery_progress') }}</h2><p>{{ __('tracking.progress_note') }}</p></div>
-      <div class="tracking-progress-percentage"><strong data-tracking-percent>{{ $progress }}%</strong><span>{{ __('tracking.workflow') }}</span></div>
+  <div class="v4-project-layout">
+  <nav class="tracking-view-nav tracking-detail-nav v3-tabs v4-section-menu" aria-label="{{ __('tracking.project_sections') }}" data-v3-tabs>
+    <button type="button" class="v4-section-toggle" data-section-toggle aria-expanded="false"><x-icon name="list" size="18"/><span data-section-label>{{ __('tracking_v3.overview') }}</span><x-icon name="chevron-down" size="16"/></button>
+    <div class="v4-section-links">
+    @foreach(['tracking-overview'=>['layout-dashboard','overview'],'tracking-tasks'=>['clipboard-check','tasks'],'tracking-delivery'=>['file-check','delivery'],'tracking-schedule'=>['calendar','schedule'],'tracking-resources'=>['folders','files'],'tracking-one-time'=>['lock-keyhole','handover'],'tracking-activity'=>['history','activity'],'tracking-order'=>['shield-check','order']] as $anchor=>[$icon,$label])
+      <a href="#{{ $anchor }}" data-v3-tab><x-icon :name="$icon" size="17"/> {{ __('tracking_v3.'.$label) }}</a>
+    @endforeach
     </div>
-    <progress class="tracking-main-progress" value="{{ $progress }}" max="100">{{ $progress }}%</progress>
+  </nav>
+  <div class="v4-section-content">
+  <div id="tracking-overview" data-v3-panel class="v3-overview-grid">
+    <section class="v3-surface v3-overview-progress tracking-progress-section">
+      <div class="v3-section-title"><h2>{{ __('tracking.delivery_progress') }}</h2><span class="tracking-state tracking-state-{{ $deliveryStatus }}">{{ $stageName }}</span></div>
+      <div class="v3-progress-layout">
+        @include('tracking.partials.v3-ring')
+        <div class="v3-progress-info"><span>{{ __('tracking_v3.workflow') }}</span><strong>{{ $stageName }}</strong><p>{{ __('tracking.progress_note') }}</p>
+          <progress class="tracking-main-progress" value="{{ $progress }}" max="100">{{ $progress }}%</progress>
+        </div>
+      </div>
+      <div class="v3-mini-stats">
+        <div><small>{{ __('tracking_v3.task_completion') }}</small><strong>{{ $doneTasks }}/{{ $tasks->count() }}</strong></div>
+        <div><small>{{ __('tracking.agreed_date') }}</small><strong>{{ $targetDate ? \Carbon\Carbon::parse($targetDate)->format('d M Y') : __('tracking.not_set') }}</strong></div>
+      </div>
+    </section>
+    <section class="v3-surface v3-overview-health">
+      <div class="v3-section-title"><h2>{{ __('tracking_v3.project_health') }}</h2><span class="v3-metric-icon v3-tone-green"><x-icon name="activity" size="19"/></span></div>
+      <div class="v3-stat-row"><small>{{ __('tracking.tasks') }}</small><strong>{{ $doneTasks }}/{{ $tasks->count() }}</strong></div>
+      <div class="v3-stat-row"><small>{{ __('tracking.agreed_date') }}</small><strong>{{ $targetDate ? \Carbon\Carbon::parse($targetDate)->format('d M Y') : __('tracking.not_set') }}</strong></div>
+      <div class="v3-stat-row"><small>{{ __('tracking.payment_verified') }}</small><x-icon name="shield-check" size="21"/></div>
+      @if($overdueTasks)<div class="tracking-progress-warning">{{ __('tracking.overdue_detail',['count'=>$overdueTasks]) }}</div>@endif
+      <a href="#tracking-schedule" class="btn subtle v3-full" data-v3-jump>{{ __('tracking_v3.view_schedule') }}</a>
+    </section>
+    <section class="v3-surface v3-overview-milestones"><h2>{{ __('tracking_v3.milestones') }}</h2>
     <ol class="tracking-stepper">
       @foreach([
         [__('tracking.order_placed'),__('tracking.payment_verified')],[__('tracking.requirements'),__('tracking.customer_brief')],
@@ -58,90 +89,42 @@
     @if($deliveryStatus === 'revision_requested')
       <p class="tracking-progress-warning"><x-icon name="refresh-cw" size="17"/> {{ __('tracking.revision_warning') }}</p>
     @endif
-  </section>
-
-  <nav class="tracking-view-nav tracking-detail-nav" aria-label="{{ __('tracking.project_sections') }}">
-    @foreach(['tracking-conversation'=>['message','conversation'], 'tracking-tasks'=>['clipboard-check','tasks'], 'tracking-delivery'=>['file-check','deliverables'], 'tracking-schedule'=>['calendar','schedule'], 'tracking-activity'=>['history','activity'], 'tracking-resources'=>['terminal','development']] as $anchor=>[$icon,$label])
-      <a href="#{{ $anchor }}"><x-icon :name="$icon" size="17"/> {{ __('tracking.'.$label) }}</a>
-    @endforeach
-  </nav>
+    </section>
+    <section class="v3-surface v3-overview-actions"><h2>{{ __('tracking_v3.quick_actions') }}</h2>
+      <div class="v3-quick-grid">
+        <a href="#tracking-conversation" data-v3-chat-toggle aria-controls="tracking-conversation"><span class="v3-metric-icon"><x-icon name="message" size="20"/></span><strong>{{ __('tracking_v3.messages') }}</strong></a>
+        @foreach(['tracking-tasks'=>['clipboard-check','view_tasks'],'tracking-resources'=>['folders','view_files'],'tracking-delivery'=>['file-check','delivery']] as $anchor=>[$icon,$label])
+          <a href="#{{ $anchor }}" data-v3-jump><span class="v3-metric-icon"><x-icon :name="$icon" size="20"/></span><strong>{{ __('tracking_v3.'.$label) }}</strong></a>
+        @endforeach
+      </div>
+    </section>
+    <section class="v3-surface v3-overview-updates"><div class="v3-section-title"><h2>{{ __('tracking_v3.latest_updates') }}</h2><a href="#tracking-activity" data-v3-jump>{{ __('tracking_v3.view_activity') }}</a></div>
+      <ol class="tracking-activity">@forelse(collect($timeline)->take(3) as $item)
+        <li><span class="tracking-activity-dot tracking-activity-{{ $item['type'] }}"></span><div><strong>{{ $item['title'] }}</strong><small>{{ $item['description'] }}</small><time>{{ \Carbon\Carbon::parse($item['time'])->format('d M Y · H:i') }}</time></div></li>
+      @empty<li>{{ __('tracking_v3.no_activity') }}</li>@endforelse</ol>
+    </section>
+  </div>
+  <a class="v3-chat-launcher" href="#tracking-conversation" data-v3-chat-toggle aria-controls="tracking-conversation" aria-label="{{ __('tracking_v3.open_chat') }}"><x-icon name="message" size="24"/><span>{{ __('tracking_v3.messages') }}</span><span class="v3-chat-launch-count" data-v3-chat-count>{{ $messageTotal }}</span></a>
   <div class="tracking-workspace-grid">
     <main class="tracking-primary" id="tracking-work">
-      <section class="tracking-panel tracking-conversation-panel" id="tracking-conversation" aria-labelledby="tracking-chat-title"
-        data-conversation-url="{{ route('tracking.conversation.messages', $order->reference()) }}">
-        <div class="tracking-panel-heading">
-          <div>
-            
-            <h2 id="tracking-chat-title">{{ __('tracking.chat_title') }}</h2>
-            <p>{{ __('tracking.chat_help') }}</p>
-          </div>
-          <span class="tracking-chat-count" data-chat-counter aria-label="{{ $messageTotal }} {{ $messageTotal === 1 ? 'message' : 'messages' }}">
-            <x-icon name="message" size="15"/>
-            <span data-chat-count>{{ $messageTotal }}</span>
-            <span data-chat-count-label>{{ $messageTotal === 1 ? 'message' : 'messages' }}</span>
-          </span>
-        </div>
-        <div class="tracking-chat-presence">
-          <span class="tracking-presence-avatars" aria-hidden="true">
-            <span>{{ mb_strtoupper(mb_substr($order->buyer_name ?: 'C',0,1)) }}</span>
-            <span>{{ mb_strtoupper(mb_substr($order->seller_name ?: 'F',0,1)) }}</span>
-          </span>
-          <span><strong>{{ $order->buyer_name }}</strong> and <strong>{{ $order->seller_name }}</strong>
-            <small>{{ __('tracking.chat_privacy') }}</small></span>
-        </div>
-        <div class="tracking-chat-history">
-          <button type="button" class="btn subtle compact" data-chat-older @if(!$hasEarlierMessages) hidden @endif>
-            <x-icon name="history" size="15"/> {{ __('tracking.load_earlier') }}
-          </button>
-          <div class="tracking-chat-thread" data-chat-thread role="log" aria-label="Project conversation"
-            aria-relevant="additions" aria-live="polite"
-            data-first-id="{{ $messages->first()?->id ?? 0 }}"
-            data-last-id="{{ $messages->last()?->id ?? 0 }}">
-            @forelse($messages as $message)
-              @include('tracking.partials.message', ['message' => $message, 'order' => $order])
-            @empty
-              <div class="tracking-chat-empty" data-chat-empty>
-                <x-icon name="message" size="24"/>
-                <strong>{{ __('tracking.chat_empty') }}</strong>
-                <p>{{ __('tracking.chat_empty_help') }}</p>
-              </div>
-            @endforelse
-          </div>
-        </div>
-        @if($inquiry->status === 'open')
-          <form method="post" action="{{ route('tracking.conversation.send', $order->reference()) }}"
-            enctype="multipart/form-data" class="tracking-chat-compose" data-tracking-chat-form data-ticket-form>
-            @csrf
-            <div class="tracking-chat-compose-title">
-              <div><x-icon name="pencil" size="17"/><strong>{{ __('tracking.write_message') }}</strong></div>
-              <span>{{ __('tracking.compose_help') }}</span>
-            </div>
-            @include('support.editor', ['editorId' => 'tracking-chat-editor', 'minimum' => 2,
-              'editorValue' => '', 'allowCredentialButton' => false])
-            <div class="tracking-chat-attach-preview" data-chat-attachment-names hidden></div>
-            <div class="tracking-compose-footer">
-              <small>{{ __('tracking.attachment_limits') }}</small>
-              <div class="tracking-compose-buttons">
-                <input id="tracking-chat-attachments" type="file" name="attachments[]" multiple
-                  accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain"
-                  data-chat-attachments class="tracking-file-input">
-                <button type="button" class="btn subtle" data-chat-attach-button>
-                  <x-icon name="paperclip" size="17"/> {{ __('tracking.attachment') }}
-                </button>
-                <button class="btn primary" type="submit" data-chat-submit>
-                  <x-icon name="send" size="16"/> {{ __('tracking.send_message') }}
-                </button>
-              </div>
-            </div>
-            <p class="tracking-chat-error" data-chat-error role="alert" hidden></p>
-            <p class="tracking-chat-success" data-chat-success role="status" hidden></p>
-          </form>
-        @else
-          <p class="tracking-muted">{{ __('tracking.chat_closed') }}</p>
-        @endif
+      @include('tracking.partials.conversation-window', ['windowId'=>'tracking-conversation'])
+      <template data-chat-window-template>
+        @include('tracking.partials.conversation-window', ['windowId'=>'tracking-topic-template','messages'=>collect(),'messageTotal'=>0,'hasEarlierMessages'=>false])
+      </template>
+      <section class="v4-topic-directory" data-chat-directory hidden aria-label="{{ __('tracking_v3.topics') }}"
+        data-rename="{{ __('tracking_v3.rename_chat') }}" data-archive="{{ __('tracking_v3.archive_chat') }}" data-restore="{{ __('tracking_v3.restore_chat') }}"
+        data-archive-confirm="{{ __('tracking_v3.archive_confirm') }}" data-archived="{{ __('tracking_v3.archived') }}" data-error="{{ __('tracking_v3.topic_error') }}"
+        data-window-limit="{{ __('tracking_v3.window_limit') }}">
+        <header><h2>{{ __('tracking_v3.topics') }}</h2><button type="button" class="tracking-v3-icon" data-directory-close aria-label="{{ __('tracking_v3.close') }}"><x-icon name="x" size="19"/></button></header>
+        <div class="v4-topic-list" data-topic-list></div>
+        <form data-new-topic hidden>
+          <label>{{ __('tracking_v3.new_chat') }}<input name="title" required minlength="2" maxlength="80" placeholder="{{ __('tracking_v3.topic_placeholder') }}"></label>
+          <button type="submit" class="btn primary"><x-icon name="plus" size="17"/> {{ __('tracking_v3.create_chat') }}</button>
+        </form>
+        <p data-topic-error role="alert" hidden></p>
       </section>
 
-      <section class="tracking-panel" id="tracking-tasks" aria-labelledby="tracking-tasks-title">
+      <section class="tracking-panel" id="tracking-tasks" data-v3-panel aria-labelledby="tracking-tasks-title">
         <div class="tracking-panel-heading">
           <div><h2 id="tracking-tasks-title">{{ __('tracking.checklist') }}</h2>
             <p>{{ __('tracking.checklist_help') }}</p></div>
@@ -194,7 +177,7 @@
             $taskPresetGroups = \App\Support\TrackingTaskPresets::groupsFor($listingType);
             $recommendedTaskPresets = \App\Support\TrackingTaskPresets::recommendedFor($listingType);
           @endphp
-          <details class="tracking-details tracking-task-presets" @if(!old('kind') && ($errors->has('title') || $errors->has('due_on'))) open @endif>
+          <details class="tracking-details tracking-task-presets" data-v3-drawer @if(!old('kind') && ($errors->has('title') || $errors->has('due_on'))) open @endif>
             <summary><x-icon name="plus" size="17"/> {{ __('tracking.add_task') }}</summary>
             <form method="post" action="{{ route('tracking.tasks.store', $order->reference()) }}" class="tracking-form tracking-preset-form" data-task-preset-form>
               @csrf
@@ -249,14 +232,14 @@
       </section>
 
       @include('tracking.partials.resources')
-      <div id="tracking-delivery">
+      <div id="tracking-delivery" data-v3-panel>
         @include('inquiries.delivery')
       </div>
 
     </main>
 
     <aside class="tracking-aside">
-      <section class="tracking-panel tracking-aside-panel" aria-labelledby="tracking-value-title">
+      <section class="tracking-panel tracking-aside-panel v3-form-panel" id="tracking-order" data-v3-panel aria-labelledby="tracking-value-title">
         <div class="tracking-panel-heading"><div>
           <h2 id="tracking-value-title">{{ __('tracking.order_payment') }}</h2></div></div>
         <div class="tracking-payment-status"><x-icon name="shield-check" size="19"/>
@@ -267,9 +250,13 @@
         <div class="tracking-money-row"><span>{{ __('tracking.paid_on') }}</span><strong>{{ $order->completed_at?->format('d M Y') ?? __('tracking.recorded') }}</strong></div>
         <p class="tracking-disclaimer">{{ __('tracking.payment_disclaimer') }}</p>
         <a class="btn subtle tracking-full" href="{{ route($creatorView ? 'studio.orders.show' : 'account.orders.show', $order->reference()) }}">{{ __('tracking.order_details') }}</a>
+      <div class="tracking-aside-links">
+        <a class="btn subtle tracking-full" href="{{ route('inquiries.show', $inquiry) }}">{{ __('tracking.original_delivery') }}</a>
+        <a class="btn subtle tracking-full" href="{{ route($creatorView ? 'studio.tracking.index' : 'account.tracking.index') }}">{{ __('tracking.all_workspaces') }}</a>
+      </div>
       </section>
 
-      <section class="tracking-panel tracking-aside-panel" id="tracking-schedule" aria-labelledby="tracking-schedule-title">
+      <section class="tracking-panel tracking-aside-panel" id="tracking-schedule" data-v3-panel aria-labelledby="tracking-schedule-title">
         <div class="tracking-panel-heading"><div>
           <h2 id="tracking-schedule-title">{{ __('tracking.schedule') }}</h2>
           <p>{{ __('tracking.schedule_help') }}</p></div></div>
@@ -289,7 +276,7 @@
             @endif
           </div>
         @elseif($canChangeSchedule)
-          <details class="tracking-details">
+          <details class="tracking-details" data-v3-drawer>
             <summary><x-icon name="calendar" size="17"/> {{ __('tracking.schedule_request') }}</summary>
             <form method="post" action="{{ route('tracking.extensions.store', $order->reference()) }}" class="tracking-form">
               @csrf
@@ -313,13 +300,13 @@
         @endif
       </section>
 
-      <section class="tracking-panel tracking-aside-panel tracking-one-time-panel" id="tracking-one-time">
+      <section class="tracking-panel tracking-aside-panel tracking-one-time-panel" id="tracking-one-time" data-v3-panel>
         <div class="tracking-panel-heading">
           <div>
             <h2><x-icon name="lock-keyhole" size="19"/> {{ __('tracking.one_time_handover') }}</h2>
             <p>{{ __('tracking.handover_help') }}</p></div>
         </div>
-        <details class="tracking-details tracking-one-time-details">
+        <details class="tracking-details tracking-one-time-details" data-v3-drawer>
           <summary><x-icon name="plus" size="16"/> {{ __('tracking.share_note') }}</summary>
           <form method="post" class="tracking-form tracking-one-time-form"
             data-once-form action="{{ route('tracking.one-time.share', $order->reference()) }}">
@@ -346,7 +333,7 @@
         <div class="tracking-once-accessibility" aria-live="polite" data-once-status></div>
       </section>
 
-      <section class="tracking-panel tracking-aside-panel" id="tracking-activity">
+      <section class="tracking-panel tracking-aside-panel" id="tracking-activity" data-v3-panel>
         <div class="tracking-panel-heading"><div><h2>{{ __('tracking.activity') }}</h2><p>{{ __('tracking.activity_help') }}</p></div></div>
         <ol class="tracking-activity">
           @foreach($timeline as $item)
@@ -358,12 +345,12 @@
           @endforeach
         </ol>
       </section>
-      <div class="tracking-aside-links">
-        <a class="btn subtle tracking-full" href="{{ route('inquiries.show', $inquiry) }}">{{ __('tracking.original_delivery') }}</a>
-        <a class="btn subtle tracking-full" href="{{ route($creatorView ? 'studio.tracking.index' : 'account.tracking.index') }}">{{ __('tracking.all_workspaces') }}</a>
-      </div>
+
     </aside>
+  </div>
+  </div>
   </div>
 </div>
 @endsection
+
 

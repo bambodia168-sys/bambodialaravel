@@ -1,0 +1,35 @@
+/* The Admin/Staff module loads this compact stylesheet only on management pages. */
+.tracking-admin{min-width:0;overflow-wrap:anywhere}
+.tracking-admin .tracking-admin-filters{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto}
+.tracking-admin .tracking-admin-portfolio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.tracking-admin .tracking-admin-card,.tracking-admin .tracking-admin-item{min-width:0;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--surface-2);display:grid;gap:11px}
+.tracking-admin .tracking-admin-item{margin:12px 0}
+.tracking-admin .tracking-admin-card-head{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.tracking-admin .tracking-admin-card-head>div{flex:1;min-width:160px}
+.tracking-admin h3{margin:3px 0;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.tracking-admin .tracking-admin-progress{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px}
+.tracking-admin .tracking-admin-progress strong,.tracking-admin .tracking-admin-percent{color:var(--text);font-variant-numeric:tabular-nums}
+.tracking-admin .tracking-admin-percent{font-size:26px}
+.tracking-admin .tracking-main-progress{width:100%}
+.tracking-admin .tracking-admin-metadata{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.tracking-admin .tracking-admin-metadata>div{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.tracking-admin .tracking-admin-metadata small,.tracking-admin .tracking-admin-muted,.tracking-admin small{color:var(--muted);font-size:12px;line-height:1.6}
+.tracking-admin .tracking-admin-metadata strong{font-size:13px;overflow-wrap:anywhere}
+.tracking-admin .tracking-admin-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tracking-admin .tracking-admin-span{grid-column:1/-1;min-width:0}
+.tracking-admin .tracking-admin-form :is(input,select,textarea){box-sizing:border-box;max-width:100%;min-width:0;width:100%}
+.tracking-admin .tracking-admin-action{margin:8px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
+.tracking-admin summary{cursor:pointer;font-weight:650;min-height:28px;line-height:1.6}
+.tracking-admin details[open]>summary{margin-bottom:12px}
+.tracking-admin .tracking-admin-action p,.tracking-admin .tracking-admin-note{white-space:pre-wrap;line-height:1.65;color:var(--muted);font-size:13px}
+.tracking-admin .tracking-admin-danger{color:#b42318;border-color:#b42318}
+:root[data-theme="dark"] .tracking-admin .tracking-admin-danger{color:#fda29b;border-color:#fda29b}
+.tracking-admin .tracking-admin-events{list-style:none;padding:0;margin:0}
+.tracking-admin .tracking-admin-events li{padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:15px;justify-content:space-between;flex-wrap:wrap}
+.tracking-admin .tracking-admin-events li>div{display:grid;gap:4px;min-width:0}
+.tracking-admin .tracking-admin-events time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.tracking-admin .tracking-admin-empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:32px 12px}
+.tracking-admin a:focus-visible,.tracking-admin summary:focus-visible,.tracking-admin button:focus-visible{outline:2px solid var(--tracking-accent,#15803d);outline-offset:3px}
+@media(max-width:1100px){.tracking-admin .tracking-admin-portfolio{grid-template-columns:minmax(0,1fr)}.tracking-admin .tracking-admin-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.tracking-admin .tracking-admin-form{grid-template-columns:minmax(0,1fr)}.tracking-admin .tracking-admin-metadata{grid-template-columns:repeat(2,minmax(0,1fr))}.tracking-admin .tracking-admin-card,.tracking-admin .tracking-admin-item{padding:12px}.tracking-admin .tracking-admin-card-footer a{white-space:normal}.tracking-admin .tracking-admin-form button{max-width:100%;white-space:normal}.tracking-admin .tracking-admin-card-head>div{min-width:0;flex-basis:100%}}
+@media(max-width:360px){.tracking-admin .tracking-admin-metadata{grid-template-columns:minmax(0,1fr)}}

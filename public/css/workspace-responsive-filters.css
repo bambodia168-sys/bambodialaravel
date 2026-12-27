@@ -1,0 +1,27 @@
+/* Search and filter bars in the shared account, creator and administration workspace.
+   Wrap controls instead of clipping the submit/reset action at compact widths.
+   Keep the existing desktop arrangement and theme tokens. */
+@media (max-width: 850px) {
+  .workspace-body #workspace-content form.table-search {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    padding: 7px;
+  }
+  .workspace-body #workspace-content form.table-search input:not([type="hidden"]) {
+    flex: 1 1 10rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .workspace-body #workspace-content form.table-search :is(select, button, a.btn) {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    white-space: normal;
+  }
+}

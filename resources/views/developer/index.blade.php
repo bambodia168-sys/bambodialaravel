@@ -44,6 +44,9 @@
   <div class="role-dashboard-heading"><div><h2 id="developer-manage">Manage integrations</h2><p>Access your API documentation and configured integration workspaces.</p></div></div>
   <div class="workspace-quick-actions">
     <a class="btn subtle" href="{{ route('developer.docs') }}"><x-icon name="book" size="17"/> API documentation</a>
+    @if(config('commerce.enabled'))
+      <a class="btn subtle" href="{{ route('developer.docs') }}#project-tracking-api"><x-icon name="clipboard-check" size="17"/> {{ __('tracking.title') }} API</a>
+    @endif
     @if(\Illuminate\Support\Facades\Route::has('developer.mcp.index'))
       <a class="btn primary" href="{{ route('developer.mcp.index') }}"><x-icon name="plug" size="17"/> Bambodia Manager MCP</a>
     @endif
@@ -124,7 +127,7 @@
     <input id="token-name" name="name" maxlength="80" minlength="3" required placeholder="Integration or server name">
     <label for="token-days">Expiration</label>
     <select id="token-days" name="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
-    <fieldset class="scope-options"><legend>Read permissions</legend>
+    <fieldset class="scope-options"><legend>Token permissions</legend>
       @foreach($scopes as $scope)
       <label><input type="checkbox" name="scopes[]" value="{{ $scope }}" @checked($loop->first)> {{ $scope }}</label>
       @endforeach

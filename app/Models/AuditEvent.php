@@ -126,11 +126,15 @@ class AuditEvent extends Model
         'order.tracking.resource_added',
         'order.tracking.resource_updated',
         'order.tracking.resource_removed',
+        'order.tracking.oversight_changed',
         'order.tracking.schedule_requested',
         'order.tracking.schedule_approved',
         'order.tracking.schedule_declined',
         'order.tracking.chat.attachment_uploaded',
         'order.tracking.chat.attachment_downloaded',
+        'order.tracking.chat.edited',
+        'order.tracking.chat.withdrawn',
+        'order.tracking.chat.attachment_removed',
         'order.tracking.one_time.shared',
         'order.tracking.one_time.opened',
         'order.tracking.one_time.revoked',
@@ -279,6 +283,7 @@ class AuditEvent extends Model
         'developer.token.revoked',
         'developer.api.account.read',
         'developer.api.listings.read',
+        'developer.api.projects.read',
     ];
 
     protected $fillable = ['actor_id', 'event', 'ip_fingerprint', 'created_at'];
@@ -313,4 +318,5 @@ class AuditEvent extends Model
         ]);
     }
 }
+
 

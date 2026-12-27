@@ -134,8 +134,8 @@ final class ProjectTrackingController extends Controller
         $today = now()->toDateString();
         $inquiry = $order->serviceInquiry;
         $inquiry->load(['client:id,name', 'creator:id,name']);
-        $messageTotal = $inquiry->messages()->count();
-        $messages = $inquiry->messages()->with(['sender:id,name', 'sender.userProfile', 'trackingAttachments'])
+        $messageTotal = $inquiry->messages()->whereNull('tracking_topic_id')->count();
+        $messages = $inquiry->messages()->whereNull('tracking_topic_id')->with(['sender:id,name', 'sender.userProfile', 'trackingAttachments'])
             ->latest('id')->limit(30)->get()->reverse()->values();
         $hasEarlierMessages = $messageTotal > $messages->count();
         $oneTimeNotes = \App\Models\TrackingOneTimeNote::query()

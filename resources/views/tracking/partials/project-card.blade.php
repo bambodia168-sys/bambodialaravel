@@ -3,9 +3,9 @@
   $stage = $project['stage'];
   $percent = $project['progress'];
 @endphp
-<article class="tracking-order-card {{ $compactCard ? 'tracking-board-card' : '' }}">
+<article class="tracking-order-card v3-project-card {{ $compactCard ? 'tracking-board-card' : '' }}">
   <div class="tracking-order-top">
-    <span class="tracking-kind"><x-icon name="folders" size="15"/> {{ __('tracking.types_'.($listingTypes[$order->marketplace_listing_id] ?? 'service')) }}</span>
+    <span class="tracking-kind"><span class="v3-project-icon"><x-icon name="folders" size="20"/></span> {{ __('tracking.types_'.($listingTypes[$order->marketplace_listing_id] ?? 'service')) }}</span>
     @unless($compactCard)
       <span class="tracking-state tracking-state-{{ $stage }}">{{ __('tracking.status_'.$stage) }}</span>
     @endunless
@@ -23,6 +23,7 @@
     @unless($compactCard)
       <span>{{ $order->currency }} {{ number_format((float) $order->total, 2) }} · {{ __('tracking.gross_value') }}</span>
     @endunless
-    <a class="tracking-open-link" href="{{ route('tracking.orders.show', $order->reference()) }}">{{ __('tracking.open') }}</a>
+    <div class="v3-card-actions"><a class="tracking-v3-icon" title="{{ __('tracking_v3.open_chat') }}" aria-label="{{ __('tracking_v3.open_chat') }}" href="{{ route('tracking.orders.show', $order->reference()) }}#tracking-conversation"><x-icon name="message" size="19"/></a><a class="tracking-open-link" href="{{ route('tracking.orders.show', $order->reference()) }}">{{ __('tracking.open') }}</a></div>
   </div>
 </article>
+

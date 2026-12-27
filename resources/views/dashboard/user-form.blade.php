@@ -54,11 +54,14 @@
       </div>
       <div class="user-manager-permissions">
         <h3>Individual permissions</h3>
-        <p class="hint">Permissions apply within each account role. Enable marketplace ownership transfers to assign that task to a staff account.</p>
+        <p class="hint">Permissions apply within each account role. Enable marketplace ownership transfers or project tracking oversight to grant the corresponding access to staff.</p>
         @foreach(\App\Support\UserManagementAccess::CAPABILITIES as $key=>$label)
+        @continue($key === 'project_tracking' && !config('commerce.enabled'))
         @php
-          $default = $key === 'marketplace_transfer' && $member->role !== 'staff'
-            ? false : ($permissions[$key]['allowed'] ?? $key !== 'marketplace_transfer');
+          $default = $key === 'project_tracking'
+            ? ($permissions[$key]['allowed'] ?? \App\Support\UserManagementAccess::defaultAllowed($member, $key))
+            : ($key === 'marketplace_transfer' && $member->role !== 'staff'
+              ? false : ($permissions[$key]['allowed'] ?? $key !== 'marketplace_transfer'));
           $selected = (string) old('permissions.'.$key, $default ? '1' : '0');
         @endphp
         <label class="user-manager-permission">
