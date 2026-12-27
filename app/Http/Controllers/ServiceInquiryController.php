@@ -89,7 +89,7 @@ class ServiceInquiryController extends Controller
     {
         $this->authorizeParticipant($request,$inquiry);
         $inquiry->load(['listing:id,public_id,title,type,slug,status','client:id,name,public_id','creator:id,name,public_id']);
-        $messages=$inquiry->messages()->with('sender:id,name')->oldest('id')->paginate(10);
+        $messages=$inquiry->messages()->whereNull('tracking_topic_id')->with('sender:id,name')->oldest('id')->paginate(10);
         $deliveries = $inquiry->marketplace_order_id === null
             ? null : $inquiry->deliveries()->latest('id')->paginate(5, pageName: 'deliveries');
         $currentDelivery = $deliveries ? $inquiry->deliveries()->latest('id')->first() : null;

@@ -396,10 +396,21 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/account/tracking', [ProjectTrackingController::class, 'customerIndex'])->name('account.tracking.index');
     Route::get('/tracking/orders/{reference}', [ProjectTrackingController::class, 'show'])
         ->where('reference', OrderReference::ROUTE)->name('tracking.orders.show');
+    // Read polling must never exhaust the private chat mutation rate limit.
+    Route::get('/tracking/orders/{reference}/conversation-topics', [TrackingConversationController::class, 'topics'])
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1,tracking-chat-read:')->name('tracking.conversation.topics');
+    Route::post('/tracking/orders/{reference}/conversation-topics', [TrackingConversationController::class, 'createTopic'])
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.topics.create');
+    Route::patch('/tracking/orders/{reference}/conversation-topics/{topic}', [TrackingConversationController::class, 'updateTopic'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('topic')->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.topics.update');
     Route::get('/tracking/orders/{reference}/conversation', [TrackingConversationController::class, 'messages'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1')->name('tracking.conversation.messages');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1,tracking-chat-read:')->name('tracking.conversation.messages');
     Route::post('/tracking/orders/{reference}/conversation', [TrackingConversationController::class, 'send'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1')->name('tracking.conversation.send');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.send');
+    Route::patch('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'update'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('message')->middleware('throttle:20,1,tracking-chat-edit:')->name('tracking.conversation.update');
+    Route::delete('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'withdraw'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('message')->middleware('throttle:20,1,tracking-chat-edit:')->name('tracking.conversation.withdraw');
     Route::get('/tracking/orders/{reference}/attachments/{attachment}', [TrackingConversationController::class, 'download'])
         ->where('reference', OrderReference::ROUTE)->whereUuid('attachment')
         ->middleware('throttle:30,1')->name('tracking.conversation.attachment');
@@ -416,6 +427,14 @@ Route::middleware('auth')->group(function (): void {
     Route::patch('/tracking/orders/{reference}/tasks/{task}', [ProjectTrackingController::class, 'updateTask'])
         ->where('reference', OrderReference::ROUTE)->whereNumber('task')
         ->middleware('throttle:20,1')->name('tracking.tasks.update');
+    Route::post('/tracking/orders/{reference}/resources', [ProjectTrackingController::class, 'addResource'])
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:12,1')->name('tracking.resources.store');
+    Route::patch('/tracking/orders/{reference}/resources/{resource}', [ProjectTrackingController::class, 'updateResource'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('resource')
+        ->middleware('throttle:20,1')->name('tracking.resources.update');
+    Route::delete('/tracking/orders/{reference}/resources/{resource}', [ProjectTrackingController::class, 'deleteResource'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('resource')
+        ->middleware('throttle:12,1')->name('tracking.resources.destroy');
     Route::post('/tracking/orders/{reference}/extensions', [ProjectTrackingController::class, 'requestExtension'])
         ->where('reference', OrderReference::ROUTE)->middleware('throttle:6,1')->name('tracking.extensions.store');
     Route::patch('/tracking/orders/{reference}/extensions/{extension}', [ProjectTrackingController::class, 'decideExtension'])
@@ -590,6 +609,24 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::prefix('dashboard')->middleware('role:super_admin,admin,staff')->group(function (): void {
+        Route::prefix('tracking')->name('dashboard.tracking.')->middleware('capability:project_tracking')->group(function (): void {
+            Route::get('/', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'index'])->name('index');
+            Route::get('/{reference}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'show'])
+                ->where('reference', OrderReference::ROUTE)->name('show');
+            Route::prefix('{reference}')->where(['reference'=>OrderReference::ROUTE])->middleware('throttle:20,1,tracking-admin-write:')->group(function (): void {
+                Route::post('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'store'])->name('store');
+                Route::patch('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'update'])->name('update');
+                Route::delete('/record', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'archive'])->name('archive');
+                Route::patch('/record/restore', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'restore'])->name('restore');
+                Route::post('/tasks', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'storeTask'])->name('tasks.store');
+                Route::patch('/tasks/{task}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'updateTask'])->whereNumber('task')->name('tasks.update');
+                Route::delete('/tasks/{task}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'destroyTask'])->whereNumber('task')->name('tasks.destroy');
+                Route::post('/resources', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'storeResource'])->name('resources.store');
+                Route::patch('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'updateResource'])->whereNumber('resource')->name('resources.update');
+                Route::delete('/resources/{resource}', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'destroyResource'])->whereNumber('resource')->name('resources.destroy');
+                Route::post('/notifications', [\App\Http\Controllers\Dashboard\ProjectTrackingManagementController::class, 'notify'])->middleware('throttle:5,1,tracking-admin-notice:')->name('notify');
+            });
+        });
         Route::get('/profile', [ProfileEditorController::class, 'editSelf'])->name('dashboard.profile.edit');
         Route::patch('/profile', [ProfileEditorController::class, 'updateSelf'])->name('dashboard.profile.update')->middleware('throttle:10,1');
         Route::post('/profile/items', [CreatorProfileItemController::class, 'storeSelf'])->name('dashboard.profile.items.store')->middleware('throttle:20,1');
@@ -944,3 +981,5 @@ Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap
 
 // Only unmatched GET requests may use managed legacy redirects; all other URLs remain 404.
 Route::fallback([SeoController::class, 'missing']);
+
+

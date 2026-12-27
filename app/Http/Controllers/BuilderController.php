@@ -93,7 +93,7 @@ class BuilderController extends Controller
             : collect();
         $publishedLegalPolicies = Policy::query()->where('status', 'published')
             ->whereIn('title', ['Regular License', 'Extended License', 'Terms of Service', 'Privacy Policy', 'Creator and Seller Agreement', 'Refund and Cancellation Policy'])
-            ->orderBy('title')->get(['id', 'title', 'public_id', 'slug']);
+            ->orderBy('title')->get(['id', 'title', 'public_id', 'public_code', 'slug']);
         $termsPublications = BuilderSubmissionTerms::publications();
         $termsSha256 = BuilderSubmissionTerms::digest($termsPublications);
         $suggestedTerms = BuilderSubmissionTerms::suggestedTerms($termsPublications);

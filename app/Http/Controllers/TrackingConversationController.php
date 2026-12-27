@@ -30,15 +30,106 @@ final class TrackingConversationController extends Controller
 {
     private const LIMIT = 30;
 
+    private const TOPIC_LIMIT = 16;
+
+    private function orderTopics($order)
+    {
+        return DB::table('tracking_conversation_topics')->where('marketplace_order_id', $order->id);
+    }
+
+    private function topic($order, ?int $id, bool $writing = false): ?object
+    {
+        if ($id === null) return null; // Existing inquiry messages remain the General conversation.
+        $query = $this->orderTopics($order)->where('id', $id);
+        $record = ($writing ? $query->lockForUpdate() : $query)->first();
+        abort_unless($record, 404);
+        abort_if($writing && $record->archived_at !== null, 409, 'This conversation is archived.');
+        return $record;
+    }
+
+    private function lockOpenInquiry($order): ServiceInquiry
+    {
+        $inquiry = ServiceInquiry::query()->whereKey($order->serviceInquiry->id)->lockForUpdate()->firstOrFail();
+        abort_unless($inquiry->status === 'open' && $inquiry->hasVerifiedOrder()
+            && (int) $inquiry->client_id === (int) $order->buyer_id
+            && (int) $inquiry->creator_id === (int) $order->seller_id, 409);
+        return $inquiry;
+    }
+
+    private function topicDirectory(Request $request, $order): array
+    {
+        $counts = $order->serviceInquiry->messages()->selectRaw('tracking_topic_id, COUNT(*) AS total')
+            ->groupBy('tracking_topic_id')->get()->keyBy(fn ($entry) => (int) $entry->tracking_topic_id);
+        $open = $order->serviceInquiry->status === 'open';
+        $topics = $this->orderTopics($order)->orderBy('id')->limit(self::TOPIC_LIMIT)->get();
+        return [
+            'topics' => array_merge([['id'=>0,'title'=>__('tracking_v3.general_chat'),'archived'=>false,
+                'can_manage'=>false,'total'=>(int) ($counts->get(0)?->total ?? 0)]],
+                $topics->map(fn ($topic) => ['id'=>(int) $topic->id,'title'=>$topic->title,
+                    'archived'=>$topic->archived_at !== null,
+                    'can_manage'=>$open && (int) $topic->created_by === (int) $request->user()->id,
+                    'total'=>(int) ($counts->get((int) $topic->id)?->total ?? 0)])->all()),
+            'can_create'=>$open && $topics->count() < self::TOPIC_LIMIT,
+        ];
+    }
+
+    public function topics(Request $request, string $reference): JsonResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request, $reference);
+        return $this->privateJson($this->topicDirectory($request, $order));
+    }
+
+    public function createTopic(Request $request, string $reference): JsonResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request, $reference);
+        $values = $request->validate(['title'=>['required','string','min:2','max:80']]);
+        $id = DB::transaction(function () use ($request, $order, $values) {
+            $this->lockOpenInquiry($order);
+            abort_if($this->orderTopics($order)->count() >= self::TOPIC_LIMIT, 409, 'Conversation limit reached.');
+            return DB::table('tracking_conversation_topics')->insertGetId([
+                'marketplace_order_id'=>$order->id,'created_by'=>$request->user()->id,
+                'title'=>trim($values['title']),'created_at'=>now(),'updated_at'=>now(),
+            ]);
+        });
+        return $this->privateJson(['id'=>$id] + $this->topicDirectory($request,$order), 201);
+    }
+
+    public function updateTopic(Request $request, string $reference, int $topic): JsonResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request,$reference);
+        $values = $request->validate(['title'=>['sometimes','required','string','min:2','max:80'],
+            'archived'=>['sometimes','required','boolean']]);
+        DB::transaction(function () use ($request,$order,$topic,$values) {
+            $this->lockOpenInquiry($order);
+            $record = $this->orderTopics($order)->where('id',$topic)->lockForUpdate()->first();
+            abort_unless($record && (int) $record->created_by === (int) $request->user()->id,404);
+            $updates = ['updated_at'=>now()];
+            if (isset($values['title'])) $updates['title'] = trim($values['title']);
+            if (array_key_exists('archived',$values)) $updates['archived_at'] = $values['archived'] ? now() : null;
+            $this->orderTopics($order)->where('id',$topic)->update($updates);
+        });
+        return $this->privateJson($this->topicDirectory($request,$order));
+    }
+
+    private function messageQuery($order, ?int $topic)
+    {
+        return $order->serviceInquiry->messages()->where('tracking_topic_id',$topic);
+    }
+
     public function messages(Request $request, string $reference): JsonResponse
     {
         $order = VerifiedTrackingOrder::resolve($request, $reference);
         $filters = $request->validate([
+            'topic' => ['nullable', 'integer', 'min:1'],
             'after' => ['nullable', 'integer', 'min:0'],
             'before' => ['nullable', 'integer', 'min:1'],
+            'known' => ['nullable','array','max:60'],
+            'known.*' => ['integer','min:0','max:2147483647'],
         ]);
         abort_if(isset($filters['after'], $filters['before']), 422, 'Use only one message cursor.');
-        $query = $order->serviceInquiry->messages()
+        $topic = isset($filters['topic']) ? (int) $filters['topic'] : null;
+        $topicRecord = $this->topic($order, $topic);
+        $query = $this->messageQuery($order, $topic)
             ->with(['sender:id,name', 'sender.userProfile', 'trackingAttachments'])
             ->when(isset($filters['after']), fn ($q) => $q->where('id', '>', $filters['after']))
             ->when(isset($filters['before']), fn ($q) => $q->where('id', '<', $filters['before']));
@@ -49,14 +140,30 @@ final class TrackingConversationController extends Controller
         $first = $records->first()?->id;
         $last = $records->last()?->id;
         $hasMore = isset($filters['after'])
-            ? ($last && $order->serviceInquiry->messages()->where('id', '>', $last)->exists())
-            : ($first && $order->serviceInquiry->messages()->where('id', '<', $first)->exists());
+            ? ($last && $this->messageQuery($order, $topic)->where('id', '>', $last)->exists())
+            : ($first && $this->messageQuery($order, $topic)->where('id', '<', $first)->exists());
+
+        // A bounded revision check updates edited or withdrawn messages already displayed.
+        $known = $filters['known'] ?? [];
+        $ids = array_filter(array_keys($known), fn ($id) => ctype_digit((string) $id) && (int) $id > 0);
+        $changes = collect();
+        if ($ids !== []) {
+            $changed = $this->messageQuery($order, $topic)->whereIn('id', $ids)
+                ->get(['id','tracking_revision'])->filter(fn ($message) =>
+                    (int) $message->tracking_revision !== (int) ($known[$message->id] ?? 0))->modelKeys();
+            if ($changed !== []) {
+                $changes = $this->messageQuery($order, $topic)->whereIn('id', $changed)
+                    ->with(['sender:id,name','sender.userProfile','trackingAttachments'])->get();
+            }
+        }
 
         return $this->privateJson([
+            'changes' => $changes->map(fn ($message) => $this->renderMessage($message, $order))->implode(''),
             'html' => $records->map(fn ($message) => $this->renderMessage($message, $order))->implode(''),
             'first_id' => $first, 'last_id' => $last,
             'has_more' => (bool) $hasMore,
-            'total' => $order->serviceInquiry->messages()->count(),
+            'archived' => $topicRecord?->archived_at !== null,
+            'total' => $this->messageQuery($order, $topic)->count(),
         ]);
     }
 
@@ -66,7 +173,10 @@ final class TrackingConversationController extends Controller
         $inquiry = $order->serviceInquiry;
         $validated = $request->validate([
             'message' => ['nullable', 'string', 'max:40000'],
+            'topic' => ['nullable','integer','min:1'],
         ]);
+        $topic = isset($validated['topic']) ? (int) $validated['topic'] : null;
+        $this->topic($order,$topic);
         $files = SupportTicketFiles::validate($request);
         $body = trim((string) ($validated['message'] ?? ''));
         if ($body === '' && $files !== []) {
@@ -76,7 +186,7 @@ final class TrackingConversationController extends Controller
         $savedPaths = [];
 
         try {
-            $message = DB::transaction(function () use ($request, $inquiry, $order, $safeBody, $files, &$savedPaths) {
+            $message = DB::transaction(function () use ($request, $inquiry, $order, $safeBody, $files, $topic, &$savedPaths) {
                 // Checking the locked inquiry prevents a message from being sent after closure.
                 $locked = ServiceInquiry::query()->whereKey($inquiry->id)->lockForUpdate()->firstOrFail();
                 abort_unless($locked->status === 'open' && $locked->hasVerifiedOrder()
@@ -84,9 +194,10 @@ final class TrackingConversationController extends Controller
                     && (int) $locked->creator_id === (int) $order->seller_id, 409,
                     'This conversation is no longer available.');
 
+                $this->topic($order,$topic,true);
                 $message = $locked->messages()->create([
                     'sender_id' => $request->user()->id, 'body' => $safeBody,
-                    'content_format' => 'html',
+                    'content_format' => 'html', 'tracking_managed' => true, 'tracking_topic_id' => $topic,
                 ]);
                 foreach ($files as $file) {
                     $this->storeAttachment($file, $order->id, $message, $request, $savedPaths);
@@ -96,7 +207,7 @@ final class TrackingConversationController extends Controller
                     ? (int) $locked->creator_id : (int) $locked->client_id;
                 AccountNotification::deliver($recipient, 'inquiry.replied', 'New project tracking message',
                     'You have a new private message about an active order.',
-                    route('tracking.orders.show', $order->reference(), false));
+                    route('tracking.orders.show', ['reference'=>$order->reference()] + ($topic ? ['conversation'=>$topic] : []), false).'#tracking-conversation');
                 AuditEvent::record('inquiry.replied', $request->user(), $request);
                 return $message;
             });
@@ -113,11 +224,120 @@ final class TrackingConversationController extends Controller
             return $this->privateJson([
                 'message' => $this->renderMessage($message, $order),
                 'id' => $message->id,
-                'total' => $inquiry->messages()->count(),
+                'total' => $this->messageQuery($order,$topic)->count(),
             ], 201);
         }
         // Progressive fallback for clients without JavaScript: no "Message sent" banner.
-        return redirect()->to(route('tracking.orders.show', $order->reference()).'#tracking-conversation');
+        return redirect()->to(route('tracking.orders.show', ['reference'=>$order->reference()] + ($topic ? ['conversation'=>$topic] : [])).'#tracking-conversation');
+    }
+
+    /** Only the sender may edit a message created with the tracking composer.
+     * Legacy briefs, delivery records, and other inquiry messages remain immutable here.
+     */
+    public function update(Request $request, string $reference, int $message): JsonResponse|RedirectResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request, $reference);
+        $values = $request->validate([
+            'message' => ['nullable','string','max:40000'],
+            'revision' => ['required','integer','min:0'],
+            'remove_attachments' => ['nullable','array','max:4'],
+            'remove_attachments.*' => ['required','uuid','distinct'],
+        ]);
+        $files = SupportTicketFiles::validate($request);
+        $newPaths = [];
+        $removedPaths = [];
+        try {
+            $record = DB::transaction(function () use ($request,$order,$message,$values,$files,&$newPaths,&$removedPaths) {
+                $record = $this->editable($request,$order,$message);
+                abort_unless((int) $record->tracking_revision === (int) $values['revision'],409,'This message changed. Reopen the editor and retry.');
+                $attachments = $record->trackingAttachments()->where('marketplace_order_id',$order->id)->get();
+                $remove = collect($values['remove_attachments'] ?? []);
+                abort_unless($remove->diff($attachments->pluck('public_id'))->isEmpty(),422,'Invalid attachment selection.');
+                $retained = $attachments->reject(fn ($item) => $remove->contains($item->public_id));
+                if ($retained->count()+count($files)>SupportTicketFiles::MAX_COUNT
+                    || $retained->sum('bytes')+array_sum(array_map(fn ($file) => $file->getSize(),$files))>20*1024*1024) {
+                    throw ValidationException::withMessages(['attachments'=>'Keep up to four attachments, 20 MB combined.']);
+                }
+                $body = trim((string) ($values['message'] ?? ''));
+                if ($body === '' && ($retained->isNotEmpty() || $files !== [])) {
+                    $body = '<p>Reference files attached.</p>';
+                }
+                $safe = TrackingYouTubeContent::prepare($body);
+                foreach ($attachments->filter(fn ($item) => $remove->contains($item->public_id)) as $item) {
+                    $removedPaths[] = $item->storage_path;
+                    $item->delete();
+                    AuditEvent::record('order.tracking.chat.attachment_removed',$request->user(),$request);
+                }
+                foreach ($files as $file) {
+                    $this->storeAttachment($file,$order->id,$record,$request,$newPaths);
+                }
+                $record->update(['body'=>$safe,'content_format'=>'html','tracking_edited_at'=>now(),
+                    'tracking_revision'=>(int) $record->tracking_revision+1]);
+                AuditEvent::record('order.tracking.chat.edited',$request->user(),$request);
+                return $record;
+            });
+        } catch (Throwable $error) {
+            if ($newPaths !== []) Storage::disk('local')->delete($newPaths);
+            throw $error;
+        }
+        $this->removePrivateBytes($order->id,$removedPaths);
+        return $this->mutationResponse($request,$order,$record);
+    }
+
+    public function withdraw(Request $request, string $reference, int $message): JsonResponse|RedirectResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request,$reference);
+        $values = $request->validate(['revision'=>['required','integer','min:0']]);
+        $removedPaths = [];
+        $record = DB::transaction(function () use ($request,$order,$message,$values,&$removedPaths) {
+            $record = $this->editable($request,$order,$message);
+            abort_unless((int) $record->tracking_revision === (int) $values['revision'],409,'This message changed. Refresh and retry.');
+            foreach ($record->trackingAttachments()->where('marketplace_order_id',$order->id)->get() as $file) {
+                $removedPaths[] = $file->storage_path;
+                $file->delete();
+            }
+            // Keep the inquiry timeline/audit identity, but redact the message and revoke its attachments.
+            $record->update(['body'=>'[Message withdrawn]','content_format'=>'plain','tracking_withdrawn_at'=>now(),
+                'tracking_revision'=>(int) $record->tracking_revision+1]);
+            AuditEvent::record('order.tracking.chat.withdrawn',$request->user(),$request);
+            return $record;
+        });
+        $this->removePrivateBytes($order->id,$removedPaths);
+        return $this->mutationResponse($request,$order,$record);
+    }
+
+    private function editable(Request $request, $order, int $id): ServiceInquiryMessage
+    {
+        $inquiry = ServiceInquiry::query()->whereKey($order->serviceInquiry->id)->lockForUpdate()->firstOrFail();
+        abort_unless($inquiry->status === 'open' && $inquiry->hasVerifiedOrder()
+            && (int) $inquiry->client_id === (int) $order->buyer_id
+            && (int) $inquiry->creator_id === (int) $order->seller_id,409);
+        $message = $inquiry->messages()->whereKey($id)->where('sender_id',$request->user()->id)
+            ->where('tracking_managed',true)->lockForUpdate()->firstOrFail();
+        $this->topic($order,$message->tracking_topic_id === null ? null : (int) $message->tracking_topic_id,true);
+        abort_if($message->tracking_withdrawn_at !== null,409,'This message was withdrawn.');
+        return $message;
+    }
+
+    private function removePrivateBytes(int $orderId, array $paths): void
+    {
+        // Never remove arbitrary paths, even if an attachment record has been corrupted.
+        foreach ($paths as $path) {
+            if (preg_match('#^tracking-conversation/'.$orderId.'/[a-f0-9-]{36}$#D',$path)) {
+                try { Storage::disk('local')->delete($path); }
+                catch (Throwable $error) { Log::warning('tracking.attachment.cleanup_failed'); }
+            }
+        }
+    }
+
+    private function mutationResponse(Request $request, $order, ServiceInquiryMessage $record): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            $record->load(['sender:id,name','sender.userProfile','trackingAttachments']);
+            return $this->privateJson(['message'=>$this->renderMessage($record,$order),'id'=>$record->id,
+                'total'=>$this->messageQuery($order,$record->tracking_topic_id === null ? null : (int) $record->tracking_topic_id)->count()]);
+        }
+        return redirect()->to(route('tracking.orders.show',$order->reference()).'#tracking-conversation');
     }
 
     public function download(Request $request, string $reference, string $attachment): BinaryFileResponse
@@ -279,3 +499,4 @@ final class TrackingConversationController extends Controller
             ->header('X-Content-Type-Options', 'nosniff');
     }
 }
+

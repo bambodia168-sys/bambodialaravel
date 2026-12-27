@@ -237,7 +237,7 @@ class UserManagerController extends Controller
     private function savePermissions(User $user,array $permissions): void
     {
         foreach(UserManagementAccess::CAPABILITIES as $key=>$label) {
-            if ($key === 'commerce_orders' && (! config('commerce.enabled') || ! array_key_exists($key, $permissions))) {
+            if (in_array($key, ['commerce_orders','project_tracking'], true) && (! config('commerce.enabled') || ! array_key_exists($key, $permissions))) {
                 continue;
             }
             if ($key === 'marketplace_transfer') {
