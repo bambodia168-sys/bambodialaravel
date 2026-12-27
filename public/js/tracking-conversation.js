@@ -280,6 +280,8 @@
         submit.setAttribute('aria-busy','true');
         try{
           const data=new FormData(chatForm);
+          // Explicitly submit the synchronized value for dynamically cloned topic editors.
+          data.set('message',body.value);
           if(topicId)data.set('topic',String(topicId));
           if(editing){data.set('_method','PATCH');data.set('revision',String(editing.revision));}
           const payload=await requestJson(editing?.url||chatForm.action,{method:'POST',body:data});

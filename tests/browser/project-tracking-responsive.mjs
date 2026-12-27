@@ -170,9 +170,21 @@ try {
       const topic=page.locator('[data-v3-chat][data-chat-topic]:not([data-chat-topic="0"])');
       await topic.waitFor();
       assert.ok(await general.isVisible(),'General stays open');
-      await topic.locator('[data-ticket-surface]').fill('Topic-only '+role+' message');
+      assert.equal(await topic.getAttribute('data-chat-ready'),'true','Dynamic chat controller initialized');
+      assert.equal(await topic.locator('[data-ticket-editor]').getAttribute('data-tracking-editor-ready'),'true','Dynamic editor initialized');
+      const topicText='Topic-only '+role+' message';
+      await topic.locator('[data-ticket-surface]').fill(topicText);
+      assert.ok((await topic.locator('[data-ticket-message]').inputValue()).includes(topicText),'Named composer synchronizes the hidden message');
+      const sent=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===detail+'/conversation',{timeout:15000});
       await topic.locator('[data-chat-submit]').click();
-      await topic.locator('.tracking-chat-content').filter({hasText:'Topic-only '+role+' message'}).waitFor();
+      let response;
+      try { response=await sent; }
+      catch(error){throw new Error('Named conversation submit did not reach the server: '+await topic.locator('[data-chat-error]').textContent(),{cause:error});}
+      const payload=await response.json().catch(()=>({}));
+      assert.equal(response.status(),201,'Named message response: '+JSON.stringify({message:typeof payload.message==='string'&&response.status()!==201?payload.message:null,errors:payload.errors}));
+      assert.ok(payload.message?.includes(topicText),'Named message response contains submitted content');
+      await topic.locator('.tracking-chat-content').filter({hasText:topicText}).waitFor();
+      console.log('PASS '+role+' named conversation send and isolation');
       assert.equal(await general.locator('.tracking-chat-content').filter({hasText:'Topic-only '+role+' message'}).count(),0);
       await topic.locator('[data-v3-chat-close]').click();
       assert.ok(!(await topic.isVisible()));

@@ -9,7 +9,7 @@
           <span class="tracking-chat-count" data-chat-counter aria-label="{{ $messageTotal }} {{ $messageTotal === 1 ? 'message' : 'messages' }}">
             <x-icon name="message" size="15"/>
             <span data-chat-count>{{ $messageTotal }}</span>
-            <span data-chat-count-label>{{ $messageTotal === 1 ? 'message' : 'messages' }}</span>
+            <span data-chat-count-label>{{ $windowId === 'tracking-topic-template' ? '' : ($messageTotal === 1 ? 'message' : 'messages') }}</span>
           </span>
           <div class="v4-chat-actions">
           <button type="button" class="tracking-v3-icon" data-chat-directory-toggle aria-label="{{ __('tracking_v3.topics') }}" title="{{ __('tracking_v3.topics') }}"><x-icon name="list" size="19"/></button>
@@ -30,7 +30,7 @@
           <button type="button" class="btn subtle compact" data-chat-older @if(!$hasEarlierMessages) hidden @endif>
             <x-icon name="history" size="15"/> {{ __('tracking.load_earlier') }}
           </button>
-          <div class="tracking-chat-thread" data-chat-thread role="log" aria-label="Project conversation"
+          <div class="tracking-chat-thread" data-chat-thread role="log" aria-label="{{ __('tracking.chat_title') }}"
             aria-relevant="additions" aria-live="polite"
             data-first-id="{{ $messages->first()?->id ?? 0 }}"
             data-last-id="{{ $messages->last()?->id ?? 0 }}">
