@@ -396,16 +396,17 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/account/tracking', [ProjectTrackingController::class, 'customerIndex'])->name('account.tracking.index');
     Route::get('/tracking/orders/{reference}', [ProjectTrackingController::class, 'show'])
         ->where('reference', OrderReference::ROUTE)->name('tracking.orders.show');
+    // Read polling must never exhaust the private chat mutation rate limit.
     Route::get('/tracking/orders/{reference}/conversation-topics', [TrackingConversationController::class, 'topics'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1')->name('tracking.conversation.topics');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1,tracking-chat-read:')->name('tracking.conversation.topics');
     Route::post('/tracking/orders/{reference}/conversation-topics', [TrackingConversationController::class, 'createTopic'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1')->name('tracking.conversation.topics.create');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.topics.create');
     Route::patch('/tracking/orders/{reference}/conversation-topics/{topic}', [TrackingConversationController::class, 'updateTopic'])
-        ->where('reference', OrderReference::ROUTE)->whereNumber('topic')->middleware('throttle:20,1')->name('tracking.conversation.topics.update');
+        ->where('reference', OrderReference::ROUTE)->whereNumber('topic')->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.topics.update');
     Route::get('/tracking/orders/{reference}/conversation', [TrackingConversationController::class, 'messages'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1')->name('tracking.conversation.messages');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1,tracking-chat-read:')->name('tracking.conversation.messages');
     Route::post('/tracking/orders/{reference}/conversation', [TrackingConversationController::class, 'send'])
-        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1')->name('tracking.conversation.send');
+        ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1,tracking-chat-write:')->name('tracking.conversation.send');
     Route::patch('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'update'])
         ->where('reference', OrderReference::ROUTE)->whereNumber('message')->middleware('throttle:20,1,tracking-chat-edit:')->name('tracking.conversation.update');
     Route::delete('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'withdraw'])

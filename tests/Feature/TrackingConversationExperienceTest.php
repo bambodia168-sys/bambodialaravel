@@ -157,6 +157,29 @@ final class TrackingConversationExperienceTest extends TestCase
         $this->assertDatabaseHas('service_inquiry_messages',['id'=>$legacy->id,'tracking_topic_id'=>null,'body'=>'Legacy project record']);
     }
 
+    public function test_chat_polling_has_a_separate_bounded_budget_from_mutations(): void
+    {
+        config(['commerce.enabled'=>true]);
+        [$buyer,$creator,$order]=$this->workspace();
+        $ref=$order->reference();
+        $directory=route('tracking.conversation.topics',$ref);
+        $poll=route('tracking.conversation.messages',$ref);
+        $send=route('tracking.conversation.send',$ref);
+        $this->actingAs($creator);
+        // Multi-window polling and directory reads cannot consume the 20/minute write budget.
+        for ($i=0; $i<12; $i++) {
+            $this->getJson($poll.'?after=0')->assertOk();
+            $this->getJson($directory)->assertOk();
+        }
+        $topic=$this->postJson($directory,['title'=>'Independent read budget'])->assertCreated()->json('id');
+        $this->postJson($send,['topic'=>$topic,'message'=>'Still able to send'])->assertCreated();
+        for ($i=0; $i<18; $i++) {
+            $this->postJson($send,['topic'=>'invalid','message'=>'Invalid request'])->assertUnprocessable();
+        }
+        $this->postJson($send,['topic'=>$topic,'message'=>'Limit remains enforced'])->assertTooManyRequests();
+        $this->getJson($poll.'?topic='.$topic)->assertOk()->assertJsonPath('total',1);
+    }
+
     public function test_sender_can_edit_withdraw_and_manage_attachments_without_altering_legacy_records(): void
     {
         config(['commerce.enabled'=>true]);
