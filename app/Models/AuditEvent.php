@@ -132,6 +132,9 @@ class AuditEvent extends Model
         'order.tracking.schedule_declined',
         'order.tracking.chat.attachment_uploaded',
         'order.tracking.chat.attachment_downloaded',
+        'order.tracking.chat.edited',
+        'order.tracking.chat.withdrawn',
+        'order.tracking.chat.attachment_removed',
         'order.tracking.one_time.shared',
         'order.tracking.one_time.opened',
         'order.tracking.one_time.revoked',
@@ -315,4 +318,5 @@ class AuditEvent extends Model
         ]);
     }
 }
+
 

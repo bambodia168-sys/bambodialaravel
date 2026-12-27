@@ -400,6 +400,10 @@ Route::middleware('auth')->group(function (): void {
         ->where('reference', OrderReference::ROUTE)->middleware('throttle:90,1')->name('tracking.conversation.messages');
     Route::post('/tracking/orders/{reference}/conversation', [TrackingConversationController::class, 'send'])
         ->where('reference', OrderReference::ROUTE)->middleware('throttle:20,1')->name('tracking.conversation.send');
+    Route::patch('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'update'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('message')->middleware('throttle:20,1,tracking-chat-edit:')->name('tracking.conversation.update');
+    Route::delete('/tracking/orders/{reference}/conversation/{message}', [TrackingConversationController::class, 'withdraw'])
+        ->where('reference', OrderReference::ROUTE)->whereNumber('message')->middleware('throttle:20,1,tracking-chat-edit:')->name('tracking.conversation.withdraw');
     Route::get('/tracking/orders/{reference}/attachments/{attachment}', [TrackingConversationController::class, 'download'])
         ->where('reference', OrderReference::ROUTE)->whereUuid('attachment')
         ->middleware('throttle:30,1')->name('tracking.conversation.attachment');
@@ -970,4 +974,5 @@ Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap
 
 // Only unmatched GET requests may use managed legacy redirects; all other URLs remain 404.
 Route::fallback([SeoController::class, 'missing']);
+
 

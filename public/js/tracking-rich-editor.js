@@ -269,7 +269,8 @@
         }
         let text = new DOMParser().parseFromString(source.value, 'text/html').body.textContent?.trim() || '';
         const attachmentCount = Array.from(form.querySelectorAll('input[name="attachments[]"]'))
-          .reduce((sum, input) => sum + (input.files?.length || 0), 0);
+          .reduce((sum, input) => sum + (input.files?.length || 0), 0)
+          + (isTrackingChat ? form.querySelectorAll('[data-chat-existing-files] input:not(:checked)').length : 0);
         if (text.length === 0 && Number(root.dataset.minimum || 2) <= 2 && attachmentCount > 0) {
           source.value = '<p>Reference files attached.</p>';
           text = 'Reference files attached.';
@@ -297,3 +298,4 @@
     });
   });
 })();
+

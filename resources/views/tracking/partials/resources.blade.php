@@ -1,4 +1,4 @@
-<section class="tracking-panel" id="tracking-resources" aria-labelledby="tracking-resources-title">
+<section class="tracking-panel" id="tracking-resources" data-v3-panel aria-labelledby="tracking-resources-title">
   <div class="tracking-panel-heading">
     <div><h2 id="tracking-resources-title">{{ __('tracking.development') }}</h2><p>{{ __('tracking.resource_note') }}</p></div>
     <span class="tracking-count"><strong>{{ $resources->count() }}</strong><small>{{ __('tracking.references') }}</small></span>
@@ -50,7 +50,7 @@
   @endforeach
   @if($resources->isEmpty())<div class="tracking-empty-inline"><x-icon name="terminal" size="25"/><p>{{ __('tracking.no_resources') }}</p></div>@endif
   @if($canWriteTasks && $resources->count() < 40)
-    <details class="tracking-details" @if($errors->hasAny(['kind','url','measured_on','performance_score','lcp_ms','tbt_ms','ttfb_ms'])) open @endif>
+    <details data-v3-drawer class="tracking-details" @if($errors->hasAny(['kind','url','measured_on','performance_score','lcp_ms','tbt_ms','ttfb_ms'])) open @endif>
       <summary><x-icon name="plus" size="17"/> {{ __('tracking.add_reference') }}</summary>
       <form method="post" action="{{ route('tracking.resources.store', $order->reference()) }}" class="tracking-form" data-tracking-resource-form>
         @csrf
@@ -86,3 +86,4 @@
     </details>
   @endif
 </section>
+

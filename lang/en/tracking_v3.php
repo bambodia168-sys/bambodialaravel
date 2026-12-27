@@ -1,0 +1,28 @@
+<?php
+
+return [
+    'overview'=>'Overview','tasks'=>'Tasks','timeline'=>'Timeline','files'=>'Files & resources',
+    'delivery'=>'Delivery','activity'=>'Activity','schedule'=>'Schedule','handover'=>'Secure handover',
+    'messages'=>'Conversation','close'=>'Close conversation','open_chat'=>'Open conversation',
+    'project_health'=>'Project health','workflow'=>'Delivery workflow','milestones'=>'Delivery milestones',
+    'quick_actions'=>'Quick actions','project_at_glance'=>'Project at a glance','view_tasks'=>'View tasks',
+    'view_schedule'=>'View schedule','view_files'=>'View resources','manage_delivery'=>'Manage delivery',
+    'order'=>'Order details','attention'=>'Needs attention','completed'=>'Completed','active'=>'Active projects',
+    'total'=>'Verified projects','shown'=>'Matching projects','on_page'=>'On this page',
+    'followups'=>'Follow-ups due','unmanaged'=>'Without oversight','archived'=>'Archived',
+    'edit'=>'Edit message','withdraw'=>'Withdraw message','withdrawn'=>'Message withdrawn',
+    'edited'=>'Edited','editing'=>'Editing your message','cancel_edit'=>'Cancel edit','save_edit'=>'Save changes',
+    'remove_file'=>'Remove attachment','attached_files'=>'Current attachments',
+    'confirm_withdraw'=>'Withdraw this message for both participants? Its files will no longer be accessible.',
+    'draft_first'=>'Finish sending your current draft before editing another message.',
+    'live_chat'=>'Private project conversation','private_chat'=>'Only the verified customer and creator can access this conversation.',
+    'view_overview'=>'Project overview','notifications'=>'Notifications','oversight'=>'Oversight',
+    'board'=>'Board','reports'=>'Reports','grid'=>'Grid','list'=>'List','all_projects'=>'All projects','status'=>'Delivery status','progress'=>'Progress',
+    'task_completion'=>'Tasks completed','no_target'=>'Not scheduled','recent_activity'=>'Recent activity',
+    'latest_updates'=>'Latest updates','view_activity'=>'View activity','manage_oversight'=>'Manage oversight',
+    'project_actions'=>'Project actions','no_activity'=>'No recent activity',
+    'open_project'=>'Open project','manage_project'=>'Manage project','other_participant'=>'Project participant',
+    'attachment_count'=>'Attachments','message_count'=>'Messages','return_to_project'=>'Return to project',
+    'actions'=>'Actions','new_task'=>'Add task','add_reference'=>'Add reference',
+    'priority'=>'Priority','layout'=>'Project view','all_views'=>'Project views',
+];

@@ -26,7 +26,7 @@ async function inspect(page,layout,selector,label) {
   assert.equal(await page.locator('body').getAttribute('data-workspace'),layout,label);
   const geometry = await root.evaluate(el => {
     const r=el.getBoundingClientRect(), w=document.documentElement.clientWidth;
-    const visiblePanels=[...el.querySelectorAll('.tracking-panel,.tracking-admin-card')].filter(x=>x.getClientRects().length>0);
+    const visiblePanels=[...el.querySelectorAll('.tracking-panel,.tracking-admin-card,.v3-surface,.v3-metric,.v3-project-card')].filter(x=>x.getClientRects().length>0 && !x.closest('.tracking-project-board'));
     return {left:r.left,right:r.right,width:w,documentWidth:document.documentElement.scrollWidth,
       panels:visiblePanels.every(p=>{const b=p.getBoundingClientRect();return b.left>=-2&&b.right<=w+2&&b.width>0;})};
   });
@@ -65,6 +65,30 @@ try {
           assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
           const label=[role,device,theme,name].join('-');
           await inspect(page,layout,selector,label);
+          if(name==='detail') {
+            await page.locator('.v3-enhanced').waitFor();
+            const tabs=page.locator('[data-v3-tab]');
+            for(let i=0;i<await tabs.count();i++){
+              const tab=tabs.nth(i), hash=await tab.getAttribute('href');
+              await tab.click();
+              assert.equal(await tab.getAttribute('aria-selected'),'true');
+              assert.ok(await page.locator(hash).isVisible(),label+' '+hash);
+              assert.equal(await page.locator('[data-v3-panel]:visible').count(),1);
+              await inspect(page,layout,selector,label+' '+hash);
+            }
+            await tabs.first().click();
+            if(!admin){
+              await page.locator('.v3-chat-launcher').click();
+              const chat=page.locator('[data-v3-chat]');
+              assert.ok(await chat.isVisible());
+              const bounds=await chat.boundingBox();
+              assert.ok(bounds.x>=-2&&bounds.y>=-2&&bounds.x+bounds.width<=viewport.width+2&&bounds.y+bounds.height<=viewport.height+2,label+' chat '+JSON.stringify(bounds));
+              assert.ok(await chat.locator('[data-chat-thread]').isVisible());
+              if(role!=='staff') await page.screenshot({path:output+'/project-chat-'+label+'.png'});
+              await chat.locator('[data-v3-chat-close]').click();
+              assert.ok(!(await chat.isVisible()));
+            }
+          }
           if (role!=='staff') await page.screenshot({path:output+'/project-tracking-'+label+'.png'});
           console.log('PASS '+label);
         }
@@ -76,13 +100,44 @@ try {
         await visit(page,index+'?view='+view);
         await inspect(page,layout,selector,role+' mobile dark '+view);
       }
+      await visit(page,detail+'#tracking-conversation');
+      const chat=page.locator('[data-v3-chat]');
+      await chat.waitFor();
+      const surface=chat.locator('[data-ticket-surface]');
+      const message='Browser QA private update from '+role;
+      await surface.fill(message);
+      await chat.locator('[data-chat-submit]').click();
+      const item=chat.locator('[data-message-id]').filter({has:page.locator('.tracking-chat-content').filter({hasText:message})});
+      await item.waitFor();
+      await item.locator('[data-chat-edit]').click();
+      await chat.locator('[data-chat-edit-banner]').waitFor();
+      const revised='Browser QA revised update from '+role;
+      await surface.fill(revised);
+      await chat.locator('[data-chat-submit]').click();
+      const edited=chat.locator('[data-message-id]').filter({has:page.locator('.tracking-chat-content').filter({hasText:revised})});
+      await edited.waitFor();
+      if(role==='creator'){
+        const customer=chat.locator('[data-message-id]').filter({has:page.locator('.tracking-chat-content').filter({hasText:'Browser QA revised update from customer'})});
+        assert.equal(await customer.locator('[data-chat-edit]').count(),0);
+        page.once('dialog',d=>d.accept());
+        const editedId=await edited.getAttribute('data-message-id');
+        await edited.locator('[data-chat-withdraw]').click();
+        await chat.locator('[data-message-id="'+editedId+'"] .tracking-v3-withdrawn').waitFor();
+      }
     } else {
+      for(const view of ['grid','list','board','timeline','calendar','reports']){
+        await visit(page,index+'?layout='+view);
+        await inspect(page,layout,selector,role+' mobile dark '+view);
+      }
       await visit(page,detail);
       assert.equal(await page.locator('#admin-notifications form').count(),1);
       assert.equal(await page.locator('#admin-tasks form').count(),7);
+      await page.locator('[data-v3-tab][href="#admin-tasks"]').click();
       await page.locator('#admin-tasks > details > summary').click();
       assert.ok(await page.locator('#admin-tasks > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-task form');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-v3-tab][href="#admin-resources"]').click();
       await page.locator('#admin-resources > details > summary').click();
       assert.ok(await page.locator('#admin-resources > details[open] input[name="title"]').isVisible());
       await inspect(page,layout,selector,role+' mobile admin open create-resource form');

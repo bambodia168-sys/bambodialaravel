@@ -36,6 +36,8 @@ final class TrackingConversationController extends Controller
         $filters = $request->validate([
             'after' => ['nullable', 'integer', 'min:0'],
             'before' => ['nullable', 'integer', 'min:1'],
+            'known' => ['nullable','array','max:60'],
+            'known.*' => ['integer','min:0','max:2147483647'],
         ]);
         abort_if(isset($filters['after'], $filters['before']), 422, 'Use only one message cursor.');
         $query = $order->serviceInquiry->messages()
@@ -52,7 +54,22 @@ final class TrackingConversationController extends Controller
             ? ($last && $order->serviceInquiry->messages()->where('id', '>', $last)->exists())
             : ($first && $order->serviceInquiry->messages()->where('id', '<', $first)->exists());
 
+        // A bounded revision check updates edited or withdrawn messages already displayed.
+        $known = $filters['known'] ?? [];
+        $ids = array_filter(array_keys($known), fn ($id) => ctype_digit((string) $id) && (int) $id > 0);
+        $changes = collect();
+        if ($ids !== []) {
+            $changed = $order->serviceInquiry->messages()->whereIn('id', $ids)
+                ->get(['id','tracking_revision'])->filter(fn ($message) =>
+                    (int) $message->tracking_revision !== (int) ($known[$message->id] ?? 0))->modelKeys();
+            if ($changed !== []) {
+                $changes = $order->serviceInquiry->messages()->whereIn('id', $changed)
+                    ->with(['sender:id,name','sender.userProfile','trackingAttachments'])->get();
+            }
+        }
+
         return $this->privateJson([
+            'changes' => $changes->map(fn ($message) => $this->renderMessage($message, $order))->implode(''),
             'html' => $records->map(fn ($message) => $this->renderMessage($message, $order))->implode(''),
             'first_id' => $first, 'last_id' => $last,
             'has_more' => (bool) $hasMore,
@@ -86,7 +103,7 @@ final class TrackingConversationController extends Controller
 
                 $message = $locked->messages()->create([
                     'sender_id' => $request->user()->id, 'body' => $safeBody,
-                    'content_format' => 'html',
+                    'content_format' => 'html', 'tracking_managed' => true,
                 ]);
                 foreach ($files as $file) {
                     $this->storeAttachment($file, $order->id, $message, $request, $savedPaths);
@@ -96,7 +113,7 @@ final class TrackingConversationController extends Controller
                     ? (int) $locked->creator_id : (int) $locked->client_id;
                 AccountNotification::deliver($recipient, 'inquiry.replied', 'New project tracking message',
                     'You have a new private message about an active order.',
-                    route('tracking.orders.show', $order->reference(), false));
+                    route('tracking.orders.show', $order->reference(), false).'#tracking-conversation');
                 AuditEvent::record('inquiry.replied', $request->user(), $request);
                 return $message;
             });
@@ -118,6 +135,114 @@ final class TrackingConversationController extends Controller
         }
         // Progressive fallback for clients without JavaScript: no "Message sent" banner.
         return redirect()->to(route('tracking.orders.show', $order->reference()).'#tracking-conversation');
+    }
+
+    /** Only the sender may edit a message created with the tracking composer.
+     * Legacy briefs, delivery records, and other inquiry messages remain immutable here.
+     */
+    public function update(Request $request, string $reference, int $message): JsonResponse|RedirectResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request, $reference);
+        $values = $request->validate([
+            'message' => ['nullable','string','max:40000'],
+            'revision' => ['required','integer','min:0'],
+            'remove_attachments' => ['nullable','array','max:4'],
+            'remove_attachments.*' => ['required','uuid','distinct'],
+        ]);
+        $files = SupportTicketFiles::validate($request);
+        $newPaths = [];
+        $removedPaths = [];
+        try {
+            $record = DB::transaction(function () use ($request,$order,$message,$values,$files,&$newPaths,&$removedPaths) {
+                $record = $this->editable($request,$order,$message);
+                abort_unless((int) $record->tracking_revision === (int) $values['revision'],409,'This message changed. Reopen the editor and retry.');
+                $attachments = $record->trackingAttachments()->where('marketplace_order_id',$order->id)->get();
+                $remove = collect($values['remove_attachments'] ?? []);
+                abort_unless($remove->diff($attachments->pluck('public_id'))->isEmpty(),422,'Invalid attachment selection.');
+                $retained = $attachments->reject(fn ($item) => $remove->contains($item->public_id));
+                if ($retained->count()+count($files)>SupportTicketFiles::MAX_COUNT
+                    || $retained->sum('bytes')+array_sum(array_map(fn ($file) => $file->getSize(),$files))>20*1024*1024) {
+                    throw ValidationException::withMessages(['attachments'=>'Keep up to four attachments, 20 MB combined.']);
+                }
+                $body = trim((string) ($values['message'] ?? ''));
+                if ($body === '' && ($retained->isNotEmpty() || $files !== [])) {
+                    $body = '<p>Reference files attached.</p>';
+                }
+                $safe = TrackingYouTubeContent::prepare($body);
+                foreach ($attachments->filter(fn ($item) => $remove->contains($item->public_id)) as $item) {
+                    $removedPaths[] = $item->storage_path;
+                    $item->delete();
+                    AuditEvent::record('order.tracking.chat.attachment_removed',$request->user(),$request);
+                }
+                foreach ($files as $file) {
+                    $this->storeAttachment($file,$order->id,$record,$request,$newPaths);
+                }
+                $record->update(['body'=>$safe,'content_format'=>'html','tracking_edited_at'=>now(),
+                    'tracking_revision'=>(int) $record->tracking_revision+1]);
+                AuditEvent::record('order.tracking.chat.edited',$request->user(),$request);
+                return $record;
+            });
+        } catch (Throwable $error) {
+            if ($newPaths !== []) Storage::disk('local')->delete($newPaths);
+            throw $error;
+        }
+        $this->removePrivateBytes($order->id,$removedPaths);
+        return $this->mutationResponse($request,$order,$record);
+    }
+
+    public function withdraw(Request $request, string $reference, int $message): JsonResponse|RedirectResponse
+    {
+        $order = VerifiedTrackingOrder::resolve($request,$reference);
+        $values = $request->validate(['revision'=>['required','integer','min:0']]);
+        $removedPaths = [];
+        $record = DB::transaction(function () use ($request,$order,$message,$values,&$removedPaths) {
+            $record = $this->editable($request,$order,$message);
+            abort_unless((int) $record->tracking_revision === (int) $values['revision'],409,'This message changed. Refresh and retry.');
+            foreach ($record->trackingAttachments()->where('marketplace_order_id',$order->id)->get() as $file) {
+                $removedPaths[] = $file->storage_path;
+                $file->delete();
+            }
+            // Keep the inquiry timeline/audit identity, but redact the message and revoke its attachments.
+            $record->update(['body'=>'[Message withdrawn]','content_format'=>'plain','tracking_withdrawn_at'=>now(),
+                'tracking_revision'=>(int) $record->tracking_revision+1]);
+            AuditEvent::record('order.tracking.chat.withdrawn',$request->user(),$request);
+            return $record;
+        });
+        $this->removePrivateBytes($order->id,$removedPaths);
+        return $this->mutationResponse($request,$order,$record);
+    }
+
+    private function editable(Request $request, $order, int $id): ServiceInquiryMessage
+    {
+        $inquiry = ServiceInquiry::query()->whereKey($order->serviceInquiry->id)->lockForUpdate()->firstOrFail();
+        abort_unless($inquiry->status === 'open' && $inquiry->hasVerifiedOrder()
+            && (int) $inquiry->client_id === (int) $order->buyer_id
+            && (int) $inquiry->creator_id === (int) $order->seller_id,409);
+        $message = $inquiry->messages()->whereKey($id)->where('sender_id',$request->user()->id)
+            ->where('tracking_managed',true)->lockForUpdate()->firstOrFail();
+        abort_if($message->tracking_withdrawn_at !== null,409,'This message was withdrawn.');
+        return $message;
+    }
+
+    private function removePrivateBytes(int $orderId, array $paths): void
+    {
+        // Never remove arbitrary paths, even if an attachment record has been corrupted.
+        foreach ($paths as $path) {
+            if (preg_match('#^tracking-conversation/'.$orderId.'/[a-f0-9-]{36}$#D',$path)) {
+                try { Storage::disk('local')->delete($path); }
+                catch (Throwable $error) { Log::warning('tracking.attachment.cleanup_failed'); }
+            }
+        }
+    }
+
+    private function mutationResponse(Request $request, $order, ServiceInquiryMessage $record): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            $record->load(['sender:id,name','sender.userProfile','trackingAttachments']);
+            return $this->privateJson(['message'=>$this->renderMessage($record,$order),'id'=>$record->id,
+                'total'=>$order->serviceInquiry->messages()->count()]);
+        }
+        return redirect()->to(route('tracking.orders.show',$order->reference()).'#tracking-conversation');
     }
 
     public function download(Request $request, string $reference, string $attachment): BinaryFileResponse
@@ -279,3 +404,4 @@ final class TrackingConversationController extends Controller
             ->header('X-Content-Type-Options', 'nosniff');
     }
 }
+
