@@ -116,6 +116,11 @@ jobs:
             sleep 1
           done
           node tests/browser/header-cart-icon.mjs
+          # Use only the disposable QA database and reset the login limiter.
+          php artisan cache:clear
+          php tests/browser/project-tracking-seed.php
+          node tests/browser/project-tracking-responsive.mjs
+
       - name: Keep screenshots for acceptance review
         if: always()
         uses: actions/upload-artifact@v4

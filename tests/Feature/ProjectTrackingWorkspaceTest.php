@@ -274,4 +274,141 @@ final class ProjectTrackingWorkspaceTest extends TestCase
         }
     }
 
+
+    public function test_premium_portfolio_views_are_verified_participant_scoped(): void
+    {
+        config(['commerce.enabled' => true]);
+        [$buyer, $seller, $order, $inquiry] = $this->verifiedOrder('project');
+        [$otherBuyer, $otherCreator, $otherOrder] = $this->verifiedOrder('service');
+        $otherOrder->update(['listing_title' => 'Private unrelated work should never appear']);
+        $inquiry->update(['delivery_status' => 'in_progress']);
+        $this->actingAs($seller)->post(route('tracking.tasks.store', $order->reference()), [
+            'title' => 'Review responsive milestone',
+            'due_on' => now()->addDays(2)->toDateString(),
+        ])->assertRedirect();
+        $task = DB::table('order_tracking_tasks')->where('marketplace_order_id', $order->id)->sole();
+        DB::table('order_tracking_tasks')->where('id', $task->id)
+            ->update(['due_on' => now()->subDay()->toDateString()]);
+
+        foreach ([$buyer, $seller] as $participant) {
+            $route = $participant->id === $seller->id ? 'studio.tracking.index' : 'account.tracking.index';
+            foreach ([
+                'overview' => 'Open tracking',
+                'list' => 'data-tracking-project-list',
+                'board' => 'data-tracking-project-board',
+                'tasks' => 'Review responsive milestone',
+                'timeline' => 'Review responsive milestone',
+                'calendar' => 'data-tracking-calendar',
+                'reports' => 'data-tracking-report',
+            ] as $view => $expected) {
+                $this->actingAs($participant)->get(route($route, ['view' => $view]))
+                    ->assertOk()->assertSee($expected, false)
+                    ->assertDontSee($otherOrder->listing_title);
+            }
+            $this->get(route($route, ['view'=>'reports']))
+                ->assertOk()->assertSee('Review deadlines for 1 at-risk projects.');
+        }
+        $this->actingAs($otherBuyer)->get(route('account.tracking.index', ['view'=>'timeline']))
+            ->assertOk()->assertDontSee('Review responsive milestone');
+        $this->actingAs($buyer)->get(route('account.tracking.index', ['view'=>'unknown']))
+            ->assertSessionHasErrors('view');
+        $this->get(route('account.tracking.index', ['view'=>'calendar','month'=>'2026-15']))
+            ->assertSessionHasErrors('month');
+    }
+
+    public function test_task_board_uses_existing_authorization_and_calendar_dates(): void
+    {
+        config(['commerce.enabled' => true]);
+        [$buyer, $seller, $order, $inquiry] = $this->verifiedOrder();
+        $date = now()->addDays(12);
+        $this->actingAs($seller)->post(route('tracking.tasks.store', $order->reference()), [
+            'title' => 'Test project calendar milestone',
+            'due_on' => $date->toDateString(),
+        ])->assertRedirect();
+        $task = DB::table('order_tracking_tasks')->where('marketplace_order_id', $order->id)->sole();
+        $board = route('tracking.orders.show', ['reference' => $order->reference(), 'task_view' => 'board']);
+        $this->get($board)->assertOk()->assertSee('data-tracking-editable', false)
+            ->assertSee('data-tracking-drag', false)->assertSee('Test project calendar milestone');
+        $this->actingAs($buyer)->get($board)->assertOk()
+            ->assertDontSee('data-tracking-editable', false)->assertDontSee('data-tracking-drag', false);
+        $update = route('tracking.tasks.update', [$order->reference(), $task->id]);
+        $this->patch($update, ['status'=>'in_progress', 'task_view'=>'board'])->assertForbidden();
+        $this->actingAs($seller)->patch($update, ['status'=>'in_progress','task_view'=>'board'])
+            ->assertRedirect($board.'#tracking-tasks');
+        $this->assertDatabaseHas('order_tracking_tasks', ['id'=>$task->id,'status'=>'in_progress']);
+        $this->get(route('tracking.orders.show', ['reference'=>$order->reference(),'task_view'=>'calendar','month'=>$date->format('Y-m')]))
+            ->assertOk()->assertSee('Test project calendar milestone');
+        $this->get(route('tracking.orders.show', ['reference'=>$order->reference(),'task_view'=>'timeline']))
+            ->assertOk()->assertSee('Test project calendar milestone');
+        $inquiry->update(['delivery_status'=>'delivered']);
+        $this->get($board)->assertOk()->assertDontSee('data-tracking-editable', false);
+        $this->patch($update, ['status'=>'completed','task_view'=>'board'])->assertConflict();
+    }
+
+    public function test_development_references_and_metrics_are_private_manual_and_safely_validated(): void
+    {
+        config(['commerce.enabled' => true]);
+        [$buyer, $seller, $order, $inquiry] = $this->verifiedOrder('project');
+        [$otherBuyer, $otherSeller, $otherOrder] = $this->verifiedOrder('freelance');
+        $store = route('tracking.resources.store', $order->reference());
+        $page = route('tracking.orders.show', $order->reference());
+        $data = [
+            'kind'=>'performance', 'title'=>'GTmetrix performance baseline',
+            'url'=>'https://gtmetrix.com/reports/example.test/123456/', 'status'=>'reference',
+            'measured_on'=>now()->toDateString(), 'performance_score'=>94, 'lcp_ms'=>1100,
+            'tbt_ms'=>0, 'ttfb_ms'=>220,
+        ];
+        $this->actingAs($buyer)->post($store, $data)->assertForbidden();
+        $this->actingAs($otherSeller)->post($store, $data)->assertNotFound();
+        $this->actingAs($seller)->post($store, array_replace($data, ['url'=>'javascript:alert(1)']))
+            ->assertSessionHasErrors('url');
+        $this->post($store, array_replace($data, ['url'=>'https://user:password@example.test/']))
+            ->assertSessionHasErrors('url');
+        $this->post($store, array_replace($data, ['performance_score'=>101]))
+            ->assertSessionHasErrors('performance_score');
+        $this->post($store, array_replace($data, ['performance_score'=>null,'lcp_ms'=>null,'tbt_ms'=>null,'ttfb_ms'=>null]))
+            ->assertSessionHasErrors('performance_score');
+        $this->post($store, $data)->assertRedirect($page.'#tracking-resources');
+        $resource = DB::table('order_tracking_resources')->sole();
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_added']);
+        $this->assertDatabaseHas('audit_events', ['actor_id'=>$seller->id, 'event'=>'order.tracking.resource_added']);
+        $this->assertDatabaseHas('order_tracking_resources', ['marketplace_order_id'=>$order->id,
+            'performance_score'=>94,'tbt_ms'=>0,'ttfb_ms'=>220]);
+        $this->get($page)->assertOk()->assertSee('GTmetrix performance baseline')
+            ->assertSee('94%')->assertSee('220 ms')->assertSee('recorded manually');
+        $this->actingAs($buyer)->get($page)->assertOk()->assertSee('GTmetrix performance baseline')
+            ->assertDontSee('data-tracking-resource-form', false);
+        $update = route('tracking.resources.update', [$order->reference(), $resource->id]);
+        $this->patch($update, ['status'=>'passed'])->assertForbidden();
+        $this->actingAs($seller)->patch($update, ['status'=>'passed'])->assertRedirect($page.'#tracking-resources');
+        $this->assertDatabaseHas('order_tracking_resources', ['id'=>$resource->id, 'status'=>'passed']);
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_updated']);
+        $this->assertDatabaseHas('audit_events', ['actor_id'=>$seller->id, 'event'=>'order.tracking.resource_updated']);
+        $this->actingAs($buyer);
+        $delete = route('tracking.resources.destroy', [$order->reference(), $resource->id]);
+        $this->delete($delete)->assertForbidden();
+        $this->actingAs($otherSeller)->get($page)->assertNotFound();
+        $this->delete(route('tracking.resources.destroy', [$otherOrder->reference(), $resource->id]))->assertNotFound();
+        $this->actingAs($seller);
+        $inquiry->update(['delivery_status'=>'accepted']);
+        $this->post($store, $data)->assertConflict();
+        $this->delete($delete)->assertConflict();
+        $inquiry->update(['delivery_status'=>'in_progress']);
+        $this->delete($delete)->assertRedirect($page.'#tracking-resources');
+        $this->assertDatabaseCount('order_tracking_resources', 0);
+        $this->assertDatabaseHas('account_notifications', ['user_id'=>$buyer->id, 'event'=>'order.tracking.resource_removed']);
+        $this->assertDatabaseHas('audit_events', ['actor_id'=>$seller->id, 'event'=>'order.tracking.resource_removed']);
+    }
+
+    public function test_new_workspace_has_khmer_translations(): void
+    {
+        config(['commerce.enabled' => true]);
+        [$buyer, $seller, $order] = $this->verifiedOrder();
+        $english = require lang_path('en/tracking.php');
+        $khmer = require lang_path('km/tracking.php');
+        $this->assertSame(array_keys($english), array_keys($khmer));
+        $this->actingAs($buyer)->get('/km/account/tracking')->assertOk()
+            ->assertSee($khmer['title'])->assertSee($khmer['views_board'])->assertSee($khmer['views_reports']);
+    }
 }
+

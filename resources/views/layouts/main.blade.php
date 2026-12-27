@@ -4,7 +4,13 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script>document.documentElement.dataset.theme = localStorage.getItem('bambodia-theme') || @json(\App\Models\SiteSetting::setting('site.default_theme'));</script>
-  @vite(['resources/css/app.css','resources/js/app.js'])
+  {{-- Only the anonymous homepage has a reviewed lean entry. Keep the complete
+       bundle for authenticated visitors and every other route. --}}
+  @if(auth()->guest() && request()->routeIs('home', 'localized.*.home'))
+    @vite(['resources/css/guest-home.css','resources/js/guest-home.js'])
+  @else
+    @vite(['resources/css/app.css','resources/js/app.js'])
+  @endif
   @include('layouts.partials.site-brand-head')
   @include('layouts.partials.site-seo-head')
   @include('layouts.partials.site-typography')

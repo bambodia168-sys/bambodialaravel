@@ -88,8 +88,9 @@
     return root.innerHTML;
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-ticket-editor]').forEach(root => {
+  const initialize = root => {
+      if(root.dataset.trackingEditorReady)return;
+      root.dataset.trackingEditorReady='true';
       const form = root.closest('form[data-ticket-form]');
       const source = root.querySelector('[data-ticket-message]');
       const surface = root.querySelector('[data-ticket-surface]');
@@ -269,7 +270,8 @@
         }
         let text = new DOMParser().parseFromString(source.value, 'text/html').body.textContent?.trim() || '';
         const attachmentCount = Array.from(form.querySelectorAll('input[name="attachments[]"]'))
-          .reduce((sum, input) => sum + (input.files?.length || 0), 0);
+          .reduce((sum, input) => sum + (input.files?.length || 0), 0)
+          + (isTrackingChat ? form.querySelectorAll('[data-chat-existing-files] input:not(:checked)').length : 0);
         if (text.length === 0 && Number(root.dataset.minimum || 2) <= 2 && attachmentCount > 0) {
           source.value = '<p>Reference files attached.</p>';
           text = 'Reference files attached.';
@@ -294,6 +296,8 @@
         }
       });
       sync();
-    });
-  });
+  };
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-ticket-editor]').forEach(initialize));
+  document.addEventListener('tracking:initialize-editor', event => event.target.querySelectorAll('[data-ticket-editor]').forEach(initialize));
 })();
+

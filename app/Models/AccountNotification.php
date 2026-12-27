@@ -33,6 +33,10 @@ class AccountNotification extends Model
         'commerce.service.accepted',
         'order.tracking.task_added',
         'order.tracking.task_updated',
+        'order.tracking.resource_added',
+        'order.tracking.resource_updated',
+        'order.tracking.resource_removed',
+        'order.tracking.staff_notice',
         'order.tracking.schedule_requested',
         'order.tracking.schedule_approved',
         'order.tracking.schedule_declined',
@@ -109,3 +113,4 @@ class AccountNotification extends Model
         ], $path);
     }
 }
+

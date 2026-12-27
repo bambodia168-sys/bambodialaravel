@@ -427,3 +427,224 @@
 @media(prefers-reduced-motion:reduce){
  .project-tracking *, .project-tracking *::before,.project-tracking *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+
+/* Bambodia Premium Project Workspace — scoped, theme-aware, no global storefront changes. */
+.project-tracking.tracking-premium{
+ --tracking-blue:#166534;--tracking-green:#157346;--tracking-orange:#a14f0a;
+ --tracking-soft:color-mix(in srgb,#15803d 7%,var(--surface));
+ --tracking-shadow:0 6px 22px rgba(15,23,42,.045);
+ --tracking-ring:#14743d;--tracking-blue-status:#2459a6;
+ font-size:14px;
+}
+:root[data-theme="dark"] .project-tracking.tracking-premium{
+ --tracking-blue:#86efac;--tracking-green:#6ee7a1;--tracking-orange:#fbbf75;
+ --tracking-soft:color-mix(in srgb,#22c55e 11%,var(--surface));
+ --tracking-shadow:0 8px 24px rgba(0,0,0,.14);
+ --tracking-ring:#86efac;--tracking-blue-status:#93c5fd;
+}
+.tracking-premium :is(a,button,input,select,textarea,summary):focus-visible{
+ outline:2px solid var(--tracking-ring);outline-offset:3px;
+}
+.tracking-premium .tracking-page-head,.tracking-premium .tracking-detail-head{margin-bottom:20px}
+.tracking-premium .tracking-page-head h1,.tracking-premium .tracking-detail-head h1{font-size:clamp(28px,3vw,36px);font-weight:750;letter-spacing:-.03em;line-height:1.24;overflow-wrap:anywhere}
+.tracking-premium :is(.tracking-page-head,.tracking-detail-head) p{font-size:14px;line-height:1.7}
+.tracking-premium .tracking-reference{font-size:13px;font-weight:650;color:var(--muted)}
+.tracking-premium .tracking-summary-premium{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tracking-premium .tracking-summary,.tracking-premium .tracking-panel{
+ border-radius:15px;box-shadow:var(--tracking-shadow);background:var(--surface);
+}
+.tracking-premium .tracking-summary{gap:12px;padding:16px;min-height:138px}
+.tracking-premium .tracking-summary>span{font-size:13px;font-weight:650;line-height:1.5;align-items:center}
+.tracking-premium .tracking-summary>strong{font-size:clamp(28px,3vw,36px);font-weight:750;letter-spacing:-.035em}
+.tracking-premium .tracking-summary>small{font-size:12px;line-height:1.5}
+.tracking-premium .tracking-metric-icon{width:34px;height:34px;display:grid;place-items:center;background:var(--tracking-soft);border:1px solid color-mix(in srgb,var(--tracking-blue) 15%,var(--line));border-radius:10px;flex-shrink:0}
+.tracking-premium .tracking-summary-amber .tracking-metric-icon{background:color-mix(in srgb,var(--tracking-orange) 9%,var(--surface));border-color:color-mix(in srgb,var(--tracking-orange) 25%,var(--line))}
+.tracking-premium .tracking-summary-amber .tracking-metric-icon svg{color:var(--tracking-orange)}
+.tracking-premium .tracking-summary-blue .tracking-metric-icon svg{color:var(--tracking-blue-status)}
+.tracking-premium .tracking-panel-heading h2{font-size:clamp(19px,2vw,23px);font-weight:740;letter-spacing:-.02em}
+.tracking-premium .tracking-panel-heading p{font-size:13px;line-height:1.7}
+.tracking-premium .tracking-scope{font-size:12px;color:var(--muted);line-height:1.55}
+.tracking-premium .tracking-action,.tracking-premium .tracking-open-link{display:inline-flex;align-items:center;gap:8px}
+.tracking-premium .tracking-view-nav{
+ display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px;border:1px solid var(--line);
+ background:color-mix(in srgb,var(--surface-2) 82%,var(--surface));border-radius:12px;margin:0 0 18px;min-width:0;
+}
+.tracking-premium .tracking-view-nav a{
+ display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:10px 13px;min-height:42px;box-sizing:border-box;
+ color:var(--muted);font-size:13px;line-height:1.5;font-weight:650;border-radius:9px;border:1px solid transparent;
+ transition:background .15s ease,color .15s ease;
+}
+.tracking-premium .tracking-view-nav a[aria-current="page"]{border-color:var(--line);color:var(--tracking-blue);background:var(--surface);box-shadow:0 2px 6px rgba(0,0,0,.05)}
+.tracking-premium .tracking-view-nav a:hover{color:var(--tracking-blue);background:var(--tracking-soft)}
+.tracking-premium .tracking-view-nav svg{flex-shrink:0}
+.tracking-premium .tracking-detail-nav{background:color-mix(in srgb,var(--surface) 91%,var(--surface-2));box-shadow:var(--tracking-shadow)}
+.tracking-premium .tracking-filters{grid-template-columns:minmax(165px,1.5fr) repeat(2,minmax(125px,1fr)) auto auto;gap:12px;background:transparent;padding:0 0 17px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.tracking-premium .tracking-filters label,.tracking-premium .tracking-form label{font-size:13px;font-weight:650;line-height:1.55}
+.tracking-premium :is(.tracking-filters,.tracking-form,.tracking-task-edit) :is(input,select,textarea){font-size:14px;line-height:1.45;padding:10px 12px;min-height:42px}
+.tracking-premium .tracking-form select{width:100%;max-width:100%;min-width:0;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:9px;font:inherit;padding:10px 12px}
+.tracking-premium .tracking-order-grid{gap:14px}
+.tracking-premium .tracking-order-card{
+ padding:18px;gap:12px;border-radius:13px;box-shadow:none;background:var(--surface);transition:border-color .18s ease,box-shadow .18s ease;
+}
+.tracking-premium .tracking-order-card:hover{transform:none;border-color:color-mix(in srgb,var(--tracking-blue) 42%,var(--line));box-shadow:0 6px 16px rgba(0,0,0,.035)}
+.tracking-premium .tracking-order-card h3{font-size:17px;font-weight:720;line-height:1.5;overflow-wrap:anywhere}
+.tracking-premium .tracking-kind{display:flex;align-items:center;gap:6px;font-size:12px;text-transform:none;letter-spacing:0;font-weight:650}
+.tracking-premium .tracking-state{font-size:12px;font-weight:650;padding:5px 9px;line-height:1.5;white-space:normal;border-color:var(--line);background:var(--surface-2);color:var(--muted)}
+.tracking-premium :is(.tracking-state-in_progress,.tracking-state-pending){background:color-mix(in srgb,var(--tracking-blue-status) 10%,var(--surface));color:var(--tracking-blue-status);border-color:color-mix(in srgb,var(--tracking-blue-status) 25%,var(--line))}
+.tracking-premium :is(.tracking-state-accepted,.tracking-state-completed,.tracking-state-passed,.tracking-state-resolved,.tracking-state-agreed){background:var(--tracking-soft);color:var(--tracking-green);border-color:color-mix(in srgb,var(--tracking-green) 25%,var(--line))}
+.tracking-premium :is(.tracking-state-delivered,.tracking-state-revision_requested,.tracking-state-failed){background:color-mix(in srgb,var(--tracking-orange) 10%,var(--surface));color:var(--tracking-orange);border-color:color-mix(in srgb,var(--tracking-orange) 25%,var(--line))}
+.tracking-premium .tracking-subtle,.tracking-premium .tracking-progress-label{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.tracking-premium progress{height:6px;border-radius:5px}
+.tracking-premium progress::-webkit-progress-value{background:linear-gradient(90deg,#15803d,#10b981)}
+.tracking-premium progress::-moz-progress-bar{background:#15803d}
+:root[data-theme="dark"] .tracking-premium progress::-moz-progress-bar{background:#4ade80}
+.tracking-premium .tracking-card-meta{display:flex;flex-wrap:wrap;gap:7px 13px;font-size:12px;color:var(--muted);line-height:1.6}
+.tracking-premium .tracking-card-meta>span{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.tracking-premium .tracking-health{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);font-weight:650;line-height:1.5}
+.tracking-premium .tracking-health>span,.tracking-premium .tracking-dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.tracking-premium .tracking-health-risk{color:var(--tracking-orange)}
+.tracking-premium .tracking-health-ok{color:var(--tracking-green)}
+.tracking-premium .tracking-card-footer{padding-top:12px;margin-top:auto}
+.tracking-premium .tracking-card-footer>span{font-size:12px}
+.tracking-premium .tracking-open-link{font-size:13px;color:var(--tracking-blue);font-weight:700;padding:6px 0}
+.tracking-premium .tracking-view-note{color:var(--muted);font-size:13px;line-height:1.65;margin:0 0 13px}
+.tracking-premium .tracking-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(232px,1fr);gap:10px;overflow-x:auto;padding:2px 2px 12px;align-items:stretch;scrollbar-width:thin}
+.tracking-premium .tracking-task-board{grid-auto-columns:minmax(200px,1fr)}
+.tracking-premium .tracking-board-column{min-width:0;min-height:155px;border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:9px;transition:border-color .15s ease,background .15s ease}
+.tracking-premium .tracking-board-head{display:flex;align-items:center;gap:7px;line-height:1.4;color:var(--muted);min-height:34px;padding:3px 2px}
+.tracking-premium .tracking-board-head h3{font-size:13px;font-weight:740;margin:0;color:var(--text);flex:1;overflow-wrap:anywhere}
+.tracking-premium .tracking-board-head>span:last-child{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tracking-premium :is(.tracking-column-in_progress) .tracking-dot{color:var(--tracking-blue-status)}
+.tracking-premium :is(.tracking-column-completed,.tracking-column-accepted) .tracking-dot{color:var(--tracking-green)}
+.tracking-premium :is(.tracking-column-delivered,.tracking-column-revision_requested) .tracking-dot{color:var(--tracking-orange)}
+.tracking-premium .tracking-column-empty{font-size:12px;padding:12px;color:var(--muted);border:1px dashed var(--line);border-radius:9px;margin:0}
+.tracking-premium .tracking-board-card{padding:12px;border-radius:10px;gap:9px}
+.tracking-premium .tracking-board-card h3{font-size:15px}
+.tracking-premium .tracking-list-wrap{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.tracking-premium .tracking-list-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;min-width:750px}
+.tracking-premium .tracking-list-table th,.tracking-premium .tracking-list-table td{padding:13px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tracking-premium .tracking-list-table thead th{color:var(--muted);font-size:12px;line-height:1.5;font-weight:700;background:var(--surface-2)}
+.tracking-premium .tracking-list-table tbody tr:last-child>*{border-bottom:0}
+.tracking-premium .tracking-list-table tbody th{font-weight:650;max-width:290px;min-width:180px;overflow-wrap:anywhere}
+.tracking-premium .tracking-list-table tbody th a:hover{color:var(--tracking-blue)}
+.tracking-premium .tracking-list-table tbody th small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:4px;line-height:1.6}
+.tracking-premium .tracking-list-table td progress{min-width:65px;margin-top:5px}
+.tracking-premium .tracking-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tracking-premium .tracking-report-card{border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+.tracking-premium .tracking-report-card h3{display:flex;gap:8px;align-items:center;font-size:16px;font-weight:700;margin:0 0 15px}
+.tracking-premium .tracking-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;font-size:13px;margin:14px 0;color:var(--muted)}
+.tracking-premium .tracking-report-row progress{grid-column:1/-1}
+.tracking-premium .tracking-report-row strong,.tracking-premium .tracking-report-stat strong{color:var(--text);font-variant-numeric:tabular-nums}
+.tracking-premium .tracking-report-value{font-size:38px;font-weight:750;line-height:1.3;letter-spacing:-.04em;margin:0 0 8px;color:var(--text)}
+.tracking-premium .tracking-report-value small{font-size:19px;color:var(--muted);letter-spacing:0}
+.tracking-premium .tracking-report-stat{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:12px 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.tracking-premium .tracking-report-card p{font-size:13px;line-height:1.7;color:var(--muted);margin:12px 0}
+.tracking-premium .tracking-report-wide{grid-column:1/-1}
+.tracking-premium .tracking-report-wide small{color:var(--muted);font-size:12px;line-height:1.6}
+.tracking-premium .tracking-guidance-list{padding-left:20px;line-height:1.7;font-size:14px}
+.tracking-premium .tracking-guidance-list a{color:var(--tracking-blue);text-decoration:underline;text-underline-offset:3px}
+.tracking-premium .tracking-deadline-group{margin:0 0 17px}
+.tracking-premium .tracking-deadline-group h3{font-size:14px;font-weight:700;margin:0 0 8px;color:var(--tracking-blue)}
+.tracking-premium .tracking-deadline-group ul{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:10px}
+.tracking-premium .tracking-deadline-group li{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.55}
+.tracking-premium .tracking-deadline-group li:last-child{border-bottom:0}
+.tracking-premium .tracking-deadline-marker{width:8px;height:8px;border-radius:50%;background:var(--tracking-blue)}
+.tracking-premium .tracking-deadline-group li a,.tracking-premium .tracking-deadline-group li strong{overflow-wrap:anywhere;font-weight:650}
+.tracking-premium .tracking-deadline-group li small{display:block;color:var(--muted);font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.tracking-premium .tracking-calendar-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.tracking-premium .tracking-calendar-head h3{margin:0;font-size:16px}
+.tracking-premium .tracking-calendar-controls{display:flex;gap:6px;align-items:center}
+.tracking-premium .tracking-calendar-controls a{min-height:38px;display:inline-flex;align-items:center;justify-content:center}
+.tracking-premium .tracking-calendar-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid var(--line);border-radius:11px;margin-bottom:12px}
+.tracking-premium .tracking-calendar-table :is(th,td){border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px;font-size:13px;line-height:1.4}
+.tracking-premium .tracking-calendar-table :is(th,td):last-child{border-right:0}
+.tracking-premium .tracking-calendar-table tr:last-child td{border-bottom:0}
+.tracking-premium .tracking-calendar-table th{text-align:center;color:var(--muted);font-weight:650;background:var(--surface-2);font-size:12px}
+.tracking-premium .tracking-calendar-table td{height:66px;vertical-align:top}
+.tracking-premium .tracking-calendar-table time{display:block;font-weight:650}
+.tracking-premium .tracking-calendar-blank{background:var(--surface-2)}
+.tracking-premium .tracking-calendar-event{background:var(--tracking-soft)}
+.tracking-premium .tracking-calendar-today{box-shadow:inset 0 0 0 2px var(--tracking-ring)}
+.tracking-premium .tracking-calendar-count{display:inline-flex;min-width:22px;min-height:22px;align-items:center;justify-content:center;border-radius:7px;background:var(--surface);color:var(--tracking-blue);border:1px solid var(--line);font-size:12px;font-weight:700;margin-top:5px}
+.tracking-premium .tracking-workspace-grid{grid-template-columns:minmax(0,1.85fr) minmax(270px,.95fr);gap:16px}
+.tracking-premium .tracking-stepper strong{font-size:13px;line-height:1.5}
+.tracking-premium .tracking-stepper small{font-size:11px;line-height:1.5}
+.tracking-premium .tracking-step-symbol{height:30px;width:30px;font-size:13px;flex-shrink:0}
+.tracking-premium .tracking-stepper .is-current .tracking-step-symbol{color:#fff;background:#166534;border-color:#166534}
+:root[data-theme="dark"] .tracking-premium .tracking-stepper .is-done .tracking-step-symbol{color:#102719}
+.tracking-premium .tracking-task-copy strong{font-size:14px;font-weight:680;line-height:1.65}
+.tracking-premium .tracking-task-copy small{font-size:12px;line-height:1.6}
+.tracking-premium .tracking-task-edit select{font-size:13px}
+.tracking-premium .tracking-board-task{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;align-items:start;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:12px}
+.tracking-premium .tracking-board-task .tracking-task-edit{grid-column:1/-1;padding:0;width:100%;display:flex;flex-wrap:wrap;justify-content:flex-start}
+.tracking-premium .tracking-board-task .tracking-task-edit select{width:100%;min-width:0}
+.tracking-premium .tracking-board-task .tracking-task-edit button{flex:1}
+.tracking-premium .tracking-drag-handle{grid-column:1/-1;display:inline-flex;justify-content:flex-end;cursor:grab;color:var(--muted)}
+.tracking-premium .tracking-drag-handle:active{cursor:grabbing}
+.tracking-premium .is-dragging{opacity:.6}
+.tracking-premium .is-drop-target{border-color:var(--tracking-ring);background:var(--tracking-soft)}
+.tracking-premium :is(#tracking-tasks,#tracking-conversation,#tracking-delivery,#tracking-schedule,#tracking-activity,#tracking-resources){scroll-margin-top:90px}
+.tracking-premium :is(.tracking-task-progress,.tracking-details summary,.tracking-empty-inline,.tracking-money-row,.tracking-money-row strong,.tracking-payment-status strong,.tracking-disclaimer,.tracking-activity strong,.tracking-chat-body>p,.tracking-chat-presence){font-size:13px;line-height:1.65}
+.tracking-premium :is(.tracking-activity small,.tracking-activity time,.tracking-payment-status small,.tracking-chat-presence small,.tracking-task-progress span,.tracking-preset-hint,.tracking-preset-footer small){font-size:12px;line-height:1.6}
+.tracking-premium .tracking-overline{color:var(--tracking-blue);font-size:11px;letter-spacing:.045em}
+.tracking-premium .tracking-resource-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid var(--line)}
+.tracking-premium .tracking-resource-row>div:first-child{min-width:0;flex:1}
+.tracking-premium .tracking-resource-row a{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere;font-size:14px;font-weight:650;line-height:1.6;color:var(--tracking-blue)}
+.tracking-premium .tracking-resource-row a svg{flex:0 0 auto}
+.tracking-premium .tracking-resource-row small{display:block;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere;margin-top:3px}
+.tracking-premium .tracking-resource-group h3{font-size:14px;font-weight:720;margin:18px 0 8px}
+.tracking-premium .tracking-resource-actions{display:flex;align-items:flex-end;flex-direction:column;gap:8px}
+.tracking-premium .tracking-resource-actions button{font-size:12px;display:inline-flex;align-items:center;gap:5px}
+.tracking-premium .tracking-vitals,.tracking-premium .tracking-vital-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0 0}
+.tracking-premium .tracking-vitals>div{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface-2)}
+.tracking-premium .tracking-vitals dt{font-size:11px;line-height:1.5;color:var(--muted)}
+.tracking-premium .tracking-vitals dd{margin:4px 0 0;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.tracking-premium .tracking-performance-fields{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;margin:0}
+.tracking-premium .tracking-performance-fields legend{font-size:12px;color:var(--muted);padding:0 6px}
+.tracking-premium .tracking-performance-fields[hidden]{display:none}
+.tracking-premium .tracking-form small{font-size:12px;color:var(--muted);line-height:1.6}
+.tracking-premium .tracking-count{white-space:normal}
+:root[lang="km"] .tracking-premium :is(h1,h2,h3,button,a,label,span){letter-spacing:0;line-height:1.6}
+@media(max-width:1250px){
+ .tracking-premium .tracking-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tracking-premium .tracking-filters label:first-of-type{grid-column:1/-1}
+ .tracking-premium .tracking-summary-premium{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:900px){
+ .tracking-premium .tracking-workspace-grid{grid-template-columns:minmax(0,1fr)}
+ .tracking-premium .tracking-report-grid{grid-template-columns:minmax(0,1fr)}
+ .tracking-premium .tracking-board{grid-auto-columns:minmax(225px,75%)}
+ .tracking-premium .tracking-task-board{grid-auto-columns:minmax(210px,70%)}
+}
+@media(max-width:650px){
+ .tracking-premium .tracking-summary{padding:12px;min-height:122px;gap:8px}
+ .tracking-premium .tracking-summary>span{align-items:flex-start;gap:5px;font-size:12px}
+ .tracking-premium .tracking-summary>small{font-size:11px}
+ .tracking-premium .tracking-metric-icon{width:27px;height:27px;border-radius:8px}
+ .tracking-premium .tracking-metric-icon svg{width:15px;height:15px}
+ .tracking-premium .tracking-view-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tracking-premium .tracking-view-nav a{font-size:13px;justify-content:flex-start;padding:9px 8px;min-width:0}
+ .tracking-premium .tracking-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tracking-premium .tracking-filters label:first-of-type{grid-column:1/-1}
+ .tracking-premium .tracking-list-table{min-width:660px}
+ .tracking-premium .tracking-calendar-table :is(th,td){padding:5px 2px;font-size:10px;text-align:center}
+ .tracking-premium .tracking-calendar-table td{height:54px}
+ .tracking-premium .tracking-calendar-count{min-width:17px;min-height:17px;font-size:11px}
+ .tracking-premium .tracking-deadline-group li{grid-template-columns:8px minmax(0,1fr);gap:6px}
+ .tracking-premium .tracking-deadline-group li>.tracking-state{grid-column:2}
+ .tracking-premium .tracking-board-task .tracking-task-edit{padding:0}
+ .tracking-premium .tracking-resource-row{flex-direction:column}
+ .tracking-premium .tracking-resource-actions{flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+}
+@media(prefers-reduced-motion:reduce){.tracking-premium *, .tracking-premium *::before,.tracking-premium *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.tracking-premium .tracking-resource-status{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tracking-premium .tracking-resource-status select{font:inherit;font-size:12px;min-height:34px;max-width:100%;width:auto;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;color:var(--text);background:var(--surface)}
+@media(max-width:650px){.tracking-premium .tracking-resource-actions{align-items:flex-start;flex-wrap:wrap;justify-content:flex-start}.tracking-premium .tracking-resource-status{justify-content:flex-start}}
+
+/* Keep the mobile workspace trigger in the free header space, not over project controls. */
+@media(max-width:850px){
+  .workspace-body:has(.project-tracking) .workspace-mobile-trigger{
+    top:max(5px,env(safe-area-inset-top));bottom:auto;
+  }
+}
