@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 Route::post('/commerce/webhooks/{provider}', [CommercePaymentController::class, 'webhook'])
     ->where('provider', 'stripe|paypal|baray')->middleware('throttle:180,1')->name('commerce.webhook');
 
+// Honggua trial service is disabled until deliberately configured; no commerce setting changes.
+Route::post('/v1/honggua/trial', \App\Http\Controllers\Api\HongguaTrialController::class)
+    ->middleware('throttle:10,1,honggua-trial:')->name('api.v1.honggua.trial');
+
 Route::prefix('v1')->middleware('throttle:30,1')->group(function (): void {
     // External installed scripts send the bearer license secret in POST body over HTTPS.
     // Neither activation nor validation creates purchase records or paid entitlements.
