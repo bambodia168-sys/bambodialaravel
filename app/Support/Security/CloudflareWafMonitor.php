@@ -159,17 +159,33 @@ final class CloudflareWafMonitor
             $data=$snapshot['phases'][$phase]??[];
             foreach ($expected as $name=>$action) {
                 $matching=collect($data['rules']??[])->where('name',$name)->where('enabled',true)->where('action',$action);
-                $state=($data['state']??null)!=='available'?'Unverified':($matching->count()===1?'Pass':'Review');
-                $message=$state==='Unverified'?'Rule inventory not returned.':($state==='Pass'?'Named rule is enabled with expected action; scope requires provider review.':'Expected active rule was not uniquely found.');
-                if ($phase==='http_ratelimit'&&$state==='Pass') {
+                $visible=($data['state']??null)==='available';
+                $matched=$matching->count()===1;
+                // A matching label/action is not proof that the provider expression
+                // is scoped safely. Keep scope review separate from inventory presence.
+                $state=!$visible?'Unverified':'Review';
+                $message=!$visible?'Rule inventory not returned.':($matched
+                    ?'Rule name, enabled state and action match. Expression scope and evaluation-order impact still require review in Cloudflare.'
+                    :'Expected active rule was not uniquely found.');
+                if ($phase==='http_ratelimit'&&$visible&&$matched) {
                     $rule=$matching->first();
                     if ([$rule['threshold'],$rule['period'],$rule['mitigation']]!==[30,10,10]) {
-                        $state='Review'; $message='Rate parameters differ from the audited baseline.';
+                        $message='Rule name/action match, but rate parameters differ from the audited baseline; expression scope also requires review.';
+                    } else {
+                        $message='Rule name/action and 30 / 10s / 10s parameters match. Host scope and expression still require review in Cloudflare.';
                     }
                 }
                 $add($name,$state,$message);
             }
         }
+        $managed=$snapshot['phases']['http_request_firewall_managed']??[];
+        $managedVisible=($managed['state']??null)==='available';
+        $managedCount=count($managed['rules']??[]);
+        $add('Managed WAF phase entrypoint',
+            !$managedVisible?'Unverified':'Review',
+            !$managedVisible?'Cloudflare did not return this phase entrypoint. This does not prove managed protection is disabled; verify plan entitlement and provider permissions.'
+                :($managedCount>0?'Managed ruleset inventory returned, but per-rule coverage and entitlement still require review.':'Entrypoint returned without managed rules; verify coverage directly in Cloudflare.'));
+
         foreach (['browser_check','page_shield','always_use_https','ssl'] as $key) {
             $setting=$snapshot['settings'][$key]??[];
             $known=($setting['state']??null)==='available';
